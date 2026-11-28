@@ -122,13 +122,13 @@
   ],
   "author": {
     "name": "SynapSync",
-    "url": "https://github.com/SynapSync"
+    "url": "https://github.com/synapsync"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/SynapSync/kyro-ai.git"
+    "url": "git+https://github.com/synapsync/kyro-ai.git"
   },
-  "homepage": "https://github.com/SynapSync",
+  "homepage": "https://github.com/synapsync",
   "skills": [
     "./internal/skills/sprint-forge",
     "./internal/skills/seedbed",

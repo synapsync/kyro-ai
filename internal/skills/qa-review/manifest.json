@@ -5,7 +5,7 @@
   "description": "Senior QA auditor — code review, architecture validation, security audit, and sprint-forge planning synchronization verification",
   "author": {
     "name": "SynapSync",
-    "url": "https://github.com/SynapSync",
+    "url": "https://github.com/synapsync",
     "email": "hello@synapsync.dev"
   },
   "license": "Apache-2.0",
@@ -32,9 +32,9 @@
   "file": "SKILL.md",
   "repository": {
     "type": "git",
-    "url": "https://github.com/SynapSync/kyro-ai"
+    "url": "https://github.com/synapsync/kyro-ai"
   },
-  "homepage": "https://github.com/SynapSync/kyro-ai",
+  "homepage": "https://github.com/synapsync/kyro-ai",
   "createdAt": "2026-05-10T00:00:00Z",
   "updatedAt": "2026-05-10T00:00:00Z"
 }

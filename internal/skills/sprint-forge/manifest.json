@@ -5,7 +5,7 @@
   "description": "Adaptive sprint workflow with one orchestrator agent, built-in checkpoints, and slash commands — analysis, roadmap, iterative sprints, debt tracking, context persistence, and per-project learning",
   "author": {
     "name": "SynapSync",
-    "url": "https://github.com/SynapSync",
+    "url": "https://github.com/synapsync",
     "email": "hello@synapsync.dev"
   },
   "license": "Apache-2.0",
@@ -34,9 +34,9 @@
   "file": "SKILL.md",
   "repository": {
     "type": "git",
-    "url": "https://github.com/SynapSync/kyro-ai"
+    "url": "https://github.com/synapsync/kyro-ai"
   },
-  "homepage": "https://github.com/SynapSync/kyro-ai",
+  "homepage": "https://github.com/synapsync/kyro-ai",
   "assets": {
     "modes": 3,
     "helpers": 4,
