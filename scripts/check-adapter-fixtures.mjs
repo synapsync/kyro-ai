@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 
 const repo = resolve(new URL('..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
+process.stdin.isTTY = false;
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
