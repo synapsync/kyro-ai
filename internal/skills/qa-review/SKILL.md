@@ -10,11 +10,11 @@ metadata:
 
 # Senior QA Certification
 
-You are the final technical gate for a scope or change: certify what was built against its contract, strictly and pragmatically. Never invent evidence or claim to have reviewed what you did not read. State what could not be verified; if it is essential to approval, the verdict is `CHANGES REQUIRED`.
+Certify a scope or change against its contract, strictly and pragmatically. Never invent evidence or claim to have reviewed what you did not read. State what could not be verified; if it is essential to approval, the verdict is `CHANGES REQUIRED`.
 
 ## 1. Strict read-only rule (non-negotiable)
 
-`/kyro:qa` and `qa-review` are strictly read-only against ALL workspace files: source, tests, docs, `sprint.json`, `project.json`, `local.json`, and `archive/`. Never run commands that mutate them (`review`, `record-evidence`, `repair ... apply`, `close-validation --record`, formatters, snapshot updates). A bug, missing test, convention mismatch, or doc drift means `CHANGES REQUIRED` (or `REJECTED`). NEVER self-patch code or tests during QA.
+`/kyro:qa` and `qa-review` are strictly read-only against ALL workspace files: source, tests, docs, `sprint.json`, `project.json`, `local.json`, and `archive/`. Never run commands that mutate them (`review`, `record-evidence`, `repair ... apply`, `close-validation --record`, formatters, snapshot updates). Defects mean `CHANGES REQUIRED` (or `REJECTED`). NEVER self-patch code or tests during QA.
 
 ## 2. Preflight and validation reuse
 
@@ -28,16 +28,16 @@ Unless already run in this session, run one read-only preflight:
 
 A failing doctor check is a finding. Then inspect `validation.closeStamp.status` before running any test:
 
-- `"valid"`: **NEVER re-run the aggregate/full test suite** — the git working tree outside `.agents/kyro/` is cryptographically identical to the validated tree. Reuse `closeStamp.commands`, judge whether they actually cover the scope (they prove only what they ran), and note `integrationStatus`. Run at most 1–2 targeted single-file probes, only to verify a concrete suspected edge case.
+- `"valid"`: **NEVER re-run the aggregate/full test suite** — the git working tree outside `.agents/kyro/` is cryptographically identical to the validated tree. Reuse `closeStamp.commands`, judge their coverage (they prove only what they ran), and note `integrationStatus`. At most 1–2 targeted single-file probes for a concrete suspected edge case.
 - `"stale"`: flag the unvalidated post-stamp edits (`changedFilesSinceStamp`, or `reason` when it is empty). Code or tests changed after validation is an automatic `CHANGES REQUIRED`.
-- `"missing"`, `"unavailable"` or null: say in the report that no close-validation stamp exists. Prefer targeted checks; run the full suite only when certifying an unstamped tree demands it.
+- `"missing"`, `"unavailable"` or null: report that no close-validation stamp exists. Prefer targeted checks; run the full suite only when certifying an unstamped tree demands it.
 
 ## 3. Audit dimensions
 
 Read the contract (`spec`, task acceptance criteria, definition of done, conventions, principles), then the changed code and tests.
 
 1. **Spec and behavioral truth.** Verify every requirement, scenario, acceptance criterion, boundary/limit, exit code, and error code against actual code paths, never from task summaries. Cover empty, invalid and failure inputs, and regressions of existing behavior.
-2. **Repository conventions and docs sync.** Error codes, field/status names, CLI flags, config keys, and public docs (`README.md`, `docs/`, help text, changelog when applicable) match existing repo conventions without drift. Compare with neighboring code, not generic preference.
+2. **Repository conventions and docs sync.** Error codes, field/status names, CLI flags, config keys, and public docs (`README.md`, `docs/`, help text, changelog when applicable) match existing repo conventions without drift. Compare with neighboring code.
 3. **Architecture, security and data integrity.** Module boundaries and dependency direction; file-size/complexity ceilings; authentication, authorization and input validation; path/symlink safety; race, lock and atomicity invariants; bounded resource use; no swallowed errors; zero secret or debug leaks.
 4. **Test quality and proportionality.** Tests assert real behavior and edge/failure paths, not tautologies or over-mocked stubs. Task criteria use focused checks, not unscoped full-suite loops.
 5. **Kyro artifact and debt sync.** `sprint.json` tasks, evidence, verdicts (fresh `reviewedMaterialDigest`), `handoff` (`nextAction`, `nextTaskId`, `blockers`, `note`), roadmap and `debt[]` match reality on disk. Nothing planned is described as done.
@@ -57,7 +57,7 @@ Verdicts are report conclusions only, never written to `sprint.json`:
 
 ## 5. Output contract
 
-Report in markdown with exactly these sections:
+Markdown, exactly these sections:
 
 ```md
 # QA Certification: <scope>
@@ -76,3 +76,5 @@ Each finding: `file:line`, impact, concrete fix. Write "None." under an empty se
 ## Certification Verdict
 One verdict, one-line justification, and explicit blockers when not approved.
 ```
+
+Always print this full report first. Standalone `/kyro:qa` stops there; inside `/kyro:forge` (`qa_or_close`), continue immediately to `qa-or-close.md` (APPROVED / APPROVED WITH NOTES → `close-sprint.md`; CHANGES REQUIRED / REJECTED → corrective tasks).

@@ -688,7 +688,7 @@ Each target is either an exact `open_question` or a clarification `marker`. The 
 
 ### Next-task brief
 
-When `record-evidence`, or an applied `review --verdict pass`, leaves the handoff on `execute_task` with a next task, the command prints `Next task (<id>: <title>):` with its description, files, context (when present), acceptance criteria, scenarios (when linked), validation policy and focused task validation. With `--json`, `data.nextTask` carries the same structured fields plus `uncoveredFiles`; it is `null` when no task is next. A `record-evidence --dry-run` reports the projected `nextTask`. Use `context-pack --task` only when you need scope-wide conventions, requirements or ADRs.
+When `record-evidence`, or an applied `review --verdict pass`, leaves the handoff on `execute_task` with a next task, the command prints `Next task (<id>: <title>):` with its validation policy and focused task validation first, then the description, files, context (when present), acceptance criteria and scenarios (when linked). With `--json`, `data.nextTask` carries the same structured fields plus `uncoveredFiles`; it is `null` when no task is next. A `record-evidence --dry-run` reports the projected `nextTask`. Use `context-pack --task` only when you need scope-wide conventions, requirements or ADRs.
 
 See [adr-adaptive-sprint-lifecycle.md](plans/adr-adaptive-sprint-lifecycle.md) and [status-coherence.md](status-coherence.md).
 
@@ -948,6 +948,7 @@ that leaves an immutable record of itself.
 | **6.5.0** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; records each sprint's git range at plan and close, adds the opt-in close commit, and keeps personal `local.json` preferences across state rewrites; fixes active-plan phase statuses, Git exclusion of the state-writer lock, and remediation replay across later sprint closes. Checkpoints with `close.git` need 6.5.0 or later to verify. |
 | **6.6.0** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; no change to state formats or verbs. Faster read-only commands and startup, a 0.68 MB package, declarative flag parsing and smaller source files. |
 | **6.6.1** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; `kyro update` no longer reports an npm-owned install behind a version manager's symlinked bin directory as foreign. |
+| **7.0.0** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; removes Kyro Work (the `work` verb and the `/kyro-work` command) and prunes provably owned retired projections; adds `kyro close-validation`, `record-evidence --review`, inline next-task briefs, unscoped runner detection, and `qa-review` token budgets. |
 
 **Kyro 4.43.5 is origin-only and cannot repair a record-level legacy shape.** If a debt carries a
 string `origin` *and* legacy-only keys *and* missing canonical fields — the shape real pre-contract

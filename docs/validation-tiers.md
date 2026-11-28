@@ -18,7 +18,8 @@ aggregate suite after every task nor pay it as a fixed cost on every sprint. The
 - **Live criteria win.** `kyro review` checks every criterion. A criterion in force is satisfied (reusing
   valid evidence first) or corrected/waived through the authorized flow (`plan --update-active`,
   `review --waive-criterion`); it is never silently skipped. Planners therefore name close validation in the
-  sprint `definitionOfDone` and keep the aggregate suite out of task criteria unless the task is cross-cutting.
+  sprint `definitionOfDone` and keep the aggregate suite out of task criteria; unscoped full-suite runners never
+  belong in `acceptance_criteria`.
 - **Expensive proofs** (mutation/revert, byte-identical history, package/install) run when the criteria or
   the contract under change require them, or when the task `context` starts with `High risk:`.
 - **Evidence reuse.** A checker reuses maker evidence only when it records the command, a passing result
@@ -107,7 +108,8 @@ those files themselves; an empty command list is never a validation. Scope packs
 
 ### Hot-path rule (`validation.policy`)
 
-Every pack carries one short `validation.policy` line (also printed as `Validation policy:`). Task packs with
+Every pack carries one short `validation.policy` line (also printed as `Validation policy:`) near the top of the
+text and JSON output; the `Next task` brief and sprint-mode `plan --from` (`data.validationPolicy`) print it too. Task packs with
 mapped commands say to run only `validation.task`. Without mapped commands the line asks for focused test
 files and, when `package.json`, `pyproject.toml`/`pytest.ini`, `Cargo.toml` or `go.mod` allow it, shows an
 example for that runner. The inference only reads those files and never produces configured commands. Scope

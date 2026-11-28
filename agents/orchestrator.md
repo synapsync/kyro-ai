@@ -67,8 +67,9 @@ Never edit `sprint.json`, `project.json`, `local.json`, checkpoints, or `archive
 
 ## Gates and Quality
 
-- Ask for approval only at lifecycle gates (sprint close, scope completion), not after every internal checkpoint.
-- Load `assets/protocols/validation.md` only when the routed mode asks for it.
+- Ask approval only at lifecycle gates (sprint close, scope completion).
+- Load `assets/protocols/validation.md` only when a mode asks.
+- Per task run only focused test files; full suite once at close.
 - Block completion on failing tests/typecheck, debug artifacts, secrets, syntax errors, or broken imports.
 - On failure, reproduce, identify root cause, fix once, revalidate; after three failed correction rounds, mark the task blocked with evidence.
 
@@ -89,5 +90,5 @@ Load these only when the routed mode needs details:
 - One sprint active at a time.
 - `sprint.json` is the live source of truth; immutable checkpoints, legacy snapshots, and Markdown under `archive/` are write-only history.
 - Debt never disappears; only its status changes.
-- Preserve user work over making state look clean.
-- Do not delete standalone skills or registries unless explicitly requested.
+- Preserve user work over clean-looking state.
+- Delete standalone skills or registries only on request.

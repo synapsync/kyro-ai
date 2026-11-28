@@ -7,7 +7,7 @@ Use INIT when a scope has no `sprint.json`. The agent may write analysis finding
 - User request and current repository path.
 - `.agents/kyro/project.json` if present (to know existing scopes).
 - One work-type helper under `../helpers/analysis/` after work-type detection.
-- **Optional:** if the user references a matured-idea document, consume its plan-grade sections using the exact schema-safe mapping in Step 5. For legacy briefs, fall back to `Problem / Motivation`, `Who it's for`, and `What success looks like`. Never re-interview the user for facts or decisions already captured there.
+- **Optional:** consume a referenced matured-idea document's plan-grade sections (Step 5 mapping). Legacy briefs: use `Problem / Motivation`, `Who it's for`, `What success looks like`. Never re-ask what it captures.
 
 ## Step 1 — Resolve scope
 
@@ -38,7 +38,7 @@ Produce sizing before writing anything:
 }
 ```
 
-Rules: every sprint needs a distinct verifiable objective. Multi-sprint plans need explicit split triggers. Never pad to look thorough.
+Every sprint needs a distinct verifiable objective. Multi-sprint plans need explicit split triggers. Never pad to look thorough.
 
 ## Step 5 — Materialize sprint.json through the CLI
 
@@ -50,7 +50,8 @@ Load `../templates/sprint.json`. Fill:
   - `requirements[]`: stable ids (`R1`, `R2`) with technology-agnostic statements, optional `priority` (`must|should|could`), and optional rationale.
   - `nonGoals[]`: explicit out-of-scope outcomes.
   - `openQuestions[]`: unresolved requirement-level questions that need `clarify.md`.
-  - `scenarios[]`: start empty here unless the scenario is already unambiguous; `plan-sprint.md` normally adds Given/When/Then scenarios.
+  - `scenarios[]`: start empty unless already unambiguous; `plan-sprint.md` normally adds them.
+  - `requirements[]` and `scenarios[]` must preserve every explicit behavioral rule, state-transition invariant, limit, and edge case in the request — never compress concrete edge cases into vague summaries.
 - `roadmap` from the sizing above.
 - `conventions: []` (operational learned rules populated later by `learner.md`), `adrs: []` (durable architectural decisions, no markdown ADR files), `clarifications: []` (populated by `clarify.md`), `activeSprint: null`.
 - `handoff.nextAction`: `"clarify"` if any design-affecting unknown remains (write `[NEEDS CLARIFICATION: ...]` markers rather than guessing), otherwise `"plan_sprint"`. `handoff.nextTaskId: null`.
@@ -86,5 +87,5 @@ Report: scope, work type, finding count, sprint count, sizing rationale, files c
 ## Rules
 
 - Write only the lean plan input and write-only `findings/`; the CLI writes all Kyro-managed state. Do not edit repository `README.md` or source files during INIT; create no getting-started guide or scope-level Markdown.
-- Do not generate the first sprint — that is `plan-sprint.md`'s job.
+- Never generate the first sprint (`plan-sprint.md` does).
 - Do not load sprint templates, debt tracker, execution modes, or unrelated analysis helpers during INIT.

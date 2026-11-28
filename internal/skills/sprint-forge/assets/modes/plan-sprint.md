@@ -25,7 +25,7 @@ If the user asked to complete/close the scope (work is done, no more sprints) ra
 
 ## Validation tiers
 
-Task criteria = behavior + a focused check (`validation.task`). DoD names close validation, not the aggregate (`integration`); name it in a task only for cross-cutting changes (`review` checks every criterion). Expensive proofs only if the contract requires them or `High risk:` (`../protocols/validation.md`).
+Task criteria = behavior + a focused check (`validation.task`). Task `acceptance_criteria` must NEVER contain unscoped full-suite runners (`npm test`, `pytest`, `cargo test`, `go test ./...`): name focused test files (`node --test test/<area>.test.mjs`); the full suite (`integration`) goes ONLY in `definitionOfDone`. If `{{KYRO_CLI}} plan` prints `[validation-tier]`, fix the criteria (`plan --update-active`) before executing. Expensive proofs only if the contract requires them or `High risk:` (`../protocols/validation.md`).
 
 ## Apply through the CLI
 

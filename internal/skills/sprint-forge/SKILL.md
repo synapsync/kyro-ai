@@ -102,9 +102,6 @@ Irreversible or schema-critical operations are CLI-owned, never hand-rolled:
 | `{{KYRO_CLI}} rule add ... [--global]` | Adds a scope rule; `--global` also writes `project.json` after approval. |
 | `{{KYRO_CLI}} scope complete --kyro-scope <scope>` | Explicit finished-scope completion (Forge overlay). Not retirement. |
 
-Claude Code's `PreToolUse` hook adds host-specific defense against manual managed-state writes. Other
-hosts may not expose an equivalent hook, so correctness never depends on it.
-
 ## Routing (handoff.nextAction → mode)
 
 User intent to complete/close a finished scope is `{{KYRO_CLI}} scope complete` (Forge overlay), not a `nextAction` and not retirement. `done` means already terminal.
@@ -148,6 +145,6 @@ Templates are loaded only immediately before writing their artifact.
 ## Boundaries
 
 - INIT is read-only against source code until it writes Kyro artifacts.
-- Execution may modify code/docs but must validate touched areas before marking a task done.
+- Execution may modify code/docs but must validate touched areas before marking a task done: per task run only focused test files; full suite once at close.
 - STATUS is read-only unless explicitly mutating debt status.
 - Recover preserves user archives and rebuilds `sprint.json` from the best evidence.

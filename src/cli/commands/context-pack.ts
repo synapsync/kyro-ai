@@ -106,6 +106,12 @@ export function buildContextPack(scope: string, taskOption: string | null = null
     verbosity,
     scope,
     status: deriveScopeStatus(sprint, Boolean(sprint.activeSprint)),
+    nextAction: effectiveHandoff.nextAction,
+    nextTaskId: effectiveHandoff.nextTaskId,
+    activeSprintSlug: sprint.activeSprint?.slug ?? null,
+    // Kept near the top on purpose: truncated reads (`| head -c 800`) must still carry the test policy and recipes.
+    validation,
+    cliRecipes: buildCliRecipes(scope, sprint, task),
     objective: sprint.objective,
     retirement: sprint.retirement ?? null,
     completion: sprint.completion ?? null,
@@ -114,9 +120,6 @@ export function buildContextPack(scope: string, taskOption: string | null = null
       completedAt: record.completion.completedAt,
       reason: record.reason,
     })),
-    nextAction: effectiveHandoff.nextAction,
-    nextTaskId: effectiveHandoff.nextTaskId,
-    activeSprintSlug: sprint.activeSprint?.slug ?? null,
     activeSprintObjective: sprint.activeSprint?.objective ?? null,
     openDebtCount,
     taskId: task?.id ?? null,
@@ -138,8 +141,6 @@ export function buildContextPack(scope: string, taskOption: string | null = null
     nextTaskReview,
     conventions,
     adrs,
-    cliRecipes: buildCliRecipes(scope, sprint, task),
-    validation,
     warnings,
     routing: { modes: [...routing.modes] },
     budgetClass: routing.budgetClass,
@@ -430,6 +431,8 @@ function printContextPackText(pack: ContextPackOutput): void {
   console.log(`Next action: ${pack.nextAction ?? '—'}  Next task: ${pack.nextTaskId ?? '—'}`);
   console.log(`Delegation: ${pack.delegationEnabled ? 'enabled' : 'disabled'}`);
   if (pack.activeSprintSlug) console.log(`Active sprint: ${pack.activeSprintSlug} — ${pack.activeSprintObjective ?? ''}`);
+  console.log(`Validation policy: ${pack.validation.policy}`);
+  if (pack.validation.task.length) console.log(`Task validation (focused${pack.validation.matchedRules.length ? `: ${pack.validation.matchedRules.join(', ')}` : ', fallback'}): ${pack.validation.task.join(' && ')}`);
   if (pack.specRequirements.length) console.log(`Requirements: ${pack.specRequirements.map((r) => `${r.id}: ${r.statement}`).join(' | ')}`);
   if (pack.omittedRequirementIds.length) console.log(`Requirements omitted (not linked to this task): ${pack.omittedRequirementIds.join(', ')} — run without --task for the full spec`);
   if (pack.specNonGoals.length) console.log(`Non-goals: ${pack.specNonGoals.join(' | ')}`);
@@ -444,8 +447,6 @@ function printContextPackText(pack: ContextPackOutput): void {
     if (pack.taskAcceptanceCriteria.length) console.log(`  Acceptance: ${pack.taskAcceptanceCriteria.join('; ')}`);
     if (pack.taskScenarios.length) console.log(`  Scenarios: ${pack.taskScenarios.map((s) => `${s.id}: Given ${s.given}; When ${s.when}; Then ${s.then}`).join(' | ')}`);
   }
-  console.log(`Validation policy: ${pack.validation.policy}`);
-  if (pack.validation.task.length) console.log(`Task validation (focused${pack.validation.matchedRules.length ? `: ${pack.validation.matchedRules.join(', ')}` : ', fallback'}): ${pack.validation.task.join(' && ')}`);
   if (pack.validation.uncoveredFiles.length) console.log(`No validation rule: ${pack.validation.uncoveredFiles.join(', ')}`);
   const sprintValidation = pack.validation.sprint;
   if (sprintValidation) {

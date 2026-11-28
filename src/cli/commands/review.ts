@@ -47,6 +47,7 @@ export interface ReviewPreparation {
 
 /** What a solo agent needs to start the next task without another read. */
 export interface NextTaskBrief {
+  validation: { policy: string; task: string[]; uncoveredFiles: string[] };
   taskId: string;
   title: string;
   description: string;
@@ -54,7 +55,6 @@ export interface NextTaskBrief {
   context: string | null;
   acceptanceCriteria: string[];
   scenarios: Array<{ id: string; requirement: string; given: string; when: string; then: string }>;
-  validation: { policy: string; task: string[]; uncoveredFiles: string[] };
 }
 
 export interface ReviewTransactionResult {
@@ -211,7 +211,9 @@ export function buildNextTaskBrief(sprint: SprintFile): NextTaskBrief | null {
   const scenarioById = new Map((sprint.spec?.scenarios ?? []).map((scenario) => [scenario.id, scenario]));
   const files = task.files_to_touch ?? [];
   const validation = resolveValidation(files);
+  // validation is first, here and in print order, so a truncated read never drops the test policy.
   return {
+    validation: { policy: validation.policy, task: validation.task, uncoveredFiles: validation.uncoveredFiles },
     taskId: task.id,
     title: task.title,
     description: task.description,
@@ -222,20 +224,19 @@ export function buildNextTaskBrief(sprint: SprintFile): NextTaskBrief | null {
       const found = scenarioById.get(id);
       return found ? [{ id: found.id, requirement: found.requirement, given: found.given, when: found.when, then: found.then }] : [];
     }),
-    validation: { policy: validation.policy, task: validation.task, uncoveredFiles: validation.uncoveredFiles },
   };
 }
 
 export function printNextTaskBrief(brief: NextTaskBrief | null): void {
   if (!brief) return;
   console.log(`Next task (${brief.taskId}: ${brief.title}):`);
+  console.log(`  Validation policy: ${brief.validation.policy}`);
+  if (brief.validation.task.length) console.log(`  Task validation: ${brief.validation.task.join(' && ')}`);
   console.log(`  ${brief.description}`);
   console.log(`  Files: ${brief.files.join(', ') || '—'}`);
   if (brief.context) console.log(`  Context: ${brief.context}`);
   console.log(`  Acceptance: ${brief.acceptanceCriteria.join('; ')}`);
   if (brief.scenarios.length) console.log(`  Scenarios: ${brief.scenarios.map((s) => `${s.id}: Given ${s.given}; When ${s.when}; Then ${s.then}`).join(' | ')}`);
-  console.log(`  Validation policy: ${brief.validation.policy}`);
-  if (brief.validation.task.length) console.log(`  Task validation: ${brief.validation.task.join(' && ')}`);
 }
 
 export function buildReviewPlan(scope: string, args: ReviewArgs): ReviewPreparation {

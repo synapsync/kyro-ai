@@ -11,7 +11,7 @@ import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import { scopeEntryFromDisk } from '../core/scope-entries';
 import { allTasks, collectPlanAdvisories, countClarificationMarkers } from '../core/analysis';
-import { collectPlanValidationWarnings } from '../core/validation';
+import { collectPlanValidationWarnings, resolveValidation } from '../core/validation';
 import { deriveActiveSprintStatus, derivePhaseStatus, nextExecutableTaskId } from '../core/status';
 import { emitToolCommandRun } from '../core/trace';
 import { readProjectState, updateProjectStateLayers } from '../state';
@@ -341,11 +341,14 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   console.log(gitOutcome.recorded
     ? `Git start: ${gitOutcome.branch ?? 'detached HEAD'} @ ${gitOutcome.startCommit.slice(0, 12)}`
     : `Git start: not recorded (${gitOutcome.reason}).`);
+  // Printed at plan time: an agent may start Task 1 without ever reading a task pack.
+  const validationPolicy = resolveValidation([]).policy;
+  console.log(`Validation policy: ${validationPolicy}`);
   const warnings = [...collectPlanValidationWarnings(allTasks(sprint.activeSprint!)), ...collectPlanAdvisories(sprint)];
   for (const warning of warnings) console.log(`⚠ ${warning}`);
 
   if (args.dryRun) {
-    setCliMachineResult('preview', { outcome: 'preview', mode: 'sprint', sprint: input.sprint.n, git: gitOutcome, warnings });
+    setCliMachineResult('preview', { outcome: 'preview', mode: 'sprint', sprint: input.sprint.n, validationPolicy, git: gitOutcome, warnings });
     console.log('Dry run complete. No files changed.');
     return;
   }
@@ -358,7 +361,7 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   const active = sprint.activeSprint!;
   const phaseCount = active.phases.length;
   const taskCount = active.phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
-  setCliMachineResult('applied', { outcome: 'applied', mode: 'sprint', sprint: active.n, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome, warnings });
+  setCliMachineResult('applied', { outcome: 'applied', mode: 'sprint', sprint: active.n, validationPolicy, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome, warnings });
   console.log(`Sprint ${active.n} planned for "${scope}": ${phaseCount} phase(s), ${taskCount} task(s). Next action: ${sprint.handoff.nextAction}.`);
 }
 

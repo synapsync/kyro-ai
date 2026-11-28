@@ -304,9 +304,11 @@ check('policy adapts to the project runner when no validation.json exists', () =
   const root = sandbox();
   assert(json(root, ['context-pack', '--kyro-scope', 'demo', '--json']).validation.policy.startsWith('Close tier:'), 'scope policy');
   assert(run(root, ['context-pack', '--kyro-scope', 'demo', '--task', 'T1.1']).stdout.includes('Validation policy: Task tier:'), 'text policy');
+  const keys = Object.keys(taskPack(root));
+  assert(keys.indexOf('validation') < keys.indexOf('objective'), `validation must lead the JSON pack so truncated reads keep it: ${keys.join(',')}`);
   writeMap(root, MAP);
   editTask(root, (t) => { t.files_to_touch = ['src/demo.ts']; });
-  assert(taskPack(root).validation.policy.includes('validation.task commands above'), 'mapped policy');
+  assert(taskPack(root).validation.policy.includes('focused validation.task commands'), 'mapped policy');
 });
 
 check('plan and plan --update-active warn about aggregate task criteria without a map', () => {
@@ -328,12 +330,15 @@ check('plan and plan --update-active warn about aggregate task criteria without 
   };
   const args = ['plan', '--from', 'lean.json', '--kyro-scope', 'demo'];
   expectWarnings(json(root, [...args, '--dry-run', '--json']).warnings, 'dry run json');
+  assert(json(root, [...args, '--dry-run', '--json']).validationPolicy === policyFor(null), 'plan json validationPolicy');
   assert(run(root, [...args, '--dry-run']).stdout.includes('⚠ [validation-tier] task T1.1'), 'dry run stdout');
   const textRoot = sandbox();
   cpSync(root, textRoot, { recursive: true });
   expectWarnings(json(root, [...args, '--json']).warnings, 'apply json');
   const applied = run(textRoot, args);
   assert(applied.status === 0 && applied.stdout.includes('⚠ [validation-tier] task T1.1'), `apply stdout: ${applied.stderr}`);
+  const policyAt = applied.stdout.indexOf('Validation policy: Task tier:');
+  assert(policyAt >= 0 && policyAt < applied.stdout.indexOf(`Sprint ${n} planned`), `plan must print the policy before its summary: ${applied.stdout}`);
 
   writeFileSync(join(root, 'update.json'), JSON.stringify({ sprint: { n, slug: 'warn' }, reason: 'tighten', tasks: [{ id: 'T1.2', acceptance_criteria: ['node --test test/b.test.mjs passes.'] }] }));
   const update = ['plan', '--update-active', '--from', 'update.json', '--kyro-scope', 'demo'];

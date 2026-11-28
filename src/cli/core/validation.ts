@@ -104,7 +104,7 @@ export function resolveValidation(taskFiles: string[] | null, loaded: LoadedVali
 }
 
 const SCOPE_POLICY = 'Close tier: run proportional/full validation once on the clean final state before close, and re-validate affected tests if any code or test file is edited afterward.';
-const MAPPED_TASK_POLICY = 'Task tier: run only the focused validation.task commands above (plus focused checks for any uncoveredFiles); never run the full test suite per task unless cross-cutting. Run full/close validation once on the clean final state before close.';
+const MAPPED_TASK_POLICY = 'Task tier: run only the focused validation.task commands (plus focused checks for any uncoveredFiles); never run the full test suite per task unless cross-cutting. Run full/close validation once on the clean final state before close.';
 
 /** Hot-path rule carried by every pack. `mappedCommands` is non-empty only when a valid map selected them. */
 function validationPolicy(taskFiles: string[] | null, mappedCommands: string[]): string {

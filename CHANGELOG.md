@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-11-28
+
 ### Added
 
 - `kyro record-evidence --review` (solo work) writes evidence and the deterministic checker's pass verdict in one `sprint.json` write. It writes nothing when policy requires a separate checker (`SELF_REVIEW_BLOCKED`) or review confirmation (`CONFIRMATION_REQUIRED`), when the checker vetoes, or with `--disposition` / `--status blocked`. Task `context-pack` recipes include the flag when delegation is off and policy allows it.
@@ -31,6 +33,10 @@ All notable changes to this project are documented here. The format is based on
 ### Fixed
 
 - An unknown verb followed by arguments now reports `UNKNOWN_COMMAND` instead of `Unknown option`.
+- The test policy now reaches the agent before it starts testing: the `kyro-forge` stub and Forge router state that tasks run only focused test files and the full suite runs once at close; sprint-mode `plan --from` prints `Validation policy:` (JSON `data.validationPolicy`); `context-pack` and the `Next task` brief put the policy first, so truncated reads keep it. Planning guidance bans unscoped full-suite runners in task criteria.
+- QA run inside `/kyro:forge` continues into `qa-or-close` (close on approval, corrective tasks otherwise) instead of ending the turn after the report; standalone `/kyro:qa` still stops there.
+- INIT keeps every explicit behavioral rule, state-transition invariant, limit and edge case of the request in requirements and scenarios.
+- `check:original-incident-release` no longer expects `scripts/` or the debt-contract fixture inside the published tarball, which 6.6.0 excluded.
 
 ## [6.6.1] - 2026-11-17
 

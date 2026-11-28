@@ -129,13 +129,14 @@ function getCommandWorkflowHint(command: KyroCommandName): string[] {
   switch (command) {
     case 'forge':
       return [
-        'CLI workflow: invoke via the CLI line above (or the same form in runtime modes): `status`, `context-pack`, `doctor --artifacts`, `analyze`, `close-validation`, `scenario add|link`, `record-evidence`, `review`, `repair`, `close-sprint`, `plan --from`, `scope complete`.',
+        'CLI workflow (CLI line above): `status`, `context-pack`, `doctor --artifacts`, `analyze`, `close-validation`, `scenario add|link`, `record-evidence`, `review`, `repair`, `close-sprint`, `plan --from`, `scope complete`.',
         'Finished-scope completion is Forge-owned (`scope complete`); obsolete-scope retirement belongs only to `kyro-scope-retire`.',
+        'Testing rule: during each task, run ONLY the focused test files for the code you changed — NEVER run the full test suite per task. Run the full suite ONCE at sprint close (close-validation --record) and reuse a valid closeStamp in QA.',
       ];
     case 'status':
       return ['CLI workflow: invoke via the CLI line above: `status [brief|full|debt] --kyro-scope <scope>`, `debt`.'];
     case 'qa':
-      return ['CLI workflow (strictly read-only): invoke via the CLI line above: `context-pack --kyro-scope <scope> --json`, `close-validation --kyro-scope <scope> --json`, `doctor --artifacts --kyro-scope <scope>`. Never mutate files or `sprint.json`.'];
+      return ['CLI workflow (strictly read-only): invoke via the CLI line above: `context-pack --kyro-scope <scope> --json`, `close-validation --kyro-scope <scope> --json`, `doctor --artifacts --kyro-scope <scope>`. Never mutate files or `sprint.json`. When invoked inside an active kyro-forge cycle, continue qa-or-close after printing the report.'];
     case 'idea':
       return [`Pre-scope workflow: follow \`${KYRO_COMMANDS_ROOT}/idea.md\` and \`seedbed\` to mature the brief before \`kyro-forge\` bootstrap.`];
     case 'task-context':

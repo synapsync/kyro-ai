@@ -764,7 +764,7 @@ const soloArgs = (id, ...extra) => ['record-evidence', id, '--kyro-scope', 'demo
     assert(/^[a-f0-9]{64}$/.test(task.verdict.reviewedMaterialDigest), 'verdict needs a reviewed material digest');
     assert(Date.parse(task.verdict.reviewedAt) >= Date.parse(task.evidence.recordedAt), 'verdict must not predate evidence');
     assert(sprint.handoff.nextAction === 'execute_task' && sprint.handoff.nextTaskId === 'T1.2', `handoff should advance to T1.2: ${JSON.stringify(sprint.handoff)}`);
-    assert(first.stdout.includes('Next task (T1.2: Second demo):') && first.stdout.includes('Context: Second context.') && first.stdout.includes('Acceptance: Second exists.; Second is tested.') && first.stdout.includes('Validation policy:'), `expected next task brief: ${first.stdout}`);
+    assert(first.stdout.includes('Next task (T1.2: Second demo):') && first.stdout.includes('Context: Second context.') && first.stdout.includes('Acceptance: Second exists.; Second is tested.') && first.stdout.includes('Next task (T1.2: Second demo):\n  Validation policy:'), `expected next task brief led by the policy: ${first.stdout}`);
     assert(readTrace(root).some((event) => event.type === 'gate_approved' && event.gate === 'checker' && event.taskId === 'T1.1'), 'checker gate_approved should be traced');
 
     const last = run(soloArgs('T1.2', '--json'), root);

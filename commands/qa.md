@@ -5,8 +5,6 @@ argument-hint: [scope-name]
 
 # /kyro:qa — Certification
 
-Audit a scope's code, architecture, security, testing, and planning artifacts against its specification.
-
 This command is **independent of the forge cycle** — use it anytime to validate that work meets its contract.
 
 ## Startup
@@ -30,12 +28,10 @@ Check `validation.closeStamp` before running any test:
 
 One verdict — **APPROVED**, **APPROVED WITH NOTES**, **CHANGES REQUIRED** or **REJECTED** — plus the skill's report sections. Verdicts are QA report conclusions, never written into `sprint.json`, and do not replace the binary `pass`/`fail` task verdicts of `/kyro:forge`.
 
+Always emit the complete `# QA Certification: <scope>` report first. When `/kyro:qa` was invoked from an active `/kyro:forge` session (`qa_or_close`), do NOT stop after printing that report: immediately continue `qa-or-close.md` (on APPROVED or APPROVED WITH NOTES, load `close-sprint.md` and close the sprint; on CHANGES REQUIRED or REJECTED, materialize corrective tasks).
+
 ## Rules
 
 - `/kyro:qa` is strictly read-only against ALL repository and Kyro files: never edit source or test files, `sprint.json`, project state, or scope artifacts during QA; report `CHANGES REQUIRED` instead. The review is a markdown report only, per `skills/qa-review/SKILL.md`'s output format.
 - `/kyro:qa` never loads `agents/orchestrator.md` — it loads `skills/qa-review/SKILL.md` directly and stands outside the forge gate lifecycle.
-- The audit is strict but pragmatic — it protects architecture and maintainability.
-- If implementation contradicts the spec, that is a REJECTED or CHANGES REQUIRED verdict.
-- If planning artifacts are stale or misleading, that blocks approval regardless of code quality.
-- If testing is missing and required, that is a blocking issue.
-- The verdict is not a suggestion — it is a certification decision.
+- Spec contradiction, stale planning artifacts, or missing required tests block approval (CHANGES REQUIRED or REJECTED).
