@@ -180,9 +180,10 @@ function deriveData(command: string, argv: string[], phase: CliPhase, captured: 
       files.add(match[1].replace(/[.:;]+$/, ''));
     }
   }
+  const inferredScope = [...files].map((file) => file.match(/\.agents\/kyro\/scopes\/([^/]+)\//)?.[1]).find(Boolean) ?? null;
   const result: CliMutationResultV1 = {
     outcome: phase === CLI_PHASE.PREVIEW ? 'preview' : phase === CLI_PHASE.NOOP ? 'noop' : 'applied',
-    scope: optionValue(argv, '--kyro-scope'),
+    scope: optionValue(argv, '--kyro-scope') ?? inferredScope,
     ...(digest ? { digest } : {}),
     ...(operationId ? { operationId } : {}),
     resumed: /\bresumed=true\b/i.test(lines.join('\n')),

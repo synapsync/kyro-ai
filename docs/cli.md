@@ -949,6 +949,7 @@ that leaves an immutable record of itself.
 | **6.6.0** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; no change to state formats or verbs. Faster read-only commands and startup, a 0.68 MB package, declarative flag parsing and smaller source files. |
 | **6.6.1** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; `kyro update` no longer reports an npm-owned install behind a version manager's symlinked bin directory as foreign. |
 | **7.0.0** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; removes Kyro Work (the `work` verb and the `/kyro-work` command) and prunes provably owned retired projections; adds `kyro close-validation`, `record-evidence --review`, inline next-task briefs, unscoped runner detection, and `qa-review` token budgets. |
+| **7.0.1** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; ignores local `/trace/` in `.agents/kyro/.gitignore` without shadowing a scope named `trace`, reports `data.scope` on init/sprint `kyro plan --json` envelopes, and removes stale `project.json` `scopes[]` guidance from `INIT` and `sprint-forge`. |
 
 **Kyro 4.43.5 is origin-only and cannot repair a record-level legacy shape.** If a debt carries a
 string `origin` *and* legacy-only keys *and* missing canonical fields — the shape real pre-contract

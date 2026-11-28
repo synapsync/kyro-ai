@@ -860,13 +860,21 @@ function initScope(root, scope = 'demo-scope') {
     }, 'noisy.json');
     const preview = run(['plan', '--from', noisy, '--kyro-scope', 'demo-scope', '--dry-run', '--json'], root);
     assert(preview.status === 0, `advisories must not block: ${preview.stdout}${preview.stderr}`);
-    const warnings = JSON.parse(preview.stdout).data.warnings;
+    const previewData = JSON.parse(preview.stdout).data;
+    assert(previewData.scope === 'demo-scope' && previewData.mode === 'sprint', `expected sprint-mode scope in JSON: ${preview.stdout}`);
+    const warnings = previewData.warnings;
     assert(warnings.some((w) => w.startsWith('[sizing] Sprint plans 6 tasks')), `expected sizing advisory: ${preview.stdout}`);
     assert(warnings.some((w) => w.startsWith('[spec] Task(s) T1.2, T1.3 have no scenario_refs')), `expected unlinked advisory without the docs task: ${preview.stdout}`);
 
     const tidy = writeLeanSprintPlan(root, { ...lean([task('T1.1', { scenario_refs: ['S1'] }), task('T1.2', { scenario_refs: ['S1'] })]), scenarios }, 'tidy.json');
     const clean = run(['plan', '--from', tidy, '--kyro-scope', 'demo-scope'], root);
     assert(clean.status === 0 && !clean.stdout.includes('[sizing]') && !clean.stdout.includes('[spec]'), `cohesive linked plan has no advisories: ${clean.stdout}${clean.stderr}`);
+
+    const initJsonFile = writeLeanPlan(root, { ...validLeanPlan(), scope: 'json-init-scope' }, 'json-init.json');
+    const initPreview = JSON.parse(run(['plan', '--from', initJsonFile, '--dry-run', '--json'], root).stdout);
+    assert(initPreview.ok === true && initPreview.data.mode === 'init' && initPreview.data.scope === 'json-init-scope', `expected init preview scope in JSON: ${JSON.stringify(initPreview)}`);
+    const initApplied = JSON.parse(run(['plan', '--from', initJsonFile, '--json'], root).stdout);
+    assert(initApplied.ok === true && initApplied.data.mode === 'init' && initApplied.data.scope === 'json-init-scope' && initApplied.data.activeScope === 'json-init-scope', `expected init applied scope in JSON: ${JSON.stringify(initApplied)}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -47,6 +47,7 @@ export const KYRO_PROJECT_GITIGNORE_ENTRIES = [
   'kyro.json.migrated',
   '.kyro-state-writer.lock',
   '.kyro-state-writer.lock/',
+  '/trace/',
   'scopes/*/close-validation.json',
 ] as const;
 

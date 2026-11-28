@@ -178,16 +178,20 @@ function assertLayeredInstall(cwd, label) {
   const gitignore = readFileSync(gitignorePath, 'utf-8');
   assert(gitignore.includes('local.json'), `${label}: gitignore must list local.json`);
   assert(gitignore.includes('kyro.json'), `${label}: gitignore must list kyro.json`);
+  assert(gitignore.includes('/trace/'), `${label}: gitignore must list anchored /trace/`);
   assert(!gitignore.includes('legacy-migrations/'), `${label}: gitignore must not add a migration-backup rule`);
   assert(!/^project\.json\s*$/m.test(gitignore), `${label}: gitignore must not ignore project.json`);
   assert(!/^scopes\/?\s*$/m.test(gitignore), `${label}: gitignore must not ignore scopes/`);
   try {
     execFileSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd, stdio: 'ignore' });
-    for (const path of ['.agents/kyro/project.json', '.agents/kyro/scopes/demo/sprint.json', '.agents/kyro/.gitignore']) {
+    for (const path of ['.agents/kyro/project.json', '.agents/kyro/scopes/demo/sprint.json', '.agents/kyro/scopes/trace/sprint.json', '.agents/kyro/.gitignore']) {
       let ignored = false;
       try { execFileSync('git', ['check-ignore', '-q', '--no-index', '--', path], { cwd, stdio: 'ignore' }); ignored = true; } catch (error) { if (error?.status !== 1) throw error; }
       assert(!ignored, `${label}: ${path} must be trackable according to git check-ignore`);
     }
+    let traceIgnored = false;
+    try { execFileSync('git', ['check-ignore', '-q', '--no-index', '--', '.agents/kyro/trace/demo/events.ndjson'], { cwd, stdio: 'ignore' }); traceIgnored = true; } catch (error) { if (error?.status !== 1) throw error; }
+    assert(traceIgnored, `${label}: .agents/kyro/trace/demo/events.ndjson must be ignored according to git check-ignore`);
   } catch (error) {
     if (error?.status === 128) void error; else if (error?.status !== 1) throw error;
   }
