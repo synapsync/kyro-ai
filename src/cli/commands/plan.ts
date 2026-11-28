@@ -10,7 +10,7 @@ import { resolveScopeAuthorFromGit } from '../core/actor';
 import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import { scopeEntryFromDisk } from '../core/scope-entries';
-import { allTasks, countClarificationMarkers } from '../core/analysis';
+import { allTasks, collectPlanAdvisories, countClarificationMarkers } from '../core/analysis';
 import { collectPlanValidationWarnings } from '../core/validation';
 import { deriveActiveSprintStatus, derivePhaseStatus, nextExecutableTaskId } from '../core/status';
 import { emitToolCommandRun } from '../core/trace';
@@ -164,7 +164,7 @@ function runActiveUpdate(raw: unknown, scope: string, args: PlanArgs): void {
   const preview = args.dryRun ? prepareActivePlan(scope, input) : applyActivePlan(scope, input, args.digest!);
   const phase = args.dryRun ? 'preview' : preview.changes.length ? 'applied' : 'noop';
   const { projected, ...details } = preview;
-  const warnings = collectPlanValidationWarnings(allTasks(projected.activeSprint!));
+  const warnings = [...collectPlanValidationWarnings(allTasks(projected.activeSprint!)), ...collectPlanAdvisories(projected)];
   setCliMachineResult(phase, { ...details, outcome: phase, mode: 'update-active',
     requiresConfirmation: args.dryRun && preview.changes.length > 0,
     affectedFiles: phase === 'applied' ? [sprintJsonPath(scope)] : [], nextAction: projected.handoff.nextAction, warnings });
@@ -341,7 +341,7 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   console.log(gitOutcome.recorded
     ? `Git start: ${gitOutcome.branch ?? 'detached HEAD'} @ ${gitOutcome.startCommit.slice(0, 12)}`
     : `Git start: not recorded (${gitOutcome.reason}).`);
-  const warnings = collectPlanValidationWarnings(allTasks(sprint.activeSprint!));
+  const warnings = [...collectPlanValidationWarnings(allTasks(sprint.activeSprint!)), ...collectPlanAdvisories(sprint)];
   for (const warning of warnings) console.log(`⚠ ${warning}`);
 
   if (args.dryRun) {

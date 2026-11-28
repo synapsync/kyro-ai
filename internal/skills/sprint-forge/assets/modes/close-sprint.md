@@ -23,10 +23,10 @@ Register conventions through `{{KYRO_CLI}} rule add`; debt uses its tool-owned C
 
 ### 5. Close with the CLI (deterministic, lossless)
 
-Run:
+After the user approves the close gate, run:
 
 ```
-{{KYRO_CLI}} close-sprint --kyro-scope {scope} --outcome {shipped|partial|...} \
+{{KYRO_CLI}} close-sprint --kyro-scope {scope} --outcome {shipped|partial|...} --yes \
   [--note "handoff note for next session"] \
   [--summary "one-line previousSprint summary"] \
   [--learning "..."]          # repeatable — recorded in the narrative
@@ -35,7 +35,7 @@ Run:
 
 The command publishes `sprint-NNN-slug.checkpoint.json` first, then the legacy `sprint-NNN-slug.json` ActiveSprint snapshot and narrative. It atomically reconciles `sprint.json` and only the affected project-state scope entry. A retry with the same frozen inputs resumes safely; corrupt, unsupported, conflicting, or divergent state stops without overwriting live work.
 
-Use `--dry-run` to review the plan first; never replicate it by hand.
+Use `--dry-run` in place of `--yes` to preview first (mutually exclusive); never replicate the plan by hand. Non-TTY agent shells need `--yes` to apply, else `CONFIRMATION_REQUIRED`.
 
 ### Disposed work
 

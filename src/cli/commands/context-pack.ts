@@ -14,7 +14,7 @@ import { resolveSprintValidation, resolveValidation } from '../core/validation';
 import { hasStaleReview } from '../core/review-material';
 import { inspectCloseValidationStamp, summarizeCloseStamp } from '../core/close-validation';
 import { getPersistedKyroInvocation } from '../invocation';
-import { scopeFindingsToTask } from './review';
+import { scopeFindingsToTask, soloReviewAllowed } from './review';
 import { detectProjectStateBootstrapNeed, readProjectState } from '../state';
 import { unregisteredScopeFolders } from '../core/scopes';
 import type {
@@ -177,7 +177,8 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
   const taskId = task?.id ?? effectiveHandoff.nextTaskId;
 
   switch (nextAction) {
-    case 'execute_task':
+    case 'execute_task': {
+      const solo = !resolveDelegationEnabled() && soloReviewAllowed(scope);
       recipes.push({
         id: 'context-pack-task',
         purpose: 'Load lean task pack for the next execute_task',
@@ -187,12 +188,15 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
       });
       recipes.push({
         id: 'record-evidence',
-        purpose: 'Tool-owned maker evidence write after implementation (fill flags)',
-        command: taskId
+        purpose: solo
+          ? 'Solo fast path: maker evidence, checker verdict and next task brief in one call (fill flags)'
+          : 'Tool-owned maker evidence write after implementation (fill flags)',
+        command: `${taskId
           ? `${cli} record-evidence ${shellQuote(taskId)} ${scopeFlag} --summary "..." --validation "..." --file <path>`
-          : `${cli} record-evidence <taskId> ${scopeFlag} --summary "..." --validation "..."`,
+          : `${cli} record-evidence <taskId> ${scopeFlag} --summary "..." --validation "..."`}${solo ? ' --review' : ''}`,
       });
       break;
+    }
     case 'review_task':
       recipes.push({
         id: 'review',

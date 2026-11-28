@@ -677,13 +677,18 @@ Each target is either an exact `open_question` or a clarification `marker`. The 
 
 ## Tool-owned task evidence and disposition (`kyro record-evidence`)
 
-`kyro record-evidence <task> --summary <text> --validation <text> [--file <path> ...] [--status done|blocked] [--disposition deferred|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]]` is the single maker write onto a located task. It never hand-edits `sprint.json`.
+`kyro record-evidence <task> --summary <text> --validation <text> [--file <path> ...] [--status done|blocked] [--disposition deferred|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]` is the single maker write onto a located task. It never hand-edits `sprint.json`.
 
 - Default `--status done` records evidence and routes to `review_task`. The checker verdict stays on `kyro review`.
 - `--status blocked` is a **temporary** in-sprint block: it records why work stopped, skips checker review, and routes the first dependency-satisfied independent task. A blocked task resumes when fresh `done` evidence is recorded, followed by its ordinary review.
 - The scheduler executes only tasks whose dependencies have fresh `done + pass` verdicts. Dependents of a blocked/terminal prerequisite stay pending on disk but are reported as derived blocked; unrelated ready tasks continue. `status` and `context-pack` expose ready, waiting, review-pending and blocked task lists with blocker IDs.
 - `--disposition` records a typed terminal explanation for unfinished work. It requires a non-empty `--reason`. `deferred` and `superseded` also require `--target` (`debt:<id>` must exist in `debt[]`; `task:<id>` must be a different task in the sprint; `sprint:<n>` is a positive integer and may name a future sprint). New `--disposition blocked` writes are rejected; legacy blocked dispositions remain readable. Unknown kinds, blank reasons, `--status done`, and invalid targets fail with no write.
 - A disposition is not `done` and not `pass`. Historical tasks omit the field.
+- `--review` is the solo fast path: it runs the same deterministic checker as `kyro review --verdict pass` (all acceptance criteria checked, actor `checker`) and writes evidence, verdict and handoff in one write to `sprint.json`. It is refused with no change to `sprint.json` when combined with `--disposition` or `--status blocked` (`INVALID_INPUT`), when `policy.json` sets `maker_checker.requireSeparateChecker` (`SELF_REVIEW_BLOCKED`), when `review_task` is `confirm` (`CONFIRMATION_REQUIRED`) or `blocked` (`POLICY_BLOCKED`), or when the checker vetoes the pass (`CHECKER_FAILED`). Delegated or maker/checker work keeps the two commands.
+
+### Next-task brief
+
+When `record-evidence`, or an applied `review --verdict pass`, leaves the handoff on `execute_task` with a next task, the command prints `Next task (<id>: <title>):` with its description, files, context (when present), acceptance criteria, scenarios (when linked), validation policy and focused task validation. With `--json`, `data.nextTask` carries the same structured fields plus `uncoveredFiles`; it is `null` when no task is next. A `record-evidence --dry-run` reports the projected `nextTask`. Use `context-pack --task` only when you need scope-wide conventions, requirements or ADRs.
 
 See [adr-adaptive-sprint-lifecycle.md](plans/adr-adaptive-sprint-lifecycle.md) and [status-coherence.md](status-coherence.md).
 

@@ -22,7 +22,7 @@ import { deriveActiveSprintStatus, derivePhaseStatus, deriveScopeStatus, normali
 import { emitBlockedReason, emitTraceEvent } from './trace';
 import { hasStaleReview } from './review-material';
 import { dependencyCycle } from './task-graph';
-import { aggregateValidationMentions, loadValidationMap } from './validation';
+import { aggregateValidationMentions, asEvidenceFiles, loadValidationMap, normalizeTaskFile } from './validation';
 
 const SEVERITY_ORDER: AnalysisSeverity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const MAX_FINDINGS = 50;
@@ -227,8 +227,15 @@ export function collectSpecFindings(sprint: SprintFile, options: SpecFindingsOpt
     }
   }
 
+  // Mid-roadmap, a requirement without scenarios usually belongs to a sprint not yet planned.
+  const completedOrActive = (sprint.ledger?.length ?? 0) + (sprint.activeSprint ? 1 : 0);
+  const hasLaterPlannedSprints = (sprint.roadmap?.plannedSprintCount ?? 0) > completedOrActive
+    || (sprint.roadmap?.sprints ?? []).some((s) => s.state === 'planned' && (!sprint.activeSprint || s.n > sprint.activeSprint.n));
   for (const requirement of spec.requirements) {
-    if (!referencedRequirements.has(requirement.id)) {
+    if (referencedRequirements.has(requirement.id)) continue;
+    if (hasLaterPlannedSprints) {
+      add('LOW', `requirement ${requirement.id} has no scenario coverage yet (later roadmap sprints remain)`, 'Cover this requirement in its target sprint or link a scenario now if it belongs to the active sprint.');
+    } else {
       add('MEDIUM', `requirement ${requirement.id} has no scenario coverage`, 'Add at least one scenario that references this requirement, or remove/defer the requirement.');
     }
   }
@@ -243,11 +250,36 @@ export function collectSpecFindings(sprint: SprintFile, options: SpecFindingsOpt
 
   for (const task of tasks) {
     const verdict = asTaskVerdict(task.verdict);
-    if (task.status === 'done' && verdict?.result === 'pass' && (task.scenario_refs ?? []).length === 0) {
+    if (task.status === 'done' && verdict?.result === 'pass' && (task.scenario_refs ?? []).length === 0 && !isDocsOnlyTask(task)) {
       add('MEDIUM', `task ${task.id} shipped without a scenario reference`, 'Add task.scenario_refs so completed work remains traceable to the spec.');
     }
   }
 
+  return out;
+}
+
+const DOCS_PATH = /^(?:docs\/|README\.md$|CHANGELOG\.md$|AGENTS\.md$|CLAUDE\.md$)|\.md$/i;
+
+/** True when every planned and changed file is documentation; a task naming no file is not exempt. */
+function isDocsOnlyTask(task: Task): boolean {
+  const files = [...(task.files_to_touch ?? []), ...asEvidenceFiles(task)].map(normalizeTaskFile).filter(Boolean);
+  return files.length > 0 && files.every((file) => DOCS_PATH.test(file));
+}
+
+const MAX_COHESIVE_TASKS = 5;
+
+/** Advisory plan-time warnings about task sizing and scenario links. Never blocks. */
+export function collectPlanAdvisories(sprint: SprintFile): string[] {
+  if (!sprint.activeSprint) return [];
+  const tasks = allTasks(sprint.activeSprint).filter((task) => !task.disposition);
+  const out: string[] = [];
+  if (tasks.length > MAX_COHESIVE_TASKS) {
+    out.push(`[sizing] Sprint plans ${tasks.length} tasks; prefer 2–4 cohesive vertical slices (code + focused test together) unless subsystems are genuinely independent — extra micro-tasks multiply CLI and context turns.`);
+  }
+  if ((sprint.spec?.scenarios.length ?? 0) > 0) {
+    const unlinked = tasks.filter((task) => !isDocsOnlyTask(task) && (task.scenario_refs ?? []).length === 0).map((task) => task.id);
+    if (unlinked.length > 0) out.push(`[spec] Task(s) ${unlinked.join(', ')} have no scenario_refs — link applicable scenarios now at plan time so you do not invalidate reviews by linking at close.`);
+  }
   return out;
 }
 

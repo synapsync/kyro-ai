@@ -3,7 +3,7 @@
 // the fat sprint.json), routes the handoff to review_task, and — critically — produces evidence the
 // deterministic checker accepts, so `kyro review --verdict pass` succeeds without --yes afterwards.
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -710,6 +710,169 @@ for (const verdict of ['pass', 'fail']) {
     assert(status.status === 0, `legacy disposition should remain readable: ${status.stdout}${status.stderr}`);
     const blocked = JSON.parse(status.stdout).data.execution.blockedTasks.find((item) => item.taskId === 'T1.3');
     assert(blocked?.blockReason === 'terminal_dependency' && blocked.blockedByTaskIds.includes('T1.2'), `legacy terminal blocker must be derived: ${status.stdout}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// 23) --review solo fast path: one call writes evidence + checker pass, advances to the next task and
+//     briefs it; the final task reaches qa_or_close, then analyze and close-sprint succeed.
+function addSecondTask(root) {
+  const sprint = readSprint(root);
+  sprint.activeSprint.phases[0].tasks.push({
+    id: 'T1.2',
+    title: 'Second demo',
+    description: 'More work.',
+    files_to_touch: ['src/second.ts'],
+    context: 'Second context.',
+    acceptance_criteria: ['Second exists.', 'Second is tested.'],
+    depends_on: ['T1.1'],
+    scenario_refs: [],
+    status: 'pending',
+    evidence: null,
+    verdict: null,
+  });
+  writeFileSync(sprintPath(root), `${JSON.stringify(sprint, null, 2)}\n`);
+}
+
+function readTrace(root) {
+  const path = join(root, '.agents/kyro/trace/demo/events.ndjson');
+  return existsSync(path) ? readFileSync(path, 'utf-8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [];
+}
+
+const soloArgs = (id, ...extra) => ['record-evidence', id, '--kyro-scope', 'demo', '--summary', `${id} done.`, '--validation', 'tsc', '--file', 'src/demo.ts', '--review', ...extra];
+
+{
+  const root = sandbox();
+  try {
+    addSecondTask(root);
+    const before = readFileSync(sprintPath(root), 'utf-8');
+
+    const dry = run(soloArgs('T1.1', '--dry-run'), root);
+    assert(dry.status === 0 && dry.stdout.includes('Record evidence + review (pass) for task T1.1') && dry.stdout.includes('Dry run complete. No files changed.'), `--review dry-run should preview: ${dry.stdout}${dry.stderr}`);
+    const dryJson = JSON.parse(run(soloArgs('T1.1', '--dry-run', '--json'), root).stdout);
+    assert(dryJson.phase === 'preview' && dryJson.data.nextTask?.taskId === 'T1.2' && dryJson.data.affectedFiles.length === 0, `dry-run envelope: ${JSON.stringify(dryJson)}`);
+    assert(readFileSync(sprintPath(root), 'utf-8') === before, '--review dry-run must not write sprint.json');
+    assert(!readTrace(root).some((event) => event.type === 'gate_approved'), 'dry-run must not approve the checker gate');
+
+    const first = run(soloArgs('T1.1'), root);
+    assert(first.status === 0, `--review should succeed: ${first.stdout}${first.stderr}`);
+    const sprint = readSprint(root);
+    const task = sprint.activeSprint.phases[0].tasks[0];
+    assert(task.status === 'done' && task.evidence?.by === 'maker', 'evidence should be written');
+    assert(task.verdict?.result === 'pass' && task.verdict.by === 'checker', 'verdict should be written');
+    assert(/^[a-f0-9]{64}$/.test(task.verdict.reviewedMaterialDigest), 'verdict needs a reviewed material digest');
+    assert(Date.parse(task.verdict.reviewedAt) >= Date.parse(task.evidence.recordedAt), 'verdict must not predate evidence');
+    assert(sprint.handoff.nextAction === 'execute_task' && sprint.handoff.nextTaskId === 'T1.2', `handoff should advance to T1.2: ${JSON.stringify(sprint.handoff)}`);
+    assert(first.stdout.includes('Next task (T1.2: Second demo):') && first.stdout.includes('Context: Second context.') && first.stdout.includes('Acceptance: Second exists.; Second is tested.') && first.stdout.includes('Validation policy:'), `expected next task brief: ${first.stdout}`);
+    assert(readTrace(root).some((event) => event.type === 'gate_approved' && event.gate === 'checker' && event.taskId === 'T1.1'), 'checker gate_approved should be traced');
+
+    const last = run(soloArgs('T1.2', '--json'), root);
+    assert(last.status === 0, `final --review should succeed: ${last.stdout}${last.stderr}`);
+    const data = JSON.parse(last.stdout).data;
+    assert(data.nextAction === 'qa_or_close' && data.nextTask === null && data.reviewed === true, `final envelope: ${last.stdout}`);
+    assert(readSprint(root).handoff.nextAction === 'qa_or_close', 'final task should route to qa_or_close');
+    const analyze = run(['analyze', '--kyro-scope', 'demo'], root);
+    assert(analyze.status === 0, `analyze should pass: ${analyze.stdout}${analyze.stderr}`);
+    const close = run(['close-sprint', '--kyro-scope', 'demo', '--outcome', 'shipped', '--yes'], root);
+    assert(close.status === 0, `close-sprint should succeed: ${close.stdout}${close.stderr}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// 24) JSON envelope of the first --review (and of a plain record) carries the next task.
+{
+  const root = sandbox();
+  try {
+    addSecondTask(root);
+    const solo = run(soloArgs('T1.1', '--json'), root);
+    assert(solo.status === 0, `--review --json should succeed: ${solo.stdout}${solo.stderr}`);
+    const envelope = JSON.parse(solo.stdout);
+    assert(envelope.phase === 'applied' && envelope.data.nextTask?.taskId === 'T1.2', `expected data.nextTask T1.2: ${solo.stdout}`);
+    assert(envelope.data.nextTask.context === 'Second context.' && envelope.data.nextTask.files[0] === 'src/second.ts' && Array.isArray(envelope.data.nextTask.validation.task), `brief shape: ${solo.stdout}`);
+    const plain = run(['record-evidence', 'T1.2', '--kyro-scope', 'demo', '--summary', 'x', '--validation', 'tsc', '--json'], root);
+    assert(plain.status === 0 && JSON.parse(plain.stdout).data.nextTask === null, `record without --review routes to review_task: ${plain.stdout}${plain.stderr}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// 25) Every refusal of --review writes zero bytes to sprint.json.
+const refusals = [
+  { name: 'separate checker', policy: { maker_checker: { requireSeparateChecker: true } }, code: 'SELF_REVIEW_BLOCKED' },
+  { name: 'confirm review', policy: { operations: { review_task: { level: 'confirm' } } }, code: 'CONFIRMATION_REQUIRED', text: '--yes' },
+  { name: 'blocked review', policy: { operations: { review_task: { level: 'blocked' } } }, code: 'POLICY_BLOCKED', forbid: '--yes' },
+  { name: 'disposition', extra: ['--disposition', 'cancelled', '--reason', 'x'], code: 'INVALID_INPUT', text: '--review cannot be combined with --disposition.' },
+  { name: 'blocked status', extra: ['--status', 'blocked'], code: 'INVALID_INPUT', text: '--review requires --status done.' },
+  { name: 'principle veto', principle: true, code: 'CHECKER_FAILED' },
+];
+for (const refusal of refusals) {
+  const root = sandbox();
+  try {
+    addSecondTask(root);
+    if (refusal.policy) writeFileSync(join(root, '.agents/kyro/policy.json'), JSON.stringify({ policyVersion: 1, ...refusal.policy }));
+    if (refusal.principle) {
+      const statePath = join(root, '.agents/kyro/kyro.json');
+      const state = JSON.parse(readFileSync(statePath, 'utf-8'));
+      state.principles = [{ id: 'P1', rule: 'Success criteria exist.', rationale: 'Measurable.', severity: 'non-negotiable', check: 'success-criteria-present' }];
+      writeFileSync(statePath, JSON.stringify(state));
+      const sprint = readSprint(root);
+      sprint.successCriteria = [];
+      writeFileSync(sprintPath(root), `${JSON.stringify(sprint, null, 2)}\n`);
+    }
+    const before = readFileSync(sprintPath(root), 'utf-8');
+    for (const mode of [[], ['--dry-run']]) {
+      const result = run(soloArgs('T1.1', ...(refusal.extra ?? []), ...mode), root);
+      const output = result.stdout + result.stderr;
+      assert(result.status === 1 && output.includes(refusal.code), `${refusal.name} should fail ${refusal.code}: ${output}`);
+      if (refusal.text) assert(output.includes(refusal.text), `${refusal.name} message: ${output}`);
+      if (refusal.forbid) assert(!output.includes(refusal.forbid), `${refusal.name} must not suggest ${refusal.forbid}: ${output}`);
+      assert(readFileSync(sprintPath(root), 'utf-8') === before, `${refusal.name} must write zero bytes`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+// 26) Recipes offer --review only for solo work; separate review also briefs the next task.
+{
+  const root = sandbox();
+  try {
+    const sprint = readSprint(root);
+    sprint.handoff.nextAction = 'execute_task';
+    sprint.activeSprint.phases[0].tasks[0].status = 'pending';
+    sprint.activeSprint.phases[0].tasks[0].evidence = null;
+    sprint.activeSprint.phases[0].tasks[0].verdict = null;
+    writeFileSync(sprintPath(root), `${JSON.stringify(sprint, null, 2)}\n`);
+    addSecondTask(root);
+    const recipe = () => JSON.parse(run(['context-pack', '--kyro-scope', 'demo', '--json'], root).stdout).data.cliRecipes.find((r) => r.id === 'record-evidence').command;
+    assert(recipe().endsWith('--review'), `solo recipe should end in --review: ${recipe()}`);
+    writeFileSync(join(root, '.agents/kyro/local.json'), JSON.stringify({ schemaVersion: 4, execution: { delegationEnabled: true } }));
+    const delegated = JSON.parse(run(['context-pack', '--kyro-scope', 'demo', '--json'], root).stdout).data;
+    assert(delegated.delegationEnabled === true && !recipe().includes('--review'), `delegated recipe must not use --review: ${recipe()}`);
+    rmSync(join(root, '.agents/kyro/local.json'));
+    for (const refusal of refusals.filter((entry) => entry.policy)) {
+      writeFileSync(join(root, '.agents/kyro/policy.json'), JSON.stringify({ policyVersion: 1, ...refusal.policy }));
+      assert(!recipe().includes('--review'), `${refusal.name}: recipe must not suggest --review: ${recipe()}`);
+      rmSync(join(root, '.agents/kyro/policy.json'));
+    }
+
+    run(['record-evidence', 'T1.1', '--kyro-scope', 'demo', '--summary', 'x', '--validation', 'tsc'], root);
+    const review = run(['review', 'T1.1', '--kyro-scope', 'demo', '--verdict', 'pass'], root);
+    assert(review.status === 0 && review.stdout.includes('Next task (T1.2: Second demo):'), `review should brief the next task: ${review.stdout}${review.stderr}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+{
+  const root = sandbox();
+  try {
+    addSecondTask(root);
+    run(['record-evidence', 'T1.1', '--kyro-scope', 'demo', '--summary', 'x', '--validation', 'tsc'], root);
+    const review = run(['review', 'T1.1', '--kyro-scope', 'demo', '--verdict', 'pass', '--json'], root);
+    assert(review.status === 0 && JSON.parse(review.stdout).data.nextTask?.taskId === 'T1.2', `review --json should carry data.nextTask: ${review.stdout}${review.stderr}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

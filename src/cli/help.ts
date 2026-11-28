@@ -111,7 +111,7 @@ const COMMAND_HELP = new Map<string, () => string[]>([
   ['recertify', () => ['Usage: kyro recertify preview|apply --manifest <path> [--kyro-scope <scope>] [--json] (apply requires --yes)']],
   ['status', () => ['Usage: kyro status [brief|full|debt] [--kyro-scope <scope>] [--json]']],
   ['analyze', () => ['Usage: kyro analyze [--matrix] [--kyro-scope <scope>] [--json]']],
-  ['record-evidence', () => ['Usage: kyro record-evidence <task> [--kyro-scope <scope>] --summary <text> --validation <text> [--validation <text> ...] [--file <path> ...] [--notes <text>] [--by <actor>] [--status done|blocked] [--disposition deferred|blocked|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--dry-run]']],
+  ['record-evidence', () => ['Usage: kyro record-evidence <task> [--kyro-scope <scope>] --summary <text> --validation <text> [--validation <text> ...] [--file <path> ...] [--notes <text>] [--by <actor>] [--status done|blocked] [--disposition deferred|blocked|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]']],
   ['plan', () => ['Usage: kyro plan --from <file> [--kyro-scope <scope>] [--dry-run] | plan --update-active --from <file> --kyro-scope <scope> (--dry-run | --digest <sha256> --yes). Run kyro plan --help for input shapes.']],
   ['review', () => ['Usage: kyro review <task> [--kyro-scope <scope>] [--verdict pass|fail] [--checked-criterion <text>] [--finding severity:detail] [--by <actor>] [--dry-run] [--yes]']],
   ['debt', () => [`Usage:

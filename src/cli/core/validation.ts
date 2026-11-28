@@ -224,7 +224,7 @@ export function resolveSprintValidation(input: SprintValidationInput, loaded: Lo
   };
 }
 
-function asEvidenceFiles(task: Task): string[] {
+export function asEvidenceFiles(task: Task): string[] {
   const evidence = task.evidence as { files_changed?: unknown } | null | undefined;
   return Array.isArray(evidence?.files_changed) ? evidence.files_changed.filter((file): file is string => typeof file === 'string') : [];
 }
@@ -419,7 +419,7 @@ const TASK_FILE_ANNOTATION = /\s+\((?:new|created|modified|deleted|removed|renam
  * Task files may end with one recognized change marker ("src/a.ts (new)"); only that marker is removed.
  * Spaces and any other parenthesized text belong to the path. Configured patterns are never trimmed.
  */
-function normalizeTaskFile(value: string): string {
+export function normalizeTaskFile(value: string): string {
   return normalizePath(value.trim().replace(TASK_FILE_ANNOTATION, ''));
 }
 

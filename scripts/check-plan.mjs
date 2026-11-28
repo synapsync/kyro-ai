@@ -842,4 +842,34 @@ function initScope(root, scope = 'demo-scope') {
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
+// 16) Plan-time advisories: more than five tasks and unlinked non-docs tasks warn without blocking.
+{
+  const root = sandbox();
+  try {
+    initScope(root);
+    const task = (id, extra = {}) => ({ id, title: id, description: `${id} work.`, files_to_touch: [`src/${id}.ts`], context: 'ctx', acceptance_criteria: ['Works.'], depends_on: [], ...extra });
+    const lean = (tasks) => ({ ...validLeanSprintPlan(), phases: [{ id: 'P1', title: 'Phase', objective: 'Objective', tasks }] });
+    const scenarios = [{ id: 'S1', requirement: 'R1', given: 'x', when: 'y', then: 'z' }];
+
+    const noisy = writeLeanSprintPlan(root, {
+      ...lean([
+        task('T1.1', { scenario_refs: ['S1'] }), task('T1.2'), task('T1.3'), task('T1.4', { scenario_refs: ['S1'] }), task('T1.5', { scenario_refs: ['S1'] }),
+        task('T1.6', { files_to_touch: ['docs/adr.md (new)'] }),
+      ]),
+      scenarios,
+    }, 'noisy.json');
+    const preview = run(['plan', '--from', noisy, '--kyro-scope', 'demo-scope', '--dry-run', '--json'], root);
+    assert(preview.status === 0, `advisories must not block: ${preview.stdout}${preview.stderr}`);
+    const warnings = JSON.parse(preview.stdout).data.warnings;
+    assert(warnings.some((w) => w.startsWith('[sizing] Sprint plans 6 tasks')), `expected sizing advisory: ${preview.stdout}`);
+    assert(warnings.some((w) => w.startsWith('[spec] Task(s) T1.2, T1.3 have no scenario_refs')), `expected unlinked advisory without the docs task: ${preview.stdout}`);
+
+    const tidy = writeLeanSprintPlan(root, { ...lean([task('T1.1', { scenario_refs: ['S1'] }), task('T1.2', { scenario_refs: ['S1'] })]), scenarios }, 'tidy.json');
+    const clean = run(['plan', '--from', tidy, '--kyro-scope', 'demo-scope'], root);
+    assert(clean.status === 0 && !clean.stdout.includes('[sizing]') && !clean.stdout.includes('[spec]'), `cohesive linked plan has no advisories: ${clean.stdout}${clean.stderr}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 console.log('check:plan — tool-owned scope bootstrap (init) and sprint materialization (sprint) verified end-to-end');

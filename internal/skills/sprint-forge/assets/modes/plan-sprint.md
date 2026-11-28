@@ -19,9 +19,9 @@ If the user asked to complete/close the scope (work is done, no more sprints) ra
 1. Resolve the next sprint number `N` from `roadmap.sprints` and `ledger[]` (highest closed + 1). Verify Sprint N-1 is closed when N > 1.
 2. Extract roadmap focus, type, target version, and suggested phases for Sprint N.
 3. For Sprint 2+, account for every previous recommendation from the last `ledger[]` entry: incorporate, defer, resolve, mark N/A, or convert to a phase. Nothing is silently dropped.
-4. Assemble `phases[]` from roadmap suggestions, carried recommendations, and due `debt[]` items. Each task needs `id`, `title`, `description`, `files_to_touch`, `context`, `acceptance_criteria`, `depends_on`, optional `scenario_refs`, `status: "pending"`, `evidence: null`, `verdict: null`.
+4. Assemble `phases[]` from roadmap suggestions, carried recommendations, and due `debt[]` items. Group the work into **2–4 cohesive, independently verifiable vertical slices**, each bundling implementation with its focused test — never 6–10 mechanical micro-tasks per file or layer; exceed four only for genuinely independent subsystems. Each task needs `id`, `title`, `description`, `files_to_touch`, `context`, `acceptance_criteria`, `depends_on`, optional `scenario_refs`, `status: "pending"`, `evidence: null`, `verdict: null`.
 5. Fold relevant `conventions[]` into each task's `context`.
-6. If `spec.requirements[]` exists, create or refine `spec.scenarios[]` as Given/When/Then checks per requirement, then set each task's `scenario_refs[]` to the scenarios it implements. Leave `scenario_refs: []` only when the task is intentionally non-spec work and explain that in `context`.
+6. If `spec.requirements[]` exists, create or refine `spec.scenarios[]` as Given/When/Then checks per requirement, then set each task's `scenario_refs[]` at plan time to the scenarios it implements (linking at close invalidates reviews). Leave `scenario_refs: []` only for pure docs/chore tasks and explain that in `context`.
 
 ## Validation tiers
 
