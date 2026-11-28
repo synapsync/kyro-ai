@@ -408,7 +408,7 @@ function estimatePackTokens(pack: Omit<ContextPackOutput, 'estimatedTokens'>): n
     ...pack.conventions.map((c) => c.rule),
     ...pack.adrs.map((adr) => `${adr.id} ${adr.title} ${adr.status} ${adr.context} ${adr.decision} ${adr.consequences.join(' ')} ${adr.alternatives.join(' ')}`),
     ...pack.cliRecipes.map((recipe) => `${recipe.id} ${recipe.purpose} ${recipe.command}`),
-    ...pack.validation.task, ...pack.validation.close,
+    pack.validation.policy, ...pack.validation.task, ...pack.validation.close,
   ].filter(Boolean).join(' ');
   return Math.ceil(text.length / 4);
 }
@@ -433,6 +433,7 @@ function printContextPackText(pack: ContextPackOutput): void {
     if (pack.taskAcceptanceCriteria.length) console.log(`  Acceptance: ${pack.taskAcceptanceCriteria.join('; ')}`);
     if (pack.taskScenarios.length) console.log(`  Scenarios: ${pack.taskScenarios.map((s) => `${s.id}: Given ${s.given}; When ${s.when}; Then ${s.then}`).join(' | ')}`);
   }
+  console.log(`Validation policy: ${pack.validation.policy}`);
   if (pack.validation.task.length) console.log(`Task validation (focused${pack.validation.matchedRules.length ? `: ${pack.validation.matchedRules.join(', ')}` : ', fallback'}): ${pack.validation.task.join(' && ')}`);
   if (pack.validation.uncoveredFiles.length) console.log(`No validation rule: ${pack.validation.uncoveredFiles.join(', ')}`);
   const sprintValidation = pack.validation.sprint;

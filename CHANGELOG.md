@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Unscoped test-runner invocations (`npm test`, `node --test`, `pytest`, `cargo test`, `go test ./...`, …) in task criteria are now detected with or without `validation.json`. `kyro plan --from` and `plan --update-active` print advisory `[validation-tier]` warnings (`data.warnings` in JSON), and every `context-pack` carries a `validation.policy` line adapted to the project's test runner. The sprint template no longer suggests project-wide checks as task criteria.
+
 ### Removed
 
 - **Breaking:** Kyro Work is gone: the `kyro work` verb (now `UNKNOWN_COMMAND`), the `/kyro-work` command and `kyro-work` skill, `docs/work.md` and its checks. Forge is the only lifecycle. `.agents/kyro/work/` directories in a project are ignored, not deleted. `install`, `sync`, `update` and `uninstall --machine` remove the leftover `kyro-work` projections Kyro can prove it owns and leave foreign files in place.

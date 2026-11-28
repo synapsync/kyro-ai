@@ -81,12 +81,21 @@ those files themselves; an empty command list is never a validation. Scope packs
 
 ### Absent and invalid maps
 
-- Absent: normal informational state — `"source": "none"`, empty lists, no warning.
+- Absent: normal informational state — `"source": "none"`, empty lists, no warning. `validation.policy` is
+  still present.
 - Invalid (bad JSON, unknown or missing keys, malformed rules): `"source": "none"`, a
   `validation map ignored: …` pack warning, and a MEDIUM `validation-tier` finding in `kyro analyze`.
   Routing is never blocked. In both cases there are no configured commands: close validation is a reasoned
   selection from criteria, the reconciled diff and project scripts, broadened to the project's full check
   for high-impact changes or with the limitation stated (`close-validation.md`).
+
+### Hot-path rule (`validation.policy`)
+
+Every pack carries one short `validation.policy` line (also printed as `Validation policy:`). Task packs with
+mapped commands say to run only `validation.task`. Without mapped commands the line asks for focused test
+files and, when `package.json`, `pyproject.toml`/`pytest.ini`, `Cargo.toml` or `go.mod` allow it, shows an
+example for that runner. The inference only reads those files and never produces configured commands. Scope
+packs carry the close-tier rule.
 
 ### Sprint selection (`validation.sprint`)
 
@@ -101,10 +110,22 @@ Scope packs with an active sprint add `validation.sprint`:
 - `uncoveredFiles`, `escalated`, `escalatedBy`, `escalationUnconfigured` (escalated with
   `integration: []`, plus a warning — never satisfied validation), `integration`, `integrationBoundary`.
 
-## `kyro analyze`
+## `kyro analyze` and `kyro plan`
 
-Pending task criteria that name an `integration` command (other than commands also used by task rules or
-the fallback; membership in `close` does not exempt it) or an explicit aggregate-suite phrase ("full test suite", "entire check", "suite completa", …)
-produce a MEDIUM `validation-tier` finding. Focused phrasing such as "all tests in `test/x.test.js` pass" is
-not flagged. Without a map, Kyro cannot know a project's aggregate command, so `npm run check passes` is not
-inferred from script names. The finding is advisory: it never blocks close and never feeds the review veto.
+Pending task criteria that require the aggregate suite produce a MEDIUM `validation-tier` finding in
+`kyro analyze`, and the same detection prints a `[validation-tier]` warning (JSON `data.warnings`) when a
+sprint is planned (`plan --from`) or changed (`plan --update-active`), including `--dry-run`. It matches:
+
+- an `integration` command from the map (other than commands also used by task rules or the fallback;
+  membership in `close` does not exempt it);
+- an explicit aggregate-suite phrase ("full test suite", "entire check", "suite completa", …);
+- with or without a map, an unscoped runner invocation: `npm test|t`, `npm run test|check`,
+  `pnpm test`, `pnpm run test|check`, `yarn test|check`, `yarn run test`, `bun test`, `node --test`,
+  `pytest`, `cargo test`, `go test ./...`. A runner the map lists as a task or fallback command is exempt.
+
+Namespaced scripts (`npm run test:unit`) and narrowed runs (a file or directory argument,
+`npm test -- <arg>`, `-t`, `-k`, `--filter`, `cargo test -p core`, `go test ./pkg`) are not flagged, nor is
+phrasing such as "all tests in `test/x.test.js` pass". Arguments are read until the first prose word, so a
+narrowing argument must follow the command. Other project-specific aggregate commands are only known
+through the map. Both outputs are advisory: they never change the exit code, block close or feed the review
+veto.

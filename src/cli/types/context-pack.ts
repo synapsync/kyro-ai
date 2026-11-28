@@ -112,6 +112,8 @@ export interface SprintValidation {
  */
 export interface ContextPackValidation {
   source: 'validation.json' | 'none';
+  /** Always-present concise hot-path rule for this pack's tier. */
+  policy: string;
   task: string[];
   matchedRules: string[];
   uncoveredFiles: string[];

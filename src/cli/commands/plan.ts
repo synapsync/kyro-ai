@@ -10,7 +10,8 @@ import { resolveScopeAuthorFromGit } from '../core/actor';
 import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import { scopeEntryFromDisk } from '../core/scope-entries';
-import { countClarificationMarkers } from '../core/analysis';
+import { allTasks, countClarificationMarkers } from '../core/analysis';
+import { collectPlanValidationWarnings } from '../core/validation';
 import { deriveActiveSprintStatus, derivePhaseStatus, nextExecutableTaskId } from '../core/status';
 import { emitToolCommandRun } from '../core/trace';
 import { readProjectState, updateProjectStateLayers } from '../state';
@@ -163,10 +164,12 @@ function runActiveUpdate(raw: unknown, scope: string, args: PlanArgs): void {
   const preview = args.dryRun ? prepareActivePlan(scope, input) : applyActivePlan(scope, input, args.digest!);
   const phase = args.dryRun ? 'preview' : preview.changes.length ? 'applied' : 'noop';
   const { projected, ...details } = preview;
+  const warnings = collectPlanValidationWarnings(allTasks(projected.activeSprint!));
   setCliMachineResult(phase, { ...details, outcome: phase, mode: 'update-active',
     requiresConfirmation: args.dryRun && preview.changes.length > 0,
-    affectedFiles: phase === 'applied' ? [sprintJsonPath(scope)] : [], nextAction: projected.handoff.nextAction });
+    affectedFiles: phase === 'applied' ? [sprintJsonPath(scope)] : [], nextAction: projected.handoff.nextAction, warnings });
   printActivePlanImpact(preview, phase);
+  for (const warning of warnings) console.log(`⚠ ${warning}`);
   if (args.dryRun) console.log('Dry run complete. No files changed.');
 }
 
@@ -338,9 +341,11 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   console.log(gitOutcome.recorded
     ? `Git start: ${gitOutcome.branch ?? 'detached HEAD'} @ ${gitOutcome.startCommit.slice(0, 12)}`
     : `Git start: not recorded (${gitOutcome.reason}).`);
+  const warnings = collectPlanValidationWarnings(allTasks(sprint.activeSprint!));
+  for (const warning of warnings) console.log(`⚠ ${warning}`);
 
   if (args.dryRun) {
-    setCliMachineResult('preview', { outcome: 'preview', mode: 'sprint', sprint: input.sprint.n, git: gitOutcome });
+    setCliMachineResult('preview', { outcome: 'preview', mode: 'sprint', sprint: input.sprint.n, git: gitOutcome, warnings });
     console.log('Dry run complete. No files changed.');
     return;
   }
@@ -353,7 +358,7 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   const active = sprint.activeSprint!;
   const phaseCount = active.phases.length;
   const taskCount = active.phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
-  setCliMachineResult('applied', { outcome: 'applied', mode: 'sprint', sprint: active.n, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome });
+  setCliMachineResult('applied', { outcome: 'applied', mode: 'sprint', sprint: active.n, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome, warnings });
   console.log(`Sprint ${active.n} planned for "${scope}": ${phaseCount} phase(s), ${taskCount} task(s). Next action: ${sprint.handoff.nextAction}.`);
 }
 

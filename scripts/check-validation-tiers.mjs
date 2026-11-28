@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 
 const repo = resolve(fileURLToPath(import.meta.url), '../..');
 const cli = resolve(repo, 'dist/cli.js');
-const { resolveValidation, resolveSprintValidation, aggregateValidationMentions, validateValidationMap } = createRequire(import.meta.url)(resolve(repo, 'dist/cli/core/validation.js'));
+const { resolveValidation, resolveSprintValidation, aggregateValidationMentions, validateValidationMap, inferWorkspaceValidation } = createRequire(import.meta.url)(resolve(repo, 'dist/cli/core/validation.js'));
 const failures = [];
 const roots = [];
 
@@ -87,7 +87,8 @@ const MAP = full({
 const taskPack = (root) => json(root, ['context-pack', '--kyro-scope', 'demo', '--task', 'T1.1', '--json']);
 const tierFindings = (root) => json(root, ['analyze', '--kyro-scope', 'demo', '--json']).findings.filter((f) => f.category === 'validation-tier');
 
-const NONE = { source: 'none', task: [], matchedRules: [], uncoveredFiles: [], close: [], sprint: null, issues: [] };
+const policyFor = (example) => `Task tier: run ONLY focused test files for the code you changed${example ? ` (e.g. \`${example}\`)` : ''}; never run the full test suite per task unless cross-cutting. Run the full suite once on the clean final state before close.`;
+const NONE = { source: 'none', policy: policyFor(null), task: [], matchedRules: [], uncoveredFiles: [], close: [], sprint: null, issues: [] };
 const loaded = (map) => ({ map: full(map), issues: [] });
 
 check('no map: pack reports source none, no commands, no warning', () => {
@@ -227,8 +228,119 @@ check('F4: phrase heuristic boundary (focused "all tests in <file>" is not aggre
   same(aggregateValidationMentions('All tests in test/domain.test.js pass.', null), [], 'F4a focused');
   same(aggregateValidationMentions('Todas las pruebas de test/x.test.js pasan.', null), [], 'F4a focused (es)');
   assert(aggregateValidationMentions('The full test suite passes.', null).length > 0, 'full suite phrase');
-  // F4b documented non-goal: without a map Kyro cannot know a project's aggregate command.
-  same(aggregateValidationMentions('npm run check passes.', null), [], 'F4b unmapped command not inferred');
+});
+
+const UNSCOPED = [
+  ['npm test passes.', 'npm test'], ['`npm test` passes', 'npm test'], ['Run npm t before done', 'npm t'],
+  ['npm run test', 'npm run test'], ['npm run check passes.', 'npm run check'], ['pnpm test', 'pnpm test'],
+  ['pnpm run check', 'pnpm run check'], ['yarn test', 'yarn test'], ['bun test passes', 'bun test'],
+  ['node --test passes', 'node --test'], ['pytest passes', 'pytest'], ['cargo test passes', 'cargo test'],
+  ['go test ./...', 'go test ./...'],
+  ['(npm test)', 'npm test'], ['"npm test" passes', 'npm test'], ['Run npm test before finishing', 'npm test'],
+  ['npm test passes for src/orders.ts', 'npm test'], ['Run npm test, then review src/a.ts', 'npm test'],
+  ['npm test && node scripts/x.mjs', 'npm test'], ['npm test: all green', 'npm test'], ['pnpm run test passes', 'pnpm run test'],
+  ['yarn run test', 'yarn run test'], ['yarn check', 'yarn check'], ['node --test --test-reporter=spec passes', 'node --test'],
+  ['node --test --test-reporter spec', 'node --test'], ['python -m pytest passes', 'python -m pytest'],
+  ['python3 -m pytest -v', 'python3 -m pytest'], ['cargo test -- --nocapture', 'cargo test'],
+  ['go test -v ./... passes', 'go test ./...'], ['La suite pasa con go test ./....', 'go test ./...'],
+];
+const SCOPED = [
+  'npm run check:demo', 'npm run test:unit', 'npm run check:links', 'npm run check:validation-tiers', 'pnpm test:unit',
+  'npm test -- test/orders.test.mjs', 'npm test -- --test-name-pattern foo', 'npm run test -- src/a.test.ts',
+  'npm test test/orders.test.mjs', 'npm test test/a.test.js passes.', 'pnpm test src/orders.test.ts', 'pnpm --filter @pkg/a test',
+  'yarn test src/orders.test.ts', 'bun test test/orders.test.ts', 'bun test src/orders.test.ts', 'bun test ./src/foo.test.ts',
+  'bun test -t "orders"', 'bun test -t orders', 'node --test test/orders.test.mjs', "node --test 'test/*.mjs'",
+  'node --test --test-reporter=spec test/orders.test.mjs', 'node --test <changed-test-file>', 'pytest tests/test_orders.py',
+  'pytest -k order', 'pytest -v tests/test_orders.py::test_total', 'python -m pytest test_orders.py', 'cargo test --test api',
+  'cargo test -p core', 'cargo test --package core', 'cargo test --lib', 'cargo test --bin cli', 'cargo test parse_order',
+  'cargo test -- orders', 'go test ./pkg/orders', 'go test -run TestFoo ./pkg', 'go test ./pkg/...', 'Read pytest.ini',
+];
+
+check('unscoped runners are flagged with and without a map', () => {
+  for (const map of [null, full({ validationVersion: 1, task: [], fallback: [], close: [] })]) {
+    for (const [criterion, command] of UNSCOPED) same(aggregateValidationMentions(criterion, map), [command], `${criterion} (map=${Boolean(map)})`);
+  }
+  same(aggregateValidationMentions('npm test and pytest pass; npm test again', null), ['npm test', 'pytest'], 'ordered dedupe');
+  same(aggregateValidationMentions('npm run check passes.', MAP), ['npm run check'], 'integration and builtin dedupe');
+});
+
+check('scoped, namespaced and mapped commands are not flagged', () => {
+  for (const map of [null, MAP]) {
+    for (const criterion of SCOPED) same(aggregateValidationMentions(criterion, map), [], `${criterion} (map=${Boolean(map)})`);
+  }
+  const focused = full({ validationVersion: 1, close: [], integration: ['npm test'],
+    task: [{ id: 'a', paths: ['src/**'], commands: ['npm test', 'node --test --test-reporter=dot'] }], fallback: ['pytest'] });
+  for (const criterion of ['npm test passes.', 'pytest passes', 'node --test --test-reporter=dot passes']) {
+    same(aggregateValidationMentions(criterion, focused), [], `mapped: ${criterion}`);
+  }
+  const integrationRunners = full({ validationVersion: 1, close: [], integration: ['npm test', 'pytest'], task: [], fallback: [] });
+  same(aggregateValidationMentions('npm test passes.', integrationRunners), ['npm test'], 'integration npm test unscoped');
+  same(aggregateValidationMentions('npm test -- test/orders.test.mjs passes.', integrationRunners), [], 'integration npm test scoped must not false-positive');
+  same(aggregateValidationMentions('pytest tests/test_orders.py passes.', integrationRunners), [], 'integration pytest scoped must not false-positive');
+  same(aggregateValidationMentions('yarn test --testPathPattern=orders passes.', integrationRunners), [], 'yarn --testPathPattern scoped');
+});
+
+check('policy adapts to the project runner when no validation.json exists', () => {
+  const pkg = (value) => ({ 'package.json': JSON.stringify(value) });
+  const cases = [
+    [pkg({ scripts: { test: 'node --test', check: 'x' } }), ['npm test', 'npm run check'], 'node --test <changed-test-file>'],
+    [pkg({ scripts: { test: 'vitest run' } }), ['npm test'], 'npx vitest run <changed-test-file>'],
+    [pkg({ scripts: { test: 'jest' } }), ['npm test'], 'npx jest <changed-test-file>'],
+    [pkg({ scripts: { test: 'mocha' } }), ['npm test'], 'npx mocha <changed-test-file>'],
+    [pkg({ devDependencies: { ava: '1' } }), [], 'npx ava <changed-test-file>'],
+    [pkg({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }), [], null],
+    [{ 'pyproject.toml': '' }, ['pytest'], 'pytest <changed-test-file>'],
+    [{ 'pytest.ini': '' }, ['pytest'], 'pytest <changed-test-file>'],
+    [{ 'Cargo.toml': '' }, ['cargo test'], 'cargo test --test <target>'],
+    [{ 'go.mod': '' }, ['go test ./...'], 'go test ./<changed-pkg>'],
+    [{}, [], null],
+  ];
+  for (const [files, aggregateCommands, focusedHint] of cases) {
+    const root = sandbox();
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(root, name), content);
+    same(inferWorkspaceValidation(root), { aggregateCommands, focusedHint }, JSON.stringify(files));
+    same(taskPack(root).validation.policy, policyFor(focusedHint), `task policy ${JSON.stringify(files)}`);
+  }
+  const root = sandbox();
+  assert(json(root, ['context-pack', '--kyro-scope', 'demo', '--json']).validation.policy.startsWith('Close tier:'), 'scope policy');
+  assert(run(root, ['context-pack', '--kyro-scope', 'demo', '--task', 'T1.1']).stdout.includes('Validation policy: Task tier:'), 'text policy');
+  writeMap(root, MAP);
+  editTask(root, (t) => { t.files_to_touch = ['src/demo.ts']; });
+  assert(taskPack(root).validation.policy.includes('validation.task commands above'), 'mapped policy');
+});
+
+check('plan and plan --update-active warn about aggregate task criteria without a map', () => {
+  const root = sandbox();
+  const sprint = JSON.parse(readFileSync(sprintPath(root), 'utf-8'));
+  sprint.activeSprint = null;
+  sprint.handoff = { ...sprint.handoff, nextAction: 'plan_sprint', nextTaskId: null, blockers: [] };
+  writeFileSync(sprintPath(root), `${JSON.stringify(sprint, null, 2)}\n`);
+  const n = Math.max(0, ...sprint.ledger.map((entry) => entry.n)) + 1;
+  const planTask = (id, criterion) => ({ id, title: id, description: id, context: 'c', files_to_touch: [], acceptance_criteria: [criterion] });
+  writeFileSync(join(root, 'lean.json'), JSON.stringify({
+    sprint: { n, slug: 'warn', title: 'Warn', objective: 'Warn' },
+    phases: [{ id: 'P1', title: 'P', objective: 'O', tasks: [planTask('T1.1', 'npm test passes.'), planTask('T1.2', 'node --test test/a.test.mjs passes.')] }],
+    definitionOfDone: ['npm test passes.'],
+  }));
+  const expectWarnings = (warnings, label) => {
+    same(warnings.length, 1, `${label} count`);
+    assert(warnings[0].startsWith('[validation-tier] task T1.1 ') && warnings[0].includes('(npm test)'), `${label}: ${warnings[0]}`);
+  };
+  const args = ['plan', '--from', 'lean.json', '--kyro-scope', 'demo'];
+  expectWarnings(json(root, [...args, '--dry-run', '--json']).warnings, 'dry run json');
+  assert(run(root, [...args, '--dry-run']).stdout.includes('⚠ [validation-tier] task T1.1'), 'dry run stdout');
+  const textRoot = sandbox();
+  cpSync(root, textRoot, { recursive: true });
+  expectWarnings(json(root, [...args, '--json']).warnings, 'apply json');
+  const applied = run(textRoot, args);
+  assert(applied.status === 0 && applied.stdout.includes('⚠ [validation-tier] task T1.1'), `apply stdout: ${applied.stderr}`);
+
+  writeFileSync(join(root, 'update.json'), JSON.stringify({ sprint: { n, slug: 'warn' }, reason: 'tighten', tasks: [{ id: 'T1.2', acceptance_criteria: ['node --test test/b.test.mjs passes.'] }] }));
+  const update = ['plan', '--update-active', '--from', 'update.json', '--kyro-scope', 'demo'];
+  const preview = json(root, [...update, '--dry-run', '--json']);
+  expectWarnings(preview.warnings, 'update preview json');
+  assert(run(root, [...update, '--dry-run']).stdout.includes('⚠ [validation-tier] task T1.1'), 'update preview stdout');
+  expectWarnings(json(root, [...update, '--digest', preview.digest, '--yes', '--json']).warnings, 'update apply json');
 });
 
 check('aggregate phrases are flagged without a map; done tasks are not', () => {
