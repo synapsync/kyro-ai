@@ -116,13 +116,33 @@ export function buildCommandSkill(command: KyroCommandName): string {
     '',
     'Always use this projected runtime as the Kyro source of truth.',
     '',
-    'CLI workflow: invoke via the CLI line above (or the same form in runtime modes): `status`, `doctor --artifacts`, `analyze`, `scenario add|link`, `record-evidence`, `review`, `repair`, `close-sprint`, `plan --from`, `scope complete`.',
-    'Finished-scope completion is Forge-owned (`scope complete`). Retirement of an obsolete scope is operator-only: only the `kyro-scope-retire` router may prepare it, pause for fresh human approval, and then apply.',
+    ...getCommandWorkflowHint(command),
     `Install/update Kyro: run \`npm install -g kyro-ai\`, then \`kyro install\` from the project root; use \`kyro update\` for upgrades. The projected runtime at \`${KYRO_ROOT}\` cannot install or sync package assets.`,
     '',
     'Do not ask the user to restate this workflow in natural language.',
     '',
   ].join('\n');
+}
+
+/** Command-specific CLI hint, so a stub never carries verbs its router has no use for. */
+function getCommandWorkflowHint(command: KyroCommandName): string[] {
+  switch (command) {
+    case 'forge':
+      return [
+        'CLI workflow: invoke via the CLI line above (or the same form in runtime modes): `status`, `context-pack`, `doctor --artifacts`, `analyze`, `close-validation`, `scenario add|link`, `record-evidence`, `review`, `repair`, `close-sprint`, `plan --from`, `scope complete`.',
+        'Finished-scope completion is Forge-owned (`scope complete`); obsolete-scope retirement belongs only to `kyro-scope-retire`.',
+      ];
+    case 'status':
+      return ['CLI workflow: invoke via the CLI line above: `status [brief|full|debt] --kyro-scope <scope>`, `debt`.'];
+    case 'qa':
+      return ['CLI workflow (strictly read-only): invoke via the CLI line above: `context-pack --kyro-scope <scope> --json`, `close-validation --kyro-scope <scope> --json`, `doctor --artifacts --kyro-scope <scope>`. Never mutate files or `sprint.json`.'];
+    case 'idea':
+      return [`Pre-scope workflow: follow \`${KYRO_COMMANDS_ROOT}/idea.md\` and \`seedbed\` to mature the brief before \`kyro-forge\` bootstrap.`];
+    case 'task-context':
+      return ['CLI workflow (read-only): invoke via the CLI line above: `context-pack --kyro-scope <scope> [--task <id>] --json`, `status --kyro-scope <scope>`.'];
+    case 'scope-retire':
+      return ['CLI workflow (human-gated): invoke via the CLI line above: `scope retire --kyro-scope <scope> --reason "<reason>"` (preview first; apply with `--digest <sha256> --yes` only after fresh human approval). Not for finished scopes (`kyro-forge` owns `scope complete`).'];
+  }
 }
 
 /** Normalize Windows line endings before comparing projected skill bodies. */

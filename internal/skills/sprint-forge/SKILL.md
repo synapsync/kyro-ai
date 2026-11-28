@@ -47,17 +47,18 @@ Run this before reading further or writing artifacts. Standalone invocation need
 4. A scope that does not exist yet — neither in `project.json` nor on disk — is creation,
    not corruption: skip `repair` and `context-pack`, load `modes/INIT.md`, and never route it
    to recovery.
-5. Only for an existing scope, silently run `{{KYRO_CLI}} repair integrity prepare --kyro-scope
-   <scope> --json` before `context-pack`. Never omit `--kyro-scope` here — it isolates this
-   scope from unrelated drift. Findings/blockers → load `modes/recover.md` and stop. None → continue.
-6. **Capability handshake:** run `{{KYRO_CLI}} capabilities --json`. Unknown command, handshake
-   failure, or a missing tool-owned verb (`record-evidence` included) means the runtime is unusable: ABORT without mutating Kyro
-   state. Report the observed output of `{{KYRO_CLI}} --version` (or `not installed`) and the exact
-   remedy `npm install -g kyro-ai`, then from the project root global `kyro` with `sync --scope workspace --yes`. Never work around it by hand.
-7. Resolve routing with `{{KYRO_CLI}} context-pack --kyro-scope <scope> --json` (lean pack:
-   `nextAction`, `nextTaskId`, `reviewPending`, `conventions`, budget). Do not open the full
-   `sprint.json` to route. No `sprint.json` → INIT.
-8. Load the single mode named by the pack's `nextAction` (see Routing below).
+5. Only for an existing scope, silently run the read-only preflight as one chained shell call (skip if already run this turn):
+   `{{KYRO_CLI}} repair integrity prepare --kyro-scope <scope> --json && {{KYRO_CLI}} capabilities --json && {{KYRO_CLI}} context-pack --kyro-scope <scope> --json`
+   Never omit `--kyro-scope` — it isolates unrelated drift. Read the results in order:
+   - Integrity findings/blockers (the chain still continues) → load `modes/recover.md` and stop.
+   - **Capability handshake:** unknown command, handshake failure, or a missing tool-owned verb
+     (`record-evidence` included) means the runtime is unusable: ABORT without mutating Kyro
+     state. Report the observed output of `{{KYRO_CLI}} --version` (or `not installed`) and the exact
+     remedy `npm install -g kyro-ai`, then from the project root global `kyro` with `sync --scope workspace --yes`. Never work around it by hand.
+   - Otherwise route on the lean pack (`nextAction`, `nextTaskId`, `reviewPending`, `conventions`,
+     budget). Do not open the full `sprint.json` to route. No `sprint.json` → INIT.
+6. Creation flow: before INIT writes, run `{{KYRO_CLI}} capabilities --json` alone, same ABORT rule.
+7. Load the single mode named by the pack's `nextAction` (see Routing below).
 
 **If Step 0 did not complete, no Kyro artifact gets written.** A CLI you could not resolve, a failed
 handshake, or a missing runtime are all STOP conditions — never a reason to hand-author `sprint.json`,

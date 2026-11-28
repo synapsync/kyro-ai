@@ -13,9 +13,10 @@ This command is **independent of the forge cycle** — use it anytime to validat
 
 1. Read `.agents/kyro/project.json` + `.agents/kyro/local.json`.
 2. Resolve scope from `$ARGUMENTS`, `local.json.activeScope`, or prompt the user to select from `.agents/kyro/scopes/`.
-3. Run `{{KYRO_CLI}} context-pack --kyro-scope <scope> --json` and `{{KYRO_CLI}} doctor --artifacts --kyro-scope <scope>`.
-4. Read the scope's `sprint.json`; verify it is valid and synchronized with the code.
-5. Load `skills/qa-review/SKILL.md` to prepare the audit framework.
+3. Run the read-only preflight in one shell call:
+   `{{KYRO_CLI}} context-pack --kyro-scope <scope> --json && {{KYRO_CLI}} doctor --artifacts --kyro-scope <scope>`
+4. Load `skills/qa-review/SKILL.md`: audit dimensions, severity, verdicts and output format.
+5. Read the scope's `sprint.json`; verify it is valid and synchronized with the code.
 
 ## Validation Reuse
 
@@ -25,27 +26,9 @@ Check `validation.closeStamp` before running any test:
 - `"stale"`: inspect `changedFilesSinceStamp` and flag unvalidated post-validation edits.
 - `"missing"`, `"unavailable"` or null: no reusable proof exists; say so in the report.
 
-## Audit Scope
-
-- **Functional correctness**: Does the implementation satisfy the task spec?
-- **Architecture alignment**: Does the code follow project patterns?
-- **Security**: Exposed credentials, injection risks, or authorization flaws?
-- **Code quality**: Clear, maintainable, free of unnecessary debt?
-- **Testing**: Sufficient coverage and validation?
-- **Reliability**: Do error cases and failure modes make sense?
-- **Performance**: N+1 queries, unbounded operations, or scaling issues?
-- **Planning sync**: Do `sprint.json`, roadmap, task verdicts, and handoff match the code?
-
 ## Output
 
-Produce one of four verdicts. They are QA report conclusions, never written into `sprint.json` or replacing the binary `pass`/`fail` task verdicts of `/kyro:forge`:
-
-- **APPROVED** — implementation is correct and ready to ship/merge
-- **APPROVED WITH NOTES** — acceptable with non-blocking recommendations
-- **CHANGES REQUIRED** — implementation is close but needs fixes before approval
-- **REJECTED** — work does not meet standards and requires redesign
-
-The report includes findings (critical, major, minor), remediation instructions when changes are required, architecture and security sign-off, planning artifact verification, and the final decision with blockers.
+One verdict — **APPROVED**, **APPROVED WITH NOTES**, **CHANGES REQUIRED** or **REJECTED** — plus the skill's report sections. Verdicts are QA report conclusions, never written into `sprint.json`, and do not replace the binary `pass`/`fail` task verdicts of `/kyro:forge`.
 
 ## Rules
 

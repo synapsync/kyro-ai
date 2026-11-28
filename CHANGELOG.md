@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format is based on
 - `record-evidence` and an applied `review --verdict pass` print a `Next task (...)` brief when the handoff routes to `execute_task`; `--json` carries it as `data.nextTask`.
 - `kyro plan --from` prints advisory `[sizing]` (more than 5 tasks) and `[spec]` (non-docs tasks without `scenario_refs`) warnings. Planning prompts now ask for 2–4 cohesive vertical slices with scenarios linked at plan time.
 - `kyro close-validation` records, checks (`--json`, read-only) and clears a close-validation stamp: a git fingerprint of everything outside `.agents/kyro/`, kept in the gitignored `.agents/kyro/scopes/<scope>/close-validation.json` (run `kyro sync` to add the ignore entry in existing workspaces). Scope `context-pack` exposes it as `validation.closeStamp`, so QA and re-QA reuse a `valid` result or re-check only `changedFilesSinceStamp`. `close-sprint` refuses a `stale` stamp with `STALE_CLOSE_VALIDATION` (not for `--outcome abandoned`; closing without a stamp is unchanged) and removes the file after closing.
+- `kyro doctor --tokens` enforces two new fail-closed budgets: the `qa-review` skill (710 words) and the `kyro-qa` runtime path (1,630 estimated tokens).
 - Unscoped test-runner invocations (`npm test`, `node --test`, `pytest`, `cargo test`, `go test ./...`, …) in task criteria are now detected with or without `validation.json`. `kyro plan --from` and `plan --update-active` print advisory `[validation-tier]` warnings (`data.warnings` in JSON), and every `context-pack` carries a `validation.policy` line adapted to the project's test runner. The sprint template no longer suggests project-wide checks as task criteria.
 
 ### Removed
@@ -22,6 +23,10 @@ All notable changes to this project are documented here. The format is based on
 
 - `analyze` reports a requirement without scenario coverage as `LOW` while later roadmap sprints are still planned (`MEDIUM` on the final or only sprint), and no longer reports `shipped without a scenario reference` for tasks whose planned and changed files are all documentation.
 - The close-sprint mode shows `--yes` on the confirmed close command.
+- `qa-review` is rewritten from 660 lines (about 2,400 words) to a concise certification contract: strictly read-only, close-stamp validation reuse, five audit dimensions and a fixed report format. `commands/qa.md` no longer repeats its audit and output lists.
+- Startup preflight for an existing scope is one chained shell call (integrity prepare, capability handshake where required, `context-pack`; `context-pack` plus `doctor --artifacts` for QA) instead of separate turns.
+- INIT, planning, execution and review guidance now requires matching repo-native error/exit codes and status/field names, and updating affected `README.md`/`docs/` when behavior changes.
+- Projected command skills carry only their own command's CLI hint; the Forge verb list stays in `kyro-forge`.
 
 ### Fixed
 

@@ -21,13 +21,15 @@ Execute the active Kyro sprint exclusively through the Kyro CLI. All state lives
 
 **First, resolve `{{KYRO_CLI}}` if it remains literal.** Try `kyro --version`; if available, use `kyro`. Else use `node ~/.agents/kyro/current/dist/cli.js` if present. Otherwise STOP and advise `npm install -g kyro-ai`, then from the project root global `kyro` with `install --scope workspace --init-workspace --yes`. Never hand-edit `sprint.json` or bypass a missing verb.
 
-Run `{{KYRO_CLI}} capabilities --json`.
+Then resolve the scope (user input or `local.json.activeScope`; ambiguous → ask) and run the session-start preflight as one chained shell call:
 
-- If the command is unknown, or `record-evidence`/`review` are absent from the list, the installed runtime is too old for this skill. **ABORT**: report `{{KYRO_CLI}} --version` output and ask the user to upgrade. There is NO manual fallback.
+`{{KYRO_CLI}} capabilities --json && {{KYRO_CLI}} context-pack --kyro-scope <scope> --json`
+
+- If `capabilities` is unknown or fails, or `record-evidence`/`review` are absent from the list, the installed runtime is too old for this skill. **ABORT** before any state write: report `{{KYRO_CLI}} --version` output and ask the user to upgrade. There is NO manual fallback.
 
 ## Step 1 — Route
 
-Run `{{KYRO_CLI}} context-pack --kyro-scope <scope> --json`. If the pack exposes a blocker with `remedyCommand`, load `sprint-forge/assets/helpers/live-work.md` from the Kyro runtime. For an already-authorized local active-plan, scope-rule, or planned-roadmap remedy, consume it with the checkout `{{KYRO_CLI}}`, run `doctor --artifacts`, then obtain a fresh pack. Discard, project-policy, authority-expanding, or ambiguous remedies still require the user. Obey `nextAction` from that fresh pack:
+Use the preflight's pack; later, re-route with `{{KYRO_CLI}} context-pack --kyro-scope <scope> --json` alone. If the pack exposes a blocker with `remedyCommand`, load `sprint-forge/assets/helpers/live-work.md` from the Kyro runtime. For an already-authorized local active-plan, scope-rule, or planned-roadmap remedy, consume it with the checkout `{{KYRO_CLI}}`, run `doctor --artifacts`, then obtain a fresh pack. Discard, project-policy, authority-expanding, or ambiguous remedies still require the user. Obey `nextAction` from that fresh pack:
 
 | nextAction | Do |
 |------------|----|

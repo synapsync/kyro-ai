@@ -21,6 +21,8 @@ Classify as `feature`, `bugfix`, `audit`, `refactor`, `new-project`, or `tech-de
 
 Read only what the work type requires. Write each distinct finding to `{outputDir}/findings/NN-slug.md` (summary, severity, affected files, recommendation) — write-only, never re-read to route.
 
+Record in findings or `spec` the repo conventions the work touches (error codes, exit statuses, field/status naming, config keys) and affected user-facing docs (`README.md`, `docs/`), so planning inherits them.
+
 ## Step 4 — Size the roadmap
 
 Produce sizing before writing anything:
@@ -52,28 +54,25 @@ Load `../templates/sprint.json`. Fill:
 - `roadmap` from the sizing above.
 - `conventions: []` (operational learned rules populated later by `learner.md`), `adrs: []` (durable architectural decisions, no markdown ADR files), `clarifications: []` (populated by `clarify.md`), `activeSprint: null`.
 - `handoff.nextAction`: `"clarify"` if any design-affecting unknown remains (write `[NEEDS CLARIFICATION: ...]` markers rather than guessing), otherwise `"plan_sprint"`. `handoff.nextTaskId: null`.
-- **Do not invent `author`.** Scope creator identity is machine-captured only by `{{KYRO_CLI}} plan` from git `user.name` and/or `user.email` when at least one is set.
+- **Do not invent `author`.** Only `{{KYRO_CLI}} plan` captures it, from git `user.name`/`user.email` when set.
 
 **Plan-grade Seedbed mapping:** when a matured-idea document is referenced, load `../helpers/seedbed-init-mapping.md` and apply its exact schema-safe mapping. Account for every material item before writing. Do not load this helper on the normal one-line INIT path.
 
-**Mandatory: materialize `sprint.json` via the CLI, not by hand.** Write a compact lean plan JSON (`scope`, `title`, `objective`, `successCriteria`, `spec`, `roadmap` — **no `author` field**) and run `{{KYRO_CLI}} plan --from <file>`. This is tool-owned and validated: it materializes `sprint.json` (including optional `author` captured from git when available) and registers the scope in `project.json`/`local.json` for you — skip straight to Step 6's verification. The startup capability handshake (`{{KYRO_CLI}} capabilities --json`, Step 0 of `../../SKILL.md`) already confirms `plan` is supported before INIT ever runs, so there is essentially never a legitimate reason to skip this.
+**Mandatory: materialize `sprint.json` via the CLI.** Write a compact lean plan JSON (`scope`, `title`, `objective`, `successCriteria`, `spec` carrying those conventions and doc updates, `roadmap` — **no `author` field**) and run `{{KYRO_CLI}} plan --from <file>`. This tool-owned, validated verb materializes `sprint.json` and registers the scope in `project.json`/`local.json`. The startup handshake (`{{KYRO_CLI}} capabilities --json`, `../../SKILL.md` Step 0) already confirmed `plan`, so never skip it.
 
-If `{{KYRO_CLI}} plan --from <file>` returns a validation error (for example `INVALID_INPUT` or `INVALID_SPRINT_SHAPE`), fix the lean plan JSON and retry the CLI. If the runtime is absent, the handshake fails, or `plan` is unknown, STOP without creating or changing Kyro-managed files. Report the observed runtime version (or `not installed`) and the exact remedy `npm install -g kyro-ai`, then from the project root global `kyro` with `sync --scope workspace --yes`.
+If `{{KYRO_CLI}} plan --from <file>` returns a validation error (e.g. `INVALID_INPUT`, `INVALID_SPRINT_SHAPE`), fix the lean plan JSON and retry the CLI. If the runtime is absent, the handshake fails, or `plan` is unknown, STOP without creating or changing Kyro-managed files. Report the observed runtime version (or `not installed`) and the exact remedy `npm install -g kyro-ai`, then from the project root global `kyro` with `sync --scope workspace --yes`.
 
 ## Step 6 — Verify project state (do not hand-write it)
 
-`{{KYRO_CLI}} plan --from <file>` already registered the scope. It writes the layered project state
-for you: the scope object `{ "id": "{scope}", "title": "{title}", "status": "planning" }` goes into
-`.agents/kyro/project.json` under `scopes[]`, and `activeScope` goes into `.agents/kyro/local.json`
-when none is active. **Verify, do not re-create.**
-
-Read `.agents/kyro/project.json` + `.agents/kyro/local.json` and confirm the scope is present and
+The CLI added `{ "id": "{scope}", "title": "{title}", "status": "planning" }` to
+`.agents/kyro/project.json` `scopes[]`, and set `activeScope` in `.agents/kyro/local.json` when none
+was active. **Verify, do not re-create:** read both files and confirm the scope is present and
 active. If either file is missing, project state was never bootstrapped — tell the human to run
 `npm install -g kyro-ai`, then from the project root global `kyro` with `install --scope workspace --init-workspace --yes` once (full npm package only, never
-via the projected runtime CLI), then retry. Do not hand-author these files to paper over it.
+via the projected runtime CLI), then retry. Never hand-author these files.
 
-The active runtime version is read from `~/.agents/kyro/current/manifest.json.packageVersion`, not
-copied into project state.
+The runtime version lives in `~/.agents/kyro/current/manifest.json.packageVersion`, never in
+project state.
 
 **Optional — seed `principles[]`:** if the user states non-negotiable project rules, add them to
 `project.json.principles[]` as objects `{ id, rule, severity, rationale, check? }`. Use a built-in
@@ -86,6 +85,6 @@ Report: scope, work type, finding count, sprint count, sizing rationale, files c
 
 ## Rules
 
-- Write only the lean plan input and write-only `findings/`; the CLI writes all Kyro-managed state. No `README.md`, getting-started guide, or scope-level Markdown.
+- Write only the lean plan input and write-only `findings/`; the CLI writes all Kyro-managed state. Do not edit repository `README.md` or source files during INIT; create no getting-started guide or scope-level Markdown.
 - Do not generate the first sprint — that is `plan-sprint.md`'s job.
 - Do not load sprint templates, debt tracker, execution modes, or unrelated analysis helpers during INIT.

@@ -254,16 +254,15 @@ Optional scope name. If omitted, the active scope from `local.json.activeScope` 
 
 ### What it does
 
-Runs a complete audit of code, architecture, security, testing, and planning artifacts against the scope's specification. The review validates:
+Runs a strictly read-only audit against the scope's specification. It reuses a `valid` close-validation stamp (`validation.closeStamp`) instead of re-running the full suite, and flags edits made after a `stale` one. The review covers:
 
-- Functional correctness (does it satisfy the task spec?)
-- Architecture alignment (follows project patterns?)
-- Security (credentials, injections, authorization?)
-- Code quality (clear, maintainable, free of unnecessary debt?)
-- Testing (sufficient coverage and validation?)
-- Reliability (error cases handled, failure modes make sense?)
-- Performance (N+1 queries, unbounded operations, scaling issues?)
-- Planning synchronization (`sprint.json`, roadmap, task verdicts, handoff in sync with code?)
+- Spec and behavioral truth (requirements, scenarios, acceptance criteria, limits, error and exit codes)
+- Repository conventions and docs sync (error codes, field/status names, flags, config keys, `README.md`/`docs/`)
+- Architecture, security and data integrity
+- Test quality and proportionality
+- Kyro artifact and debt sync (`sprint.json` tasks, evidence, verdicts, handoff, debt)
+
+The report lists `CRITICAL`, `MAJOR` and `MINOR` findings with `file:line`, impact and fix, followed by the verdict and its blockers.
 
 ### Verdict Scale
 
