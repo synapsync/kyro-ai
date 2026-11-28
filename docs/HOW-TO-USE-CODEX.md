@@ -24,7 +24,6 @@ To opt in to the managed root `AGENTS.md` block and Codex MCP registration, run 
 
 Invoke the command-like skills:
 
-- `kyro-work` — explicitly chosen Work lifecycle
 - `kyro-forge` — route analyze/plan/execute/review/close
 - `kyro-status` — summary-first progress and debt report
 - `kyro-task-context` — generate a copy-paste prompt for a fresh context

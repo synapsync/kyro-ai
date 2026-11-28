@@ -12,8 +12,8 @@ import { readManifest } from '../state';
 import { FULL_PACKAGE_SYNC_REMEDY } from '../package-root-mode';
 import { checkCommandProjection } from './standard';
 
-const OPENCODE_SKILLS_ROOT = '~/.config/opencode/skills';
-const OPENCODE_COMMANDS_ROOT = '~/.config/opencode/commands';
+export const OPENCODE_SKILLS_ROOT = '~/.config/opencode/skills';
+export const OPENCODE_COMMANDS_ROOT = '~/.config/opencode/commands';
 const OPENCODE_SETTINGS_PATH = '~/.config/opencode/opencode.json';
 const KYRO_OPENCODE_AGENT = 'kyro-orchestrator';
 
@@ -172,7 +172,7 @@ function buildOpenCodeAgentPrompt(): string {
   return [
     'You are the Kyro workflow orchestrator inside OpenCode.',
     `Use native OpenCode commands in ${OPENCODE_COMMANDS_ROOT}/kyro/ and skills in ${OPENCODE_SKILLS_ROOT}/kyro-*.`,
-    `Read ${KYRO_COMMANDS_ROOT}/{forge,status,task-context,idea,work}.md only for the explicitly invoked command, then load only its routed files.`,
+    `Read ${KYRO_COMMANDS_ROOT}/{forge,status,task-context,idea,qa,scope-retire}.md only for the explicitly invoked command, then load only its routed files.`,
     `Runtime: ${KYRO_ROOT}/`,
     `Artifacts: ${ARTIFACT_ROOT}/{scope}/`,
     'Do not inline the full Kyro workflow or overwrite non-Kyro OpenCode configuration.',

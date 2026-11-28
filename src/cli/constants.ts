@@ -14,7 +14,9 @@ export const SCOPE = {
   GLOBAL: 'global',
 } as const;
 
-export const COMMAND_NAMES = ['forge', 'status', 'task-context', 'idea', 'qa', 'scope-retire', 'work'] as const;
+export const COMMAND_NAMES = ['forge', 'status', 'task-context', 'idea', 'qa', 'scope-retire'] as const;
+/** Removed commands whose Kyro-owned projections are pruned from upgraded machines. */
+export const RETIRED_COMMAND_NAMES = ['work'] as const;
 
 export const PACKAGE_ROOT = resolve(__dirname, '../..');
 export const WORKSPACE_ROOT = process.cwd();

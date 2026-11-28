@@ -22,11 +22,10 @@ kyro install --init-workspace --yes
 kyro doctor --artifacts
 ```
 
-Then ask your agent for an outcome through one of the two workflows:
+Then ask your agent for an outcome:
 
 ```text
 /kyro-forge Add OAuth login with Google and GitHub
-/kyro-work  Fix the price rounding bug in the checkout total
 ```
 
 That is the Claude Code spelling; see [Supported hosts](#supported-hosts) for the others. The agent plans, stops at the approval gates, implements, records evidence and asks for review. You can stop at any point and continue in a fresh session with `/kyro-task-context`: the state is on disk, not in the chat.
@@ -34,7 +33,7 @@ That is the Claude Code spelling; see [Supported hosts](#supported-hosts) for th
 ## How it works
 
 ```text
-you ──► agent command (/kyro-forge, /kyro-work)
+you ──► agent command (/kyro-forge)
               │  reads a context pack built from project state
               ▼
         agent proposes: plan, evidence, verdict
@@ -46,32 +45,13 @@ you ──► agent command (/kyro-forge, /kyro-work)
         .agents/kyro/   plans, tasks, evidence, reviews, debt, checkpoints
 ```
 
-The agent never edits `sprint.json` or `work.json` directly. Each verb is revision-bound, so a stale or conflicting write is refused instead of merged, and an interrupted transaction is either finished by an exact retry or fails closed.
+The agent never edits `sprint.json` directly. Each verb is revision-bound, so a stale or conflicting write is refused instead of merged, and an interrupted transaction is either finished by an exact retry or fails closed.
 
-## Two workflows
+## The workflow
 
-You choose the workflow explicitly. Neither is selected by the size or difficulty of the job.
+Forge goes from a scope to a sprint, its tasks and their reviews, then to QA or close and a checkpoint. State lives in `.agents/kyro/scopes/<scope>/sprint.json`. It gives you sprint checkpoints, a roadmap, tracked debt and independent certification.
 
-| | Forge | Work |
-| --- | --- | --- |
-| Start with | A scope and a sprint plan | A Markdown brief and an explicit task plan |
-| Flow | Scope → sprint → tasks → reviews → QA or close → checkpoint | Brief → tasks → evidence → reviews → close or promote |
-| State | `.agents/kyro/scopes/<scope>/sprint.json` | `.agents/kyro/work/<id>/brief.md` and `work.json` |
-| Choose it when | You want sprint checkpoints, a roadmap, tracked debt and independent certification | You want one task-driven piece of work with dependencies, amendments and its own closure |
-| Entry point | `/kyro-forge` | `/kyro-work` |
-
-Work is not limited to small jobs. A Work can later be promoted into a **new** Forge scope through an explicit, recoverable CLI transaction. Promotion transfers the selected unfinished tasks, not their approvals: the Forge tasks start pending and go through Forge's own review and QA. It does not change the active Forge scope. See the [Work guide](docs/work.md).
-
-Before either path, `/kyro-idea` can mature a rough idea into a plan. It does not choose or create a scope or a Work for you.
-
-Work can also be driven from the shell:
-
-```bash
-kyro work create --id search-refresh --from brief.md --dry-run --json
-kyro work create --id search-refresh --from brief.md --json
-kyro work status --work search-refresh --json
-kyro work context-pack --work search-refresh --json
-```
+Before it, `/kyro-idea` can mature a rough idea into a plan. It does not choose or create a scope for you.
 
 ## Footprint
 
@@ -81,12 +61,12 @@ The CLI stays out of the way: no runtime dependencies, a 0.7 MB package, and `ky
 
 One `kyro install` publishes canonical skills under `~/.agents/skills/` and projects them to every detected host.
 
-| Host | Invoke Work as | How it gets the skills |
+| Host | Invoke Forge as | How it gets the skills |
 | --- | --- | --- |
-| Claude Code | `/kyro-work` | Native skills linked under `~/.claude/skills/` |
-| Codex | `kyro-work` | Reads the canonical skills directly |
-| OpenCode | `/kyro/work` | Native skills and slash commands |
-| Pi | `/skill:kyro-work` | Reads the canonical skills directly |
+| Claude Code | `/kyro-forge` | Native skills linked under `~/.claude/skills/` |
+| Codex | `kyro-forge` | Reads the canonical skills directly |
+| OpenCode | `/kyro/forge` | Native skills and slash commands |
+| Pi | `/skill:kyro-forge` | Reads the canonical skills directly |
 
 The other commands follow the same pattern. Manage hosts per machine:
 
@@ -106,8 +86,7 @@ Agent commands guide the agent. The CLI makes the deterministic state changes.
 | Agent command | Purpose |
 | --- | --- |
 | `/kyro-forge` | Plan, execute, review and close a Forge sprint, or complete a finished scope |
-| `/kyro-work` | Run the Work lifecycle you selected |
-| `/kyro-idea` | Mature an idea before choosing a workflow |
+| `/kyro-idea` | Mature an idea before starting a scope |
 | `/kyro-status` | Read progress, roadmap and debt |
 | `/kyro-task-context` | Write a handoff prompt for a fresh session |
 | `/kyro-qa` | Audit a scope and its implementation independently of the executor |
@@ -116,8 +95,7 @@ Agent commands guide the agent. The CLI makes the deterministic state changes.
 | CLI | Purpose |
 | --- | --- |
 | `kyro status` · `kyro context-pack` | Read-only view of a scope, and the context package an agent starts from |
-| `kyro plan` · `record-evidence` · `review` · `close-sprint` | The Forge write path |
-| `kyro work <subcommand>` | The Work write path |
+| `kyro plan` · `record-evidence` · `review` · `close-sprint` | The sprint write path |
 | `kyro debt` · `adr` · `rule` · `scenario` · `clarify` | Tracked debt, decisions, conventions and requirements |
 | `kyro doctor [--artifacts] [--adapters] [--tokens]` | Diagnose the install, the artifacts and the prompt budgets |
 | `kyro capabilities --json` | The verbs this installed runtime supports |
@@ -131,8 +109,7 @@ The state verbs accept `--json` for a machine-readable envelope, and mutating ve
 .agents/kyro/
 ├── project.json        # shared project policy; commit
 ├── local.json          # your active scope and local settings; ignored
-├── scopes/<scope>/     # Forge sprint state and close archives; commit
-└── work/<id>/          # Work brief, state and history; commit
+└── scopes/<scope>/     # Forge sprint state and close archives; commit
 ```
 
 Kyro writes its own `.agents/kyro/.gitignore`, which excludes local state, locks and pending-transaction scratch. Each team member runs `kyro install` in their own clone and picks their own active scope with `kyro scope set-active <scope> --yes`. Host choices are per machine, in `~/.agents/kyro/adapters.json`. See the [teams guide](docs/teams.md).
@@ -143,15 +120,16 @@ Checkpoints that record a sprint's git range (`close.git`, written since 6.5.0) 
 
 ## What Kyro guarantees, and what it does not
 
-- **It guarantees the record.** `sprint.json` and `work.json` have validated schemas and transitions, and only CLI verbs write them. A checkpoint commits to its content with SHA-256, so a later edit to a closed sprint is detectable.
+- **It guarantees the record.** `sprint.json` has a validated schema and transitions, and only CLI verbs write it. A checkpoint commits to its content with SHA-256, so a later edit to a closed sprint is detectable.
 - **It does not prove the work is correct.** A recorded command with a `passed` result is the maker's claim. A passing review is a checker's attestation, not proof that tests ran. `/kyro-qa` is a separate, independent audit, and closing a sprint or completing a scope is its own approval-gated action.
-- **It recovers without guessing.** An interrupted amendment or promotion leaves a pending record. An exact retry finishes a valid interruption; conflicting or corrupted state fails closed.
-- **It keeps the workflows apart.** Work operations do not alter Forge state. Only a confirmed promotion creates a new Forge scope, with a provenance link and fresh pending tasks.
+- **It recovers without guessing.** An interrupted transaction, such as a sprint close, is either finished by an exact retry or fails closed on conflicting or corrupted state.
 - **Its tamper evidence has a boundary.** Someone who can rewrite both a checkpoint and its entry in the live ledger can replace both. If you need adversarial authenticity, protect history with signed commits as well; see [Sprint checkpoints](docs/sprint-close-checkpoints.md).
 
 ## Upgrading
 
 `kyro update` installs the latest release and refreshes the runtime and the workspace. Upgrading never rewrites an existing scope, `kyro doctor` diagnoses rather than repairs, and closed-scope checkpoints remain immutable. The [changelog](CHANGELOG.md) lists what changed in each version.
+
+Kyro Work, the separate brief-and-task workflow, has been removed. Install, sync and update delete the retired `kyro-work` skills and command that Kyro owns and leave foreign files in place; see [Retired projections](docs/agent-adapters.md#retired-projections). Existing `.agents/kyro/work/` directories in your project are ignored, not deleted.
 
 ### Legacy debt remediation
 
@@ -164,7 +142,6 @@ The explicit path is doctor → prepare → supply values → preview → apply 
 | Guide | What it covers |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | First install and first Forge scope |
-| [Work](docs/work.md) | The full Work lifecycle and promotion |
 | [CLI](docs/cli.md) | Verbs, invocation, upgrades and remediation |
 | [Agent adapters](docs/agent-adapters.md) | Claude Code, Codex, OpenCode, Pi and other hosts |
 | [Teams](docs/teams.md) | Shared and personal state, clone bootstrap |

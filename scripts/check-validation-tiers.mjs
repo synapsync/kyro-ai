@@ -353,9 +353,7 @@ check('policy consumers reference the validation protocol; executor close paths 
   const generator = read(`${base}helpers/sprint-generator.md`);
   assert(!/aggregate suite\)? passes|npm run check/.test(generator) && generator.includes('Proportional close validation'), 'sprint-generator DoD template must not require the aggregate');
   const docs = read('docs/validation-tiers.md');
-  assert(!docs.includes('Scope packs return only `close`') && !docs.includes('close validation uses the project\'s full check') && docs.includes('does **not** use proportional close validation'), 'docs must describe proportional close and the Work boundary');
-  const work = read('internal/skills/organic-work/SKILL.md');
-  assert(!work.includes('protocols/validation.md') && work.includes('work amend-task') && work.includes('aggregate check once before close'), 'Work must carry its own lifecycle-specific validation rule, not the Forge protocol');
+  assert(!docs.includes('Scope packs return only `close`') && !docs.includes('close validation uses the project\'s full check') && docs.includes('Proportional to the sprint\'s change'), 'docs must describe proportional close');
   const executor = read('internal/skills/kyro-sprint-executor/SKILL.md');
   assert(executor.includes('## Close validation') && executor.includes('--sprint-file') && executor.includes('integration status'), 'executor must define proportional close validation');
   const qa = executor.slice(executor.indexOf('## QA or close'), executor.indexOf('## Close validation'));

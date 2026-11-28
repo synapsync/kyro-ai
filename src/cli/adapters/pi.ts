@@ -3,7 +3,7 @@ import { checkCommandProjection } from './standard';
 import { detectFromPaths } from './detection';
 import type { AdapterDefinition } from './registry-types';
 
-const INVOCATION_NOTE = 'Invoke /skill:kyro-work (or /skill:kyro-<name>); enableSkillCommands controls interactive command discovery; manually entered skill commands still work.';
+const INVOCATION_NOTE = 'Invoke /skill:kyro-forge (or /skill:kyro-<name>); enableSkillCommands controls interactive command discovery; manually entered skill commands still work.';
 
 export const piAdapter: AdapterDefinition = {
   agent: AGENT.PI,

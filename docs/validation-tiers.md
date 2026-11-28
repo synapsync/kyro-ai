@@ -2,7 +2,7 @@
 
 Kyro separates **task**, **sprint close** and **integration** validation so agents neither rerun a project's
 aggregate suite after every task nor pay it as a fixed cost on every sprint. The agent-facing policy lives in
-`internal/skills/sprint-forge/assets/protocols/validation.md` and `close-validation.md` (Forge, its delegates and the standalone executor); Work carries an equivalent task rule in its own skill with Work commands (`work amend-task`/`work amend-brief`, evidence `notes`) and, having no pack suggestions, picks focused checks from task criteria and files. Work does **not** use proportional close validation yet: it still runs the project's aggregate check once before close. This page documents the policy for humans.
+`internal/skills/sprint-forge/assets/protocols/validation.md` and `close-validation.md` (Forge, its delegates and the standalone executor). This page documents the policy for humans.
 
 | Tier | When | What runs |
 |------|------|-----------|

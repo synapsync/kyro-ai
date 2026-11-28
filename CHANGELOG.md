@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** Kyro Work is gone: the `kyro work` verb (now `UNKNOWN_COMMAND`), the `/kyro-work` command and `kyro-work` skill, `docs/work.md` and its checks. Forge is the only lifecycle. `.agents/kyro/work/` directories in a project are ignored, not deleted. `install`, `sync`, `update` and `uninstall --machine` remove the leftover `kyro-work` projections Kyro can prove it owns and leave foreign files in place.
+
+### Fixed
+
+- An unknown verb followed by arguments now reports `UNKNOWN_COMMAND` instead of `Unknown option`.
+
 ## [6.6.1] - 2026-11-17
 
 ### Fixed

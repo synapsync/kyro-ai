@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import {
+  AGENT,
   AGENT_SKILLS_ROOT,
   ARTIFACT_ROOT,
   KYRO_COMMANDS_ROOT,
@@ -17,6 +18,7 @@ import {
 import { registerMachineAdapterPlan } from './adapters/machine-registry';
 import { reconcileAdapters, recordReconciliation } from './adapters/reconcile';
 import { getAdapterDefinition, getInstalledAdapterDefinitions } from './adapters/registry';
+import { buildRetiredProjectionRemovals } from './adapters/retired-projections';
 import { addCopyDirectoryPlan, addCopyFilePlan, listRelativeFiles, resolveManagedPath } from './fs';
 import { readPackageVersion } from './help';
 import { KYRO_CLI_PLACEHOLDER, resolveKyroInvocation } from './invocation';
@@ -173,6 +175,8 @@ function buildInstallPlanForMode(
     }
   }
   recordReconciliation(plan, reconciliation, projections);
+  // Upgrades clean up removed commands on every harness, including disabled ones.
+  plan.push(...buildRetiredProjectionRemovals({ agents: [AGENT.CLAUDE, AGENT.OPENCODE], canonical: true }));
 
   registerMachineAdapterPlan(plan, machineRegistry);
   return plan;

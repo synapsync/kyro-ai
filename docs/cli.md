@@ -242,7 +242,7 @@ New installs leave Codex's `~/.codex/config.toml` MCP block, workspace `AGENTS.m
 
 Claude/OpenCode skill links resolve to the canonical directory of the same name. Unsupported or denied symlinks fall back to version-pinned copies; `KYRO_LINK_MODE=copy` forces copies. Foreign paths fail closed. See [Agent adapters](agent-adapters.md) for the path and ownership contracts.
 
-Invoke Work as Claude `/kyro-work`, Codex `kyro-work`, OpenCode `/kyro/work`, or Pi `/skill:kyro-work`. These are host entrypoints, separate from shell `kyro work ...`. Each command skill reads its thin runtime router first.
+Invoke Forge as Claude `/kyro-forge`, Codex `kyro-forge`, OpenCode `/kyro/forge`, or Pi `/skill:kyro-forge`. These are host entrypoints, separate from the shell verbs. Each command skill reads its thin runtime router first.
 
 `kyro doctor --adapters` emits one row per implemented adapter, including detection, machine state and projection health/mode. Disabled and undetected adapters pass as skipped; all command skills missing on a detected harness warn; partial projections, broken/foreign links and stale runtime pins fail. Follow the row's remedy (`kyro adapters enable <agent>` for most projection problems; move a foreign path aside first when instructed). Pi's row checks canonical skills and explains `/skill:` invocation and `enableSkillCommands`.
 
@@ -452,7 +452,7 @@ kyro sync --prune
 
 If an old manifest lists shared config, sync reports it under `Shared config preserved` instead of pruning it.
 
-`--prune` cleans adapter-file drift by comparing old manifests against the current install plan. Workspace uninstall, including legacy `--purge-adapter-assets`, preserves machine projections. Use `kyro adapters disable <agent>` for persistent harness opt-out or `kyro uninstall --machine` for machine removal. Shared user config files are preserved.
+`--prune` cleans adapter-file drift by comparing old manifests against the current install plan. Workspace uninstall, including legacy `--purge-adapter-assets`, preserves machine projections. Use `kyro adapters disable <agent>` for persistent harness opt-out or `kyro uninstall --machine` for machine removal. Shared user config files are preserved. Projections of retired commands (`kyro-work`) are removed by ownership check on every install, sync and update, never from the manifest listing; see [Retired projections](agent-adapters.md#retired-projections).
 
 ## Update (`kyro update`)
 

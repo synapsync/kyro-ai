@@ -110,7 +110,7 @@ function lstatIfPresent(path: string): ReturnType<typeof lstatSync> | null {
 
 export function fsyncParentDirectory(target: string): void { fsyncDirectory(dirname(target)); }
 
-export function fsyncDirectory(directory: string): void {
+function fsyncDirectory(directory: string): void {
   let fd: number | null = null;
   try {
     fd = openSync(directory, 'r');

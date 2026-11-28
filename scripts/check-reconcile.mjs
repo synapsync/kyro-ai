@@ -13,7 +13,7 @@ const root = fs.mkdtempSync(join(tmpdir(), 'kyro-w3-reconcile-'));
 const saved = { cwd: process.cwd(), ...Object.fromEntries(['HOME', 'USERPROFILE', 'npm_config_cache', 'PATH', 'KYRO_LINK_MODE'].map((key) => [key, process.env[key]])) };
 const windows = process.platform === 'win32';
 const agents = ['standard', 'opencode', 'codex', 'claude'];
-const names = ['forge', 'status', 'task-context', 'idea', 'qa', 'scope-retire', 'work', 'sprint-executor'];
+const names = ['forge', 'status', 'task-context', 'idea', 'qa', 'scope-retire', 'sprint-executor'];
 const json = (path) => JSON.parse(fs.readFileSync(path, 'utf8'));
 const put = (path, content) => { fs.mkdirSync(dirname(path), { recursive: true }); fs.writeFileSync(path, content); };
 function fixture(name, detected = []) {
@@ -64,7 +64,7 @@ function files(f) {
 }
 function fresh(f) {
   for (const file of files(f)) assert.match(fs.readFileSync(file, 'utf8'), new RegExp(`runtimeVersion: "${version.replaceAll('.', '\\.')}"`), file);
-  assert(fs.existsSync(join(f.home, '.config/opencode/commands/kyro/work.md')));
+  assert(fs.existsSync(join(f.home, '.config/opencode/commands/kyro/forge.md')));
 }
 function configBytes(f) {
   const paths = [join(f.cwd, 'AGENTS.md'), join(f.home, '.codex/config.toml'), join(f.home, '.config/opencode/opencode.json')];
@@ -99,12 +99,12 @@ try {
   run(addedSync, ['install', '--init-workspace']);
   detect(addedSync, 'claude');
   assert.match(run(addedSync, ['sync']), /Adapter claude: added; projection=(link|copy)/);
-  assert(fs.existsSync(join(addedSync.home, '.claude/skills/kyro-work/SKILL.md')));
+  assert(fs.existsSync(join(addedSync.home, '.claude/skills/kyro-forge/SKILL.md')));
   const addedUpdate = fixture('added-update');
   run(addedUpdate, ['install', '--no-init-workspace']);
   detect(addedUpdate, 'opencode');
   assert.match(run(addedUpdate, ['update', '--yes']), /Adapter opencode: added; projection=(link|copy)/);
-  assert(fs.existsSync(join(addedUpdate.home, '.config/opencode/commands/kyro/work.md')));
+  assert(fs.existsSync(join(addedUpdate.home, '.config/opencode/commands/kyro/forge.md')));
   console.log('PASS C2 current-version update and workspace sync detect and add a new harness');
 
   const copy = fixture('copy', ['claude', 'codex', 'opencode']);
@@ -117,13 +117,13 @@ try {
   for (const agent of agents) assert(refreshed.includes(`Adapter ${agent}: refreshed;`));
   const unchanged = run(copy, ['update', '--yes'], { KYRO_LINK_MODE: 'copy' });
   for (const agent of agents) assert(unchanged.includes(`Adapter ${agent}: unchanged;`));
-  assert(fs.lstatSync(join(copy.home, '.claude/skills/kyro-work')).isDirectory());
+  assert(fs.lstatSync(join(copy.home, '.claude/skills/kyro-forge')).isDirectory());
   const copyRegistryPath = join(copy.home, '.agents/kyro/adapters.json');
   const copyRegistry = json(copyRegistryPath);
   assert.equal(copyRegistry.adapters.find((entry) => entry.agent === 'claude').projection, 'copy');
   assert.equal(copyRegistry.adapters.find((entry) => entry.agent === 'opencode').projection, 'copy');
   const mixed = run(copy, ['update', '--yes']);
-  const effectiveMode = fs.lstatSync(join(copy.home, '.claude/skills/kyro-work')).isSymbolicLink() ? 'link' : 'copy';
+  const effectiveMode = fs.lstatSync(join(copy.home, '.claude/skills/kyro-forge')).isSymbolicLink() ? 'link' : 'copy';
   if (process.platform === 'win32') {
     // Windows runners may lack symlink privileges, so copy fallback remains valid.
     assert.match(mixed, /Adapter claude: refreshed; projection=(link|copy)/);
@@ -134,7 +134,7 @@ try {
     assert.equal(effectiveMode, 'link');
   }
   assert.equal(json(copyRegistryPath).adapters.find((entry) => entry.agent === 'claude').projection, effectiveMode);
-  console.log('PASS C3/C7 outside-workspace update refreshes all 24 stale skills; copy modes reported; repeat update unchanged');
+  console.log('PASS C3/C7 outside-workspace update refreshes all 21 stale skills; copy modes reported; repeat update unchanged');
 
   const configs = fixture('configs', ['claude', 'codex', 'opencode']);
   const unchangedConfigs = configBytes(configs);
