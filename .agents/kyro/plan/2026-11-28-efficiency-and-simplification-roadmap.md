@@ -6,7 +6,7 @@
 - **Target release:** `7.0.0` (owner-confirmed major version for `kyro work` removal and architecture streamlining)
 - **Implementer model:** Claude Sonnet 5.5 (`providerInstanceId: "claudeAgent"`, `model: "claude-sonnet-5-5"`, `options: { "effort": "medium" }`) via `delegate_task`
 - **Certifier (QA & Code Quality):** Orchestrator (independent verification on every phase)
-- **Status:** Phase 2 certified — awaiting `GO` for Phase 3
+- **Status:** Phase 3 certified — awaiting `GO` for Phase 4
 
 This document is the single source of truth for making Kyro fast, lean, cost-efficient, and free of deadweight ceremony. Any session can resume from the **Status board** and **How to work a phase** without prior chat history.
 
@@ -40,7 +40,7 @@ This document is the single source of truth for making Kyro fast, lean, cost-eff
 |---|-------|--------|-----------|----------|
 | 1 | Eliminate `Kyro Work` (`organic-work`) and prune legacy projections | `certified` | 2026-11-28 | QA log Phase 1 (`+318 / -7,637` lines across 74 files; 22/22 checks + 150/150 artifact doctor checks green) |
 | 2 | Map-less aggregate-suite detection, plan-time gate, and hot-path validation policy | `certified` | 2026-11-28 | QA log Phase 2 (13/13 checks + `map.integration` scoped-runner hardening green; `plan.ts` 982 lines) |
-| 3 | Cryptographic `close-validation` stamp and zero-redundancy QA / re-QA | `pending` | — | — |
+| 3 | Cryptographic `close-validation` stamp and zero-redundancy QA / re-QA | `certified` | 2026-11-28 | QA log Phase 3 (21/21 check suites + 10-case `check:close-validation-stamp` + isolated doctor green) |
 | 4 | Execution ceremony reduction: cohesive sizing, `--review` fast path, inline next-task brief, and gate friction fixes | `pending` | — | — |
 | 5 | Prompt diet, single-turn startup preflight, and repo-convention attention recovery | `pending` | — | — |
 | 6 | Slow-suite benchmark v2 (`bench10`), full-suite certification, and release preparation | `pending` | — | — |
@@ -316,4 +316,20 @@ Measured across `bench8` (36 runs), `bench9` (52 sessions, 4-session brownfield 
   - `npm run build` + 13 check suites (`typecheck`, `check:dist`, `check:links`, `check:runtime-artifacts`, `check:token-budgets`, `check:analyze-metadata`, `check:mcp`, `check:guardrails`, `check:adapter-links`, `check:validation-tiers`, `check:plan`, `check:active-plan`, `check:eval`): **13/13 PASS**.
   - Post-hardening re-run (`typecheck`, `check:dist`, `check:guardrails`, `check:validation-tiers`, `check:plan`, `check:active-plan`): **6/6 PASS**.
   - `node dist/cli.js doctor --tokens` and `node dist/cli.js doctor --artifacts`: **exit 0** (150 PASS, 0 WARN, 0 FAIL).
+- **Verdict:** **APPROVED / CERTIFIED**.
+
+### Phase 3, round 1 — 2026-11-28 — certified
+
+- **Implementer:** Claude Sonnet 5.5 (`effort: medium`) in delegated task `node:delegated-task:command%3Amcp%3A97af04e0-f058-48c7-a49d-badb079f23a1%3Adelegate-task%3Aca7b7e39-933b-4ae0-94bd-2593ccc2e090`.
+- **Footprint & Code Quality Audit:**
+  - Created `src/cli/core/close-validation.ts` (`246` lines), `src/cli/commands/close-validation.ts` (`138` lines), and `scripts/check-close-validation-stamp.mjs` (`319` lines, 10 comprehensive end-to-end cases); modified 28 existing files (`close-sprint.ts` at `802` lines, all `src/**/*.ts < 1,000` lines).
+  - Zero schema churn on `sprint.json` or `SprintCloseCheckpointV1`: `.agents/kyro/scopes/<scope>/close-validation.json` is gitignored via `KYRO_PROJECT_GITIGNORE_ENTRIES` (`scopes/*/close-validation.json`), written atomically under the writer lock, read lock-free on status checks, and automatically cleaned up on CLI `close-sprint`, MCP `close_sprint`, and `scope discard`.
+  - Handles nested workspaces, submodules/nested `.git` repositories, symlinks, deletions, untracked files, and malformed/symlinked stamp tampering (`invalid close-validation.json` → `stale` → `STALE_CLOSE_VALIDATION`).
+  - `/kyro:qa`, `qa-or-close.md`, `close-sprint.md`, `protocols/close-validation.md`, and `kyro-sprint-executor/SKILL.md` reuse `valid` stamps without re-running the aggregate suite and run delta-only checks (`changedFilesSinceStamp`) on `stale` / re-QA rounds.
+- **Orchestrator QA Hardening Applied Direct:**
+  1. **Pure-Kyro commit equivalence (`src/cli/core/close-validation.ts`):** When `HEAD` moves between `--record` and inspection (`close-sprint` / `qa`), `diffSince` verifies `git diff --name-only <record.headCommit> <current.headCommit>`: if zero files outside `.agents/kyro/` changed in both the commit range and the live working tree, `status` remains `'valid'` instead of spuriously flagging Kyro-only metadata commits as `stale`.
+  2. **Synonym parity (`src/cli/commands/close-sprint.ts`):** Used `ABANDONED_CLOSE_OUTCOMES` (`abandoned` and `aborted`) instead of checking `abandoned` alone, with regression coverage added to `scripts/check-close-validation-stamp.mjs` and documented in `docs/cli.md`.
+- **Independent Verification Evidence:**
+  - `npm run build` + 21 check suites (`typecheck`, `check:dist`, `check:guardrails`, `check:close-validation-stamp`, `check:qa-or-close`, `check:validation-tiers`, `check:capabilities`, `check:cli-verbs`, `check:cli-envelope`, `check:cli-lazy-load`, `check:flag-parsing`, `check:git-trackability`, `check:sprint-git-traceability`, `check:sprint-close-commit`, `check:lossless-checkpoints`, `check:token-budgets`, `check:package-contents`, `check:links`, `check:mcp`, `check:scope-retire`, `check:adapter-links`): **21/21 PASS**.
+  - Isolated `$HOME` + new `kyro` binary on `PATH`: `doctor --tokens` and `doctor --artifacts` both **exit 0** (`commands/qa.md` `482/500` words; `kyro-forge:close` `5921/6180` tokens, `4.2%` headroom).
 - **Verdict:** **APPROVED / CERTIFIED**.
