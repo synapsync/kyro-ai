@@ -6,7 +6,7 @@
 - **Target release:** `7.0.0` (owner-confirmed major version for `kyro work` removal and architecture streamlining)
 - **Implementer model:** Claude Sonnet 5.5 (`providerInstanceId: "claudeAgent"`, `model: "claude-sonnet-5-5"`, `options: { "effort": "medium" }`) via `delegate_task`
 - **Certifier (QA & Code Quality):** Orchestrator (independent verification on every phase)
-- **Status:** Phase 3 certified — awaiting `GO` for Phase 4
+- **Status:** Phase 4 certified; awaiting owner GO for Phase 5 (phase-by-phase execution)
 
 This document is the single source of truth for making Kyro fast, lean, cost-efficient, and free of deadweight ceremony. Any session can resume from the **Status board** and **How to work a phase** without prior chat history.
 
@@ -41,7 +41,7 @@ This document is the single source of truth for making Kyro fast, lean, cost-eff
 | 1 | Eliminate `Kyro Work` (`organic-work`) and prune legacy projections | `certified` | 2026-11-28 | QA log Phase 1 (`+318 / -7,637` lines across 74 files; 22/22 checks + 150/150 artifact doctor checks green) |
 | 2 | Map-less aggregate-suite detection, plan-time gate, and hot-path validation policy | `certified` | 2026-11-28 | QA log Phase 2 (13/13 checks + `map.integration` scoped-runner hardening green; `plan.ts` 982 lines) |
 | 3 | Cryptographic `close-validation` stamp and zero-redundancy QA / re-QA | `certified` | 2026-11-28 | QA log Phase 3 (21/21 check suites + 10-case `check:close-validation-stamp` + isolated doctor green) |
-| 4 | Execution ceremony reduction: cohesive sizing, `--review` fast path, inline next-task brief, and gate friction fixes | `pending` | — | — |
+| 4 | Execution ceremony reduction: cohesive sizing, `--review` fast path, inline next-task brief, and gate friction fixes | `certified` | 2026-11-28 | QA log Phase 4 (22/22 check suites + isolated doctor green; `plan.ts` 982, `review.ts` 524 lines) |
 | 5 | Prompt diet, single-turn startup preflight, and repo-convention attention recovery | `pending` | — | — |
 | 6 | Slow-suite benchmark v2 (`bench10`), full-suite certification, and release preparation | `pending` | — | — |
 
@@ -332,4 +332,21 @@ Measured across `bench8` (36 runs), `bench9` (52 sessions, 4-session brownfield 
 - **Independent Verification Evidence:**
   - `npm run build` + 21 check suites (`typecheck`, `check:dist`, `check:guardrails`, `check:close-validation-stamp`, `check:qa-or-close`, `check:validation-tiers`, `check:capabilities`, `check:cli-verbs`, `check:cli-envelope`, `check:cli-lazy-load`, `check:flag-parsing`, `check:git-trackability`, `check:sprint-git-traceability`, `check:sprint-close-commit`, `check:lossless-checkpoints`, `check:token-budgets`, `check:package-contents`, `check:links`, `check:mcp`, `check:scope-retire`, `check:adapter-links`): **21/21 PASS**.
   - Isolated `$HOME` + new `kyro` binary on `PATH`: `doctor --tokens` and `doctor --artifacts` both **exit 0** (`commands/qa.md` `482/500` words; `kyro-forge:close` `5921/6180` tokens, `4.2%` headroom).
+- **Verdict:** **APPROVED / CERTIFIED**.
+
+### Phase 4, round 1 — 2026-11-28 — certified
+
+- **Implementer:** Claude Sonnet 5.5 (`effort: medium`) in delegated task `node:delegated-task:command%3Amcp%3A97af04e0-f058-48c7-a49d-badb079f23a1%3Adelegate-task%3A8dc5a918-6e74-43ed-8c42-0e02629d5e7b`.
+- **Footprint & Code Quality Audit:**
+  - Modified 20 files (`+490 / -44` lines; `plan.ts` 982 lines, `review.ts` 524 lines, `analysis.ts` 457 lines, `record-evidence.ts` 373 lines — all strictly `< 1,000` lines).
+  - **Single-decision-site preserved:** `prepareSoloReview` and `soloReviewAllowed` live in `src/cli/commands/review.ts` and invoke `buildReviewPlanForSprint` → `collectCheckerFindings` in `src/cli/core/analysis.ts`; `record-evidence.ts` only delegates to `prepareSoloReview` and writes a single atomic `sprint.json` payload. Every refusal (`SELF_REVIEW_BLOCKED`, `CONFIRMATION_REQUIRED`, `POLICY_BLOCKED`, `CHECKER_FAILED`, `INVALID_INPUT`) throws before writing a single byte.
+  - **Inline next-task brief (`NextTaskBrief`):** Both `record-evidence` (with `--review`) and `review --verdict pass` print `Next task (<id>: <title>):` on stdout and populate `data.nextTask` in `--json` whenever `handoff.nextAction === 'execute_task'`, eliminating intermediate `context-pack --task` calls.
+  - **Sizing & spec calibration:** `collectPlanAdvisories` warns on sprints with `> 5` tasks and unlinked non-docs tasks at `kyro plan` time; `collectSpecFindings` downgrades uncovered requirements to `LOW` while later roadmap sprints remain and exempts pure documentation tasks from `shipped without a scenario reference`; `close-sprint.md` explicitly pairs `--yes` (confirmed non-TTY execution) vs. `--dry-run` (preview).
+- **Orchestrator QA Hardening Applied Direct:**
+  1. **Truthful `POLICY_BLOCKED` remedy (`src/cli/commands/review.ts`):** When `operations.review_task.level === 'blocked'`, `soloReviewRefusal` now surfaces `guard.remedy` instead of suggesting `kyro review --yes` (which only applies to `confirm`), covered by regression assertion in `scripts/check-record-evidence.mjs`.
+  2. **Self-sufficient human `Next task` brief (`src/cli/commands/review.ts`):** Added `Context:` and `Scenarios:` lines to `printNextTaskBrief` when present so human/non-`--json` `record-evidence --review` callers receive folded conventions and linked scenarios inline without an extra `context-pack --task` read.
+  3. **Consistent advisories & roadmap count check (`src/cli/commands/plan.ts`, `src/cli/core/analysis.ts`):** Included `collectPlanAdvisories(projected)` in `plan --update-active` and checked `roadmap.plannedSprintCount > completedOrActive` alongside `sprints[].state === 'planned'`.
+- **Independent Verification Evidence:**
+  - `npm run build` + 22 check suites (`typecheck`, `check:dist`, `check:guardrails`, `check:record-evidence`, `check:maker-checker`, `check:spec-traceability`, `check:scenario`, `check:plan`, `check:active-plan`, `check:close-handoff`, `check:qa-or-close`, `check:validation-tiers`, `check:capabilities`, `check:cli-verbs`, `check:cli-envelope`, `check:flag-parsing`, `check:token-budgets`, `check:links`, `check:mcp`, `check:eval`, `check:adapter-links`, `check:lossless-checkpoints`): **22/22 PASS**.
+  - Isolated `$HOME` + new `kyro` binary on `PATH`: `doctor --tokens` and `doctor --artifacts` both **exit 0** (all 13 historical scopes intact).
 - **Verdict:** **APPROVED / CERTIFIED**.
