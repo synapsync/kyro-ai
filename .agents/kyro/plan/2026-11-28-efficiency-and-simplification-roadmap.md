@@ -6,7 +6,7 @@
 - **Target release:** `7.0.0` (owner-confirmed major version for `kyro work` removal and architecture streamlining)
 - **Implementer model:** Claude Sonnet 5.5 (`providerInstanceId: "claudeAgent"`, `model: "claude-sonnet-5-5"`, `options: { "effort": "medium" }`) via `delegate_task`
 - **Certifier (QA & Code Quality):** Orchestrator (independent verification on every phase)
-- **Status:** Phase 4 certified; awaiting owner GO for Phase 5 (phase-by-phase execution)
+- **Status:** Phase 5 certified; awaiting owner GO for Phase 6 (phase-by-phase execution)
 
 This document is the single source of truth for making Kyro fast, lean, cost-efficient, and free of deadweight ceremony. Any session can resume from the **Status board** and **How to work a phase** without prior chat history.
 
@@ -42,7 +42,7 @@ This document is the single source of truth for making Kyro fast, lean, cost-eff
 | 2 | Map-less aggregate-suite detection, plan-time gate, and hot-path validation policy | `certified` | 2026-11-28 | QA log Phase 2 (13/13 checks + `map.integration` scoped-runner hardening green; `plan.ts` 982 lines) |
 | 3 | Cryptographic `close-validation` stamp and zero-redundancy QA / re-QA | `certified` | 2026-11-28 | QA log Phase 3 (21/21 check suites + 10-case `check:close-validation-stamp` + isolated doctor green) |
 | 4 | Execution ceremony reduction: cohesive sizing, `--review` fast path, inline next-task brief, and gate friction fixes | `certified` | 2026-11-28 | QA log Phase 4 (22/22 check suites + isolated doctor green; `plan.ts` 982, `review.ts` 524 lines) |
-| 5 | Prompt diet, single-turn startup preflight, and repo-convention attention recovery | `pending` | — | — |
+| 5 | Prompt diet, single-turn startup preflight, and repo-convention attention recovery | `certified` | 2026-11-28 | QA log Phase 5 (`+195 / -761` lines across 18 files; `qa-review` `-72%` words; 25/25 checks + 88/88 `doctor --tokens` with 0 WARN/0 FAIL) |
 | 6 | Slow-suite benchmark v2 (`bench10`), full-suite certification, and release preparation | `pending` | — | — |
 
 Status values: `pending`, `in progress`, `in QA`, `returned`, `certified`.
@@ -349,4 +349,21 @@ Measured across `bench8` (36 runs), `bench9` (52 sessions, 4-session brownfield 
 - **Independent Verification Evidence:**
   - `npm run build` + 22 check suites (`typecheck`, `check:dist`, `check:guardrails`, `check:record-evidence`, `check:maker-checker`, `check:spec-traceability`, `check:scenario`, `check:plan`, `check:active-plan`, `check:close-handoff`, `check:qa-or-close`, `check:validation-tiers`, `check:capabilities`, `check:cli-verbs`, `check:cli-envelope`, `check:flag-parsing`, `check:token-budgets`, `check:links`, `check:mcp`, `check:eval`, `check:adapter-links`, `check:lossless-checkpoints`): **22/22 PASS**.
   - Isolated `$HOME` + new `kyro` binary on `PATH`: `doctor --tokens` and `doctor --artifacts` both **exit 0** (all 13 historical scopes intact).
+- **Verdict:** **APPROVED / CERTIFIED**.
+
+### Phase 5, round 1 — 2026-11-28 — certified
+
+- **Implementer:** Claude Sonnet 5.5 (`effort: medium`) in delegated task `node:delegated-task:command%3Amcp%3A97af04e0-f058-48c7-a49d-badb079f23a1%3Adelegate-task%3Ad577bccb-1ceb-413c-b26e-b1a3e3fb6908`.
+- **Footprint & Token Diet Audit:**
+  - Net diff: **18 files, `+195 / -761` lines** (`token-audit.ts` 569 lines, `command-skills.ts` 195 lines — all `src/**/*.ts < 1,000` lines).
+  - **`qa-review` rewrite & fail-closed budgets:** `internal/skills/qa-review/SKILL.md` shrunk from `660` lines (`2,422` words / `3,222` est. tokens) to `78` lines (`675` words / `898` est. tokens — **`-72.1%` reduction**); `kyro-qa` runtime path shrunk from `4,080` to `1,552` est. tokens (**`-62.0%` reduction**). Locked in via fail-closed `qaReviewSkillWords: 710` (`4.9%` headroom) and `runtimeQaTokens: 1630` (`4.8%` headroom) in `src/cli/commands/token-audit.ts`.
+  - **Command-specific projected stubs (`src/cli/adapters/command-skills.ts`):** Trimmed `status` (`159 → 115w`), `idea` (`163 → 119w`), `task-context` (`159 → 120w`), `qa` (`162 → 132w`), `scope-retire` (`165 → 143w`), and `forge` (`171 → 157w`), removing Forge verb/retirement noise from non-Forge invocations.
+  - **Zero-warning router & mode trim:** `commands/forge.md` `558 → 490/500w`, `commands/scope-retire.md` `681 → 495/500w`, `commands/qa.md` `482 → 359/500w`, `INIT.md` `893 → 862/1000w`, `INIT happy path` `2118 → 1986/2000t`.
+  - **Repo-convention & docs sync:** Wired into `INIT.md`, `plan-sprint.md`, `execute-task.md`, `review-task.md`, and `reviewer.md` (BLOCKER 6).
+- **Orchestrator QA Hardening Applied Direct:**
+  1. **True 1-turn preflight across `commands/forge.md` → `SKILL.md` / `orchestrator.md`:** Added `&& {{KYRO_CLI}} capabilities --json` directly into `commands/forge.md`'s chained preflight (bringing `forge.md` down to `490` words) and marked `agents/orchestrator.md` and `internal/skills/sprint-forge/SKILL.md` `(skip if already run this turn)` so agents entering via `/kyro:forge` never execute a second preflight call.
+  2. **Doc accuracy (`docs/cost-model.md`):** Replaced stale bare-checkout `~134 tokens lower` note with the current `buildCommandSkill()` measurement rule.
+- **Independent Verification Evidence:**
+  - `npm run build` + 25 check suites (`typecheck`, `check:dist`, `check:guardrails`, `check:forge-startup-order`, `check:startup-contract`, `check:blast-radius-isolation`, `check:managed-write-contract`, `check:command-modes`, `check:routing`, `check:seedbed`, `check:scope-retire`, `check:qa-or-close`, `check:validation-tiers`, `check:token-budgets`, `check:budget-manifest`, `check:adapters`, `check:machine-adapters`, `check:adapter-links`, `check:reconcile`, `check:invocation`, `check:links`, `check:package-contents`, `check:cli-bundle`, `check:cli-bundle-assets`, `check:runtime-artifacts`): **25/25 PASS**.
+  - Isolated `$HOME` + new `kyro` binary on `PATH`: `doctor --tokens` exited `0` with **88 PASS, 0 WARN, 0 FAIL**; `doctor --artifacts` exited `0` with **150 PASS, 0 WARN, 0 FAIL**.
 - **Verdict:** **APPROVED / CERTIFIED**.
