@@ -147,8 +147,7 @@ function writeEnvelope(envelope: CliEnvelopeV1<unknown>): void {
 
 function commandName(argv: string[]): string {
   const [command = '', subcommand = ''] = argv;
-  if (['work', 'adapters'].includes(command) && subcommand && !subcommand.startsWith('-')) return `${command} ${subcommand}`;
-  if (['scope', 'repair', 'debt', 'scenario', 'adr', 'rule'].includes(command) && subcommand && !subcommand.startsWith('-')) {
+  if (['adapters', 'scope', 'repair', 'debt', 'scenario', 'adr', 'rule'].includes(command) && subcommand && !subcommand.startsWith('-')) {
     return `${command} ${subcommand}`;
   }
   return command || '(none)';
@@ -163,8 +162,8 @@ function derivePhase(argv: string[], output: string): CliPhase {
 function isMutating(argv: string[]): boolean {
   const command = argv[0] ?? '';
   if (!TOOL_OWNED_VERBS.includes(command as (typeof TOOL_OWNED_VERBS)[number])) return false;
-  if (command === 'work') return !['status', 'context-pack', 'help', '--help', '-h'].includes(argv[1] ?? '');
   if (READ_ONLY_VERBS.has(command)) return false;
+  if (command === 'close-validation') return argv.includes('--record') || argv.includes('--clear');
   if (command === 'scope' && !['set-active', 'retire', 'complete', 'reopen'].includes(argv[1] ?? '')) return false;
   return true;
 }

@@ -10,6 +10,7 @@ import { sha256 } from '../core/digest';
 import { setCliMachineResult } from '../core/cli-envelope';
 import { buildRecordEvidencePlan, type RecordEvidenceArgs } from './record-evidence';
 import { buildClosePlan } from './close-sprint';
+import { discardCloseValidationStamp } from '../core/close-validation';
 import { applySprintCloseTransaction, readSprintCloseCheckpoint } from '../checkpoints/sprint-close';
 import { undisposedCloseTasks } from '../core/status';
 import { KyroCoreError } from '../core/errors';
@@ -256,6 +257,7 @@ function runScopeDiscard(args: ScopeDiscardArgs): void {
     });
     applySprintCloseTransaction(close.transaction);
   }
+  discardCloseValidationStamp(args.scope);
 
   const retirementRequest: ScopeRetirementRequest = { scope: args.scope, reason: closeSummary, supersededBy: null };
   const retirement = buildScopeRetirementPreparation(retirementRequest);

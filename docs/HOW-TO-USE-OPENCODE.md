@@ -25,7 +25,6 @@ To opt in to the OpenCode `agent.kyro-orchestrator` overlay, run `kyro adapters 
 
 Use the installed commands or command-like skills:
 
-- `/kyro/work` or `kyro-work` — explicitly chosen Work lifecycle
 - `/kyro/forge` or `kyro-forge` — route analyze/plan/execute/review/close
 - `/kyro/status` or `kyro-status` — summary-first progress and debt report
 - `/kyro/task-context` or `kyro-task-context` — generate a copy-paste prompt for a fresh context

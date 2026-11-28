@@ -1,10 +1,11 @@
 import { createRequire } from 'node:module';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const repo = resolve(new URL('..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
+process.stdin.isTTY = false;
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -121,7 +122,7 @@ function assertCommonPlan(plan, name) {
   assert(!plan.includes('- symlink ~/.agents/kyro/current'), `${name}: should not create a current symlink`);
 }
 
-const EXPECTED_COMMAND_SKILLS = ['forge', 'status', 'task-context', 'idea', 'qa', 'scope-retire', 'work'];
+const EXPECTED_COMMAND_SKILLS = ['forge', 'status', 'task-context', 'idea', 'qa', 'scope-retire'];
 
 withWorkspace('kyro-crlf-owned-projections-', () => {
   const { parseAgent } = require(join(repo, 'dist/cli/options.js'));
@@ -227,7 +228,7 @@ assert(!standardPlan.includes('- upsert-block AGENTS.md # agents-md'), 'standard
 assert(!openCodePlan.includes('- upsert-block AGENTS.md # agents-md'), 'opencode: should not manage AGENTS.md block');
 assert(codexPlan.includes('- upsert-block AGENTS.md # agents-md'), 'codex: should manage AGENTS.md block');
 assert(claudePlan.includes('- link ~/.claude/skills/kyro-forge <= ~/.agents/skills/kyro-forge'), 'claude: missing native forge skill link');
-assert(claudePlan.includes('- link ~/.claude/skills/kyro-work <= ~/.agents/skills/kyro-work'), 'claude: missing native Work skill link');
+assert(!combinedPlan.includes('kyro-work') && !combinedPlan.includes('kyro/work.md'), 'combined: a fresh install must not mention retired Work paths');
 assert(!claudePlan.includes('providers/claude/commands'), 'claude: must not project plugin wrappers');
 assert(combinedPlan.includes('- upsert-block AGENTS.md # agents-md'), 'combined: should manage AGENTS.md block once');
 
@@ -239,8 +240,6 @@ assert(openCodePlan.includes('- write ~/.config/opencode/commands/kyro/forge.md'
 assert(openCodePlan.includes('- merge-json ~/.config/opencode/opencode.json'), 'opencode: missing native settings overlay');
 assert(openCodePlan.includes('- write ~/.agents/skills/kyro-forge/SKILL.md'), 'opencode: canonical skills are always projected before native links');
 assert(countIncludes(combinedPlan, '- write ~/.agents/skills/kyro-forge/SKILL.md') === 1, 'combined: forge skill should be projected once');
-assert(countIncludes(combinedPlan, '- write ~/.agents/skills/kyro-work/SKILL.md') === 1, 'combined: Work skill should be projected once');
-assert(openCodePlan.includes('- write ~/.config/opencode/commands/kyro/work.md'), 'opencode: missing Work command projection');
 assert(countIncludes(combinedPlan, '- upsert-block AGENTS.md # agents-md') === 1, 'combined: AGENTS.md block should be projected once');
 
 withWorkspace('kyro-runtime-only-install-', (cwd) => {
@@ -340,19 +339,19 @@ withWorkspace('kyro-claude-adapter-', (cwd) => {
   for (const [index, file] of [settings, userSkill, legacyPlugin].entries()) {
     assert(readFileSync(file).equals(preserved[index]), `claude: unrelated file changed: ${file}`);
   }
-  const workSkill = join(skillsRoot, 'kyro-work', 'SKILL.md');
-  rmSync(workSkill);
+  const forgeSkill = join(skillsRoot, 'kyro-forge', 'SKILL.md');
+  rmSync(forgeSkill);
   assert(adapter.doctor(manifest).status === 'fail', 'claude: missing skill must fail doctor');
   captureLogs(() => sync(cliOptions({ agents: [claude] })));
   assert(adapter.doctor(manifest).status === 'warn', 'claude: sync should repair missing skill and retain migration warning');
-  writeFileSync(workSkill, readFileSync(workSkill, 'utf8').replace(`runtimeVersion: "${manifest.packageVersion}"`, 'runtimeVersion: "0.0.0"'));
+  writeFileSync(forgeSkill, readFileSync(forgeSkill, 'utf8').replace(`runtimeVersion: "${manifest.packageVersion}"`, 'runtimeVersion: "0.0.0"'));
   assert(adapter.doctor(manifest).status === 'fail', 'claude: stale skill must fail doctor');
   captureLogs(() => sync(cliOptions({ agents: [claude] })));
   // A directory projection follows the canonical skill. Create the foreign
   // leaf in an owned copy so this fixture never edits the canonical source.
-  rmSync(resolve(workSkill, '..'), { recursive: true });
-  mkdirSync(resolve(workSkill, '..'), { recursive: true });
-  symlinkSync(userSkill, workSkill);
+  rmSync(resolve(forgeSkill, '..'), { recursive: true });
+  mkdirSync(resolve(forgeSkill, '..'), { recursive: true });
+  symlinkSync(userSkill, forgeSkill);
   refused = false;
   try {
     captureLogs(() => sync(cliOptions({ agents: [claude] })));
@@ -361,7 +360,7 @@ withWorkspace('kyro-claude-adapter-', (cwd) => {
     assert(String(error).includes('Unsafe Claude skill target'), 'claude: symlink refusal should be named');
   }
   assert(refused && readFileSync(userSkill, 'utf8') === 'My skill\n', 'claude: symlink target must remain unchanged');
-  rmSync(workSkill);
+  rmSync(forgeSkill);
   captureLogs(() => sync(cliOptions({ agents: [claude] })));
   captureLogs(() => uninstall(cliOptions({ purgeAdapterAssets: true })));
   assert(existsSync(join(skillsRoot, 'kyro-forge')), 'claude: workspace purge must preserve machine skills');
@@ -370,13 +369,142 @@ withWorkspace('kyro-claude-adapter-', (cwd) => {
   }
 });
 
+// A 6.6.x machine still carries the retired Work projections. Upgrades prune only what Kyro owns.
+withWorkspace('kyro-retired-work-upgrade-', (cwd) => {
+  const { parseAgent } = require(join(repo, 'dist/cli/options.js'));
+  const { install, sync } = require(join(repo, 'dist/cli/commands/install.js'));
+  const { uninstall } = require(join(repo, 'dist/cli/commands/uninstall.js'));
+  const { runAdaptersCommand } = require(join(repo, 'dist/cli/commands/adapters.js'));
+  const { buildRetiredProjectionRemovals } = require(join(repo, 'dist/cli/adapters/retired-projections.js'));
+  const home = process.env.HOME;
+  const canonical = join(home, '.agents/skills/kyro-work');
+  const claude = join(home, '.claude/skills/kyro-work');
+  const opencode = join(home, '.config/opencode/skills/kyro-work');
+  const router = join(home, '.config/opencode/commands/kyro/work.md');
+  const manifestPath = join(home, '.agents/kyro/current/manifest.json');
+  const all = [claude, opencode, router, canonical];
+  const managed = [
+    '~/.agents/skills/kyro-work/SKILL.md', '~/.claude/skills/kyro-work', '~/.claude/skills/kyro-work/SKILL.md',
+    '~/.config/opencode/skills/kyro-work', '~/.config/opencode/skills/kyro-work/SKILL.md', '~/.config/opencode/commands/kyro/work.md',
+  ];
+  const stub = '---\nname: kyro-work\ndescription: "Retired"\nmetadata:\n  author: synapsync\n  version: "1.0"\n  runtimeVersion: "6.6.1"\n---\n\n# Kyro Work\n';
+  const routerBody = '---\ndescription: "Retired"\n---\n\nLoad `~/.config/opencode/skills/kyro-work/SKILL.md` and follow it. The skill must read `~/.agents/kyro/current/commands/work.md` first.\n';
+  const present = (path) => { try { lstatSync(path); return true; } catch (error) { if (error.code === 'ENOENT') return false; throw error; } };
+  const put = (path, body) => { mkdirSync(resolve(path, '..'), { recursive: true }); writeFileSync(path, body); };
+  const reset = () => { for (const path of all) rmSync(path, { recursive: true, force: true }); };
+  const declareOwned = () => {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    manifest.managedFiles = [...new Set([...manifest.managedFiles, ...managed])];
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+  };
+  const seed = () => {
+    reset();
+    put(join(canonical, 'SKILL.md'), stub);
+    for (const path of [claude, opencode]) { mkdirSync(resolve(path, '..'), { recursive: true }); symlinkSync(canonical, path, 'dir'); }
+    put(router, routerBody);
+    declareOwned();
+  };
+  const options = (overrides = {}) => cliOptions({ agents: [parseAgent('claude'), parseAgent('opencode')], integrations: false, ...overrides });
+  const upgrades = {
+    install: () => install(options()),
+    sync: () => sync(options()),
+    'sync --prune': () => sync(options({ prune: true })),
+  };
+
+  captureLogs(() => install(options({ initWorkspace: true })));
+  for (const [label, upgrade] of Object.entries(upgrades)) {
+    seed();
+    captureLogs(upgrade);
+    for (const path of all) assert(!present(path), `retired upgrade (${label}): Kyro-owned path survived: ${path}`);
+  }
+
+  seed();
+  captureLogs(() => sync(options({ dryRun: true, prune: true })));
+  for (const path of all) assert(present(path), `retired upgrade: dry run removed ${path}`);
+
+  // A foreign file turns the Claude directory into user data, even though an old manifest lists it.
+  for (const [label, upgrade] of Object.entries(upgrades)) {
+    seed();
+    rmSync(claude);
+    put(join(claude, 'SKILL.md'), stub);
+    put(join(claude, 'foreign.txt'), 'FOREIGN BYTES\n');
+    captureLogs(upgrade);
+    assert(readFileSync(join(claude, 'foreign.txt'), 'utf8') === 'FOREIGN BYTES\n', `retired upgrade (${label}): foreign file changed`);
+    assert(readFileSync(join(claude, 'SKILL.md'), 'utf8') === stub, `retired upgrade (${label}): sibling of a foreign file changed`);
+    for (const path of [opencode, router, canonical]) assert(!present(path), `retired upgrade (${label}): owned path survived beside foreign data: ${path}`);
+  }
+
+  // Copy projections and links left dangling by an earlier partial cleanup are still Kyro-owned.
+  reset();
+  put(join(claude, 'SKILL.md'), stub.replaceAll('\n', '\r\n'));
+  symlinkSync(canonical, opencode, 'dir');
+  captureLogs(() => install(options()));
+  assert(!present(claude) && !present(opencode), 'retired upgrade: owned copy or dangling canonical link survived');
+
+  // Nothing without proof of ownership is removed, and none of it blocks the upgrade.
+  reset();
+  const external = join(cwd, 'external-skill');
+  put(join(external, 'SKILL.md'), stub);
+  symlinkSync(external, claude, 'dir');
+  put(join(opencode, 'SKILL.md'), stub.replace('author: synapsync', 'author: someone'));
+  put(router, 'My own work command\n');
+  put(join(canonical, 'SKILL.md'), 'My own skill\n');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  assert(!manifest.managedFiles.some((file) => file.includes('kyro-work')), 'retired upgrade: manifest still declares Work');
+  captureLogs(() => install(options()));
+  for (const path of all) assert(present(path), `retired upgrade: foreign path removed: ${path}`);
+  assert(readFileSync(join(external, 'SKILL.md'), 'utf8') === stub, 'retired upgrade: foreign link target changed');
+  assert(readFileSync(router, 'utf8') === 'My own work command\n', 'retired upgrade: foreign command changed');
+
+  rmSync(router);
+  symlinkSync(join(external, 'SKILL.md'), router);
+  declareOwned();
+  rmSync(claude, { recursive: true, force: true });
+  put(join(claude, 'SKILL.md'), stub);
+  linkSync(join(claude, 'SKILL.md'), join(cwd, 'hardlinked-claude-skill'));
+  rmSync(canonical, { recursive: true });
+  put(join(canonical, 'SKILL.md'), stub);
+  linkSync(join(canonical, 'SKILL.md'), join(cwd, 'hardlinked-skill'));
+  captureLogs(() => install(options()));
+  assert(lstatSync(router).isSymbolicLink(), 'retired upgrade: command symlink must survive even when manifest-listed');
+  assert(present(claude), 'retired upgrade: hardlinked copy-projected skill must survive');
+  assert(present(canonical), 'retired upgrade: hardlinked canonical skill must survive');
+
+  // A user-edited OpenCode command file survives even when the previous manifest listed it.
+  rmSync(router);
+  put(router, 'My custom user work notes\n');
+  declareOwned();
+  captureLogs(() => install(options()));
+  assert(readFileSync(router, 'utf8') === 'My custom user work notes\n', 'retired upgrade: user-edited command must survive even when manifest-listed');
+
+  // A linked ancestor is never traversed.
+  reset();
+  const linkedRoot = join(cwd, 'linked-claude-skills');
+  put(join(linkedRoot, 'kyro-work/SKILL.md'), stub);
+  rmSync(join(home, '.claude/skills'), { recursive: true });
+  symlinkSync(linkedRoot, join(home, '.claude/skills'), 'dir');
+  assert(buildRetiredProjectionRemovals({ agents: [parseAgent('claude')], canonical: false }).length === 0, 'retired upgrade: planned a removal through a linked ancestor');
+  rmSync(join(home, '.claude/skills'));
+  captureLogs(() => install(options()));
+
+  // Disabling one adapter preserves the canonical skill; machine uninstall removes the rest.
+  seed();
+  captureLogs(() => runAdaptersCommand(['disable', 'claude']));
+  assert(!present(claude) && present(canonical) && present(opencode) && present(router), 'retired disable: wrong set removed');
+  put(join(claude, 'foreign.txt'), 'FOREIGN BYTES\n');
+  captureLogs(() => uninstall(cliOptions({ machine: true })));
+  for (const path of [opencode, router, canonical]) assert(!present(path), `retired machine uninstall: owned path survived: ${path}`);
+  assert(readFileSync(join(claude, 'foreign.txt'), 'utf8') === 'FOREIGN BYTES\n', 'retired machine uninstall: foreign file changed');
+  console.log('PASS retired Work projections: install/sync/prune/disable/machine uninstall remove owned paths; foreign files, links and linked ancestors preserved');
+});
+
 // Adapted from the auditor's opencode-probe.cjs; never use the real HOME.
 withWorkspace('kyro-foreign-opencode-command-link-', (cwd) => {
   const { parseOptions } = require(join(repo, 'dist/cli/options.js'));
   const { install } = require(join(repo, 'dist/cli/commands/install.js'));
   const home = process.env.HOME;
   const foreign = join(cwd, 'user-notes.md');
-  const target = join(home, '.config/opencode/commands/kyro/work.md');
+  const target = join(home, '.config/opencode/commands/kyro/forge.md');
   mkdirSync(resolve(target, '..'), { recursive: true });
   writeFileSync(foreign, 'PRIVATE USER CONTENT\n');
   symlinkSync(foreign, target);
@@ -390,7 +518,7 @@ withWorkspace('kyro-foreign-opencode-command-link-', (cwd) => {
   assert(!output.includes('Kyro has been installed.'), 'foreign OpenCode link: failed install must not report success');
   assert(readFileSync(foreign).equals(before), 'foreign OpenCode link: foreign bytes changed');
   assert(lstatSync(target).isSymbolicLink(), 'foreign OpenCode link: symlink must survive');
-  for (const path of ['.agents/kyro/adapters.json', '.agents/kyro/current/manifest.json', '.agents/skills/kyro-work/SKILL.md', '.config/opencode/commands/kyro/forge.md']) {
+  for (const path of ['.agents/kyro/adapters.json', '.agents/kyro/current/manifest.json', '.agents/skills/kyro-forge/SKILL.md', '.config/opencode/commands/kyro/status.md']) {
     assert(!existsSync(join(home, path)), `foreign OpenCode link: rollback left ${path}`);
   }
   console.log('PASS F1 foreign-opencode-command-link: install fails with path, original bytes and symlink preserved, no success report; registry/runtime/earlier commands rolled back');
@@ -583,13 +711,9 @@ withWorkspace('kyro-adapter-install-', (installDir) => {
   const ideaSkill = readFileSync(join(home, '.agents', 'skills', 'kyro-idea', 'SKILL.md'), 'utf-8');
   assert(ideaSkill.includes('rough or mature idea'), 'install: kyro-idea skill missing adaptive input description');
   assert(ideaSkill.includes('execution-ready pre-scope plan'), 'install: kyro-idea skill missing plan-grade outcome');
-  const workSkill = readFileSync(join(home, '.agents', 'skills', 'kyro-work', 'SKILL.md'), 'utf-8');
-  assert(workSkill.includes('commands/work.md'), 'install: Work skill must load its router');
-  assert(workSkill.includes('runtimeVersion:'), 'install: Work skill must pin its runtime version');
-  const workRouter = readFileSync(join(home, '.agents', 'kyro', 'current', 'commands', 'work.md'), 'utf-8');
-  assert(workRouter.includes('work context-pack') && workRouter.includes('only when the user invokes Work'), 'install: Work router must require fresh explicit context');
-  const workEngine = readFileSync(join(home, '.agents', 'kyro', 'current', 'skills', 'organic-work', 'SKILL.md'), 'utf-8');
-  assert(workEngine.startsWith('---\nname: organic-work\n') && workEngine.includes('work status'), 'install: organic-work engine must have valid metadata and fresh-context guidance');
+  const forgeStub = readFileSync(join(home, '.agents', 'skills', 'kyro-forge', 'SKILL.md'), 'utf-8');
+  assert(forgeStub.includes('commands/forge.md'), 'install: Forge skill must load its router');
+  assert(forgeStub.includes('runtimeVersion:'), 'install: Forge skill must pin its runtime version');
   const executorSkill = readFileSync(join(home, '.agents', 'skills', 'kyro-sprint-executor', 'SKILL.md'), 'utf-8');
   assert(!executorSkill.includes('{{KYRO_CLI}}'), 'install: kyro-sprint-executor skill left {{KYRO_CLI}} unsubstituted');
   assert(/runtimeVersion: "/.test(executorSkill), 'install: kyro-sprint-executor skill missing runtimeVersion pin');
@@ -608,7 +732,7 @@ withWorkspace('kyro-adapter-install-', (installDir) => {
   assert(countIncludes(agentsText, '<!-- kyro-ai:agents-md:start -->') === 1, 'sync: duplicated Kyro start marker');
   assert(countIncludes(agentsText, '<!-- kyro-ai:agents-md:end -->') === 1, 'sync: duplicated Kyro end marker');
   assert(agentsText.includes('Keep this user content.'), 'sync: user AGENTS.md content was not preserved');
-  assert(existsSync(join(home, '.agents', 'skills', 'kyro-work', 'SKILL.md')), 'sync: Work skill missing after re-projection');
+  assert(existsSync(join(home, '.agents', 'skills', 'kyro-forge', 'SKILL.md')), 'sync: Forge skill missing after re-projection');
 
   const sharedPath = join(installDir, '.agents', 'kyro', 'project.json');
   const localPath = join(installDir, '.agents', 'kyro', 'local.json');
@@ -707,7 +831,7 @@ withWorkspace('kyro-adapter-install-', (installDir) => {
   assert(!agentsText.includes('<!-- kyro-ai:agents-md:start -->'), 'uninstall: Kyro start marker still present');
   assert(!agentsText.includes('<!-- kyro-ai:agents-md:end -->'), 'uninstall: Kyro end marker still present');
   assert(agentsText.includes('Keep this user content.'), 'uninstall: user AGENTS.md content was not preserved');
-  assert(existsSync(join(home, '.agents', 'skills', 'kyro-work', 'SKILL.md')), 'uninstall without purge must preserve Work skill');
+  assert(existsSync(join(home, '.agents', 'skills', 'kyro-forge', 'SKILL.md')), 'uninstall without purge must preserve Forge skill');
 });
 
 withWorkspace('kyro-adapter-opencode-install-', (installDir) => {
@@ -812,7 +936,7 @@ withWorkspace('kyro-adapter-opencode-install-', (installDir) => {
   }
   assert(existsSync(join(home, '.config', 'opencode', 'commands', 'kyro')), 'opencode purge: machine command namespace must remain');
   assert(existsSync(join(home, '.config', 'opencode')), 'opencode purge: shared OpenCode config directory should remain');
-  assert(existsSync(join(home, '.agents', 'skills', 'kyro-work', 'SKILL.md')), 'opencode purge: canonical Work skill must remain discoverable');
+  assert(existsSync(join(home, '.agents', 'skills', 'kyro-forge', 'SKILL.md')), 'opencode purge: canonical Forge skill must remain discoverable');
   canonicalSkills.forEach((path, index) => assert(readFileSync(path).equals(canonicalBeforePurge[index]), `opencode purge: canonical skill changed: ${path}`));
   assert(readFileSync(join(home, '.agents', 'kyro', 'adapters.json')).equals(registryBeforePurge), 'opencode purge: machine registrations must remain unchanged');
 
@@ -822,7 +946,7 @@ withWorkspace('kyro-adapter-opencode-install-', (installDir) => {
   assert(doctorAfterPurgeOutput.includes('[PASS] Standard .agents adapter:'), 'opencode purge doctor: Standard must remain healthy');
   const purgeDoctorFailures = doctorAfterPurgeOutput.split('\n').filter((line) => line.startsWith('[FAIL]'));
   assert(doctorAfterPurgeOutput.includes('[PASS] OpenCode adapter:'), 'opencode purge doctor: machine projection must stay healthy');
-  assert(purgeDoctorFailures.every((line) => line.startsWith('[FAIL] CLI capabilities:') && line.includes('work')), `opencode purge doctor: unexpected failure\n${doctorAfterPurgeOutput}`);
+  assert(purgeDoctorFailures.length === 0, `opencode purge doctor: unexpected failure\n${doctorAfterPurgeOutput}`);
   process.exitCode = priorExitCode;
 });
 

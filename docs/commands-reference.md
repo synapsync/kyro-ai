@@ -1,8 +1,6 @@
 # Commands Reference
 
-Kyro provides 7 slash commands, most of them thin routers over the single source of truth: each reads structured state first, then loads only the mode/helper/template required for the current action. `/kyro:idea` is an optional **pre-scope** step that runs before any scope or `sprint.json` exists — it never reads or creates project state, and going straight to `/kyro:forge` without it is equally valid. `/kyro:qa` is an independent **certification audit** that can be run anytime to validate a scope against its specification, standing outside the forge gate lifecycle. `/kyro:scope-retire` is an operator-only flow for obsolete, superseded, or discarded scopes and is never selected by Forge or a handoff. `/kyro:work` is an explicitly selected, isolated Work task lifecycle; its task reviews are not Forge QA. Completing finished Forge work remains Forge-owned (`kyro scope complete`).
-
-For Work flags, exact JSON input shapes, and failure recovery, see [Work CLI](work.md).
+Kyro provides 6 slash commands, most of them thin routers over the single source of truth: each reads structured state first, then loads only the mode/helper/template required for the current action. `/kyro:idea` is an optional **pre-scope** step that runs before any scope or `sprint.json` exists — it never reads or creates project state, and going straight to `/kyro:forge` without it is equally valid. `/kyro:qa` is an independent **certification audit** that can be run anytime to validate a scope against its specification, standing outside the forge gate lifecycle. `/kyro:scope-retire` is an operator-only flow for obsolete, superseded, or discarded scopes and is never selected by Forge or a handoff. Completing finished Forge work remains Forge-owned (`kyro scope complete`).
 
 ## Cost-Aware Routing
 
@@ -256,16 +254,15 @@ Optional scope name. If omitted, the active scope from `local.json.activeScope` 
 
 ### What it does
 
-Runs a complete audit of code, architecture, security, testing, and planning artifacts against the scope's specification. The review validates:
+Runs a strictly read-only audit against the scope's specification. It reuses a `valid` close-validation stamp (`validation.closeStamp`) instead of re-running the full suite, and flags edits made after a `stale` one. The review covers:
 
-- Functional correctness (does it satisfy the task spec?)
-- Architecture alignment (follows project patterns?)
-- Security (credentials, injections, authorization?)
-- Code quality (clear, maintainable, free of unnecessary debt?)
-- Testing (sufficient coverage and validation?)
-- Reliability (error cases handled, failure modes make sense?)
-- Performance (N+1 queries, unbounded operations, scaling issues?)
-- Planning synchronization (`sprint.json`, roadmap, task verdicts, handoff in sync with code?)
+- Spec and behavioral truth (requirements, scenarios, acceptance criteria, limits, error and exit codes)
+- Repository conventions and docs sync (error codes, field/status names, flags, config keys, `README.md`/`docs/`)
+- Architecture, security and data integrity
+- Test quality and proportionality
+- Kyro artifact and debt sync (`sprint.json` tasks, evidence, verdicts, handoff, debt)
+
+The report lists `CRITICAL`, `MAJOR` and `MINOR` findings with `file:line`, impact and fix, followed by the verdict and its blockers.
 
 ### Verdict Scale
 

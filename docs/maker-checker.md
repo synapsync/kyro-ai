@@ -47,6 +47,8 @@ Always advisory:
 }
 ```
 
+When no separate checker or review confirmation is required, `kyro record-evidence --review` writes the evidence and this same checker's pass verdict in one transaction (see [cli.md](cli.md)). It automates the structural check only; criterion truth stays with the agent.
+
 ## Tool-owned evidence (maker)
 
 The maker records evidence through the CLI instead of hand-editing `sprint.json`, so a whole-file

@@ -12,8 +12,9 @@ import { KyroCoreError } from '../core/errors';
 import { collectCheckerFindings } from '../core/analysis';
 import { resolveSprintValidation, resolveValidation } from '../core/validation';
 import { hasStaleReview } from '../core/review-material';
+import { inspectCloseValidationStamp, summarizeCloseStamp } from '../core/close-validation';
 import { getPersistedKyroInvocation } from '../invocation';
-import { scopeFindingsToTask } from './review';
+import { scopeFindingsToTask, soloReviewAllowed } from './review';
 import { detectProjectStateBootstrapNeed, readProjectState } from '../state';
 import { unregisteredScopeFolders } from '../core/scopes';
 import type {
@@ -90,6 +91,7 @@ export function buildContextPack(scope: string, taskOption: string | null = null
     const resolved = resolveSprintValidation({ tasks, reconciled: sprintFiles });
     validation.sprint = resolved.sprint;
     validation.issues.push(...resolved.issues);
+    validation.closeStamp = inspectCloseValidationStamp(scope, sprint.activeSprint);
   } else if (sprintFiles.length > 0) {
     warnings.push('--sprint-file applies only to scope packs with an active sprint; ignored');
   }
@@ -104,6 +106,12 @@ export function buildContextPack(scope: string, taskOption: string | null = null
     verbosity,
     scope,
     status: deriveScopeStatus(sprint, Boolean(sprint.activeSprint)),
+    nextAction: effectiveHandoff.nextAction,
+    nextTaskId: effectiveHandoff.nextTaskId,
+    activeSprintSlug: sprint.activeSprint?.slug ?? null,
+    // Kept near the top on purpose: truncated reads (`| head -c 800`) must still carry the test policy and recipes.
+    validation,
+    cliRecipes: buildCliRecipes(scope, sprint, task),
     objective: sprint.objective,
     retirement: sprint.retirement ?? null,
     completion: sprint.completion ?? null,
@@ -112,9 +120,6 @@ export function buildContextPack(scope: string, taskOption: string | null = null
       completedAt: record.completion.completedAt,
       reason: record.reason,
     })),
-    nextAction: effectiveHandoff.nextAction,
-    nextTaskId: effectiveHandoff.nextTaskId,
-    activeSprintSlug: sprint.activeSprint?.slug ?? null,
     activeSprintObjective: sprint.activeSprint?.objective ?? null,
     openDebtCount,
     taskId: task?.id ?? null,
@@ -136,8 +141,6 @@ export function buildContextPack(scope: string, taskOption: string | null = null
     nextTaskReview,
     conventions,
     adrs,
-    cliRecipes: buildCliRecipes(scope, sprint, task),
-    validation,
     warnings,
     routing: { modes: [...routing.modes] },
     budgetClass: routing.budgetClass,
@@ -175,7 +178,8 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
   const taskId = task?.id ?? effectiveHandoff.nextTaskId;
 
   switch (nextAction) {
-    case 'execute_task':
+    case 'execute_task': {
+      const solo = !resolveDelegationEnabled() && soloReviewAllowed(scope);
       recipes.push({
         id: 'context-pack-task',
         purpose: 'Load lean task pack for the next execute_task',
@@ -185,12 +189,15 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
       });
       recipes.push({
         id: 'record-evidence',
-        purpose: 'Tool-owned maker evidence write after implementation (fill flags)',
-        command: taskId
+        purpose: solo
+          ? 'Solo fast path: maker evidence, checker verdict and next task brief in one call (fill flags)'
+          : 'Tool-owned maker evidence write after implementation (fill flags)',
+        command: `${taskId
           ? `${cli} record-evidence ${shellQuote(taskId)} ${scopeFlag} --summary "..." --validation "..." --file <path>`
-          : `${cli} record-evidence <taskId> ${scopeFlag} --summary "..." --validation "..."`,
+          : `${cli} record-evidence <taskId> ${scopeFlag} --summary "..." --validation "..."`}${solo ? ' --review' : ''}`,
       });
       break;
+    }
     case 'review_task':
       recipes.push({
         id: 'review',
@@ -205,6 +212,11 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
         id: 'analyze',
         purpose: 'Verify that no CRITICAL or HIGH findings block the QA-or-close decision',
         command: `${cli} analyze ${scopeFlag}`,
+      });
+      recipes.push({
+        id: 'close-validation-record',
+        purpose: 'Stamp the tree after close validation passes so later steps can reuse it (fill flags)',
+        command: `${cli} close-validation ${scopeFlag} --record --command "<cmd>"`,
       });
       break;
     case 'close_sprint':
@@ -408,7 +420,7 @@ function estimatePackTokens(pack: Omit<ContextPackOutput, 'estimatedTokens'>): n
     ...pack.conventions.map((c) => c.rule),
     ...pack.adrs.map((adr) => `${adr.id} ${adr.title} ${adr.status} ${adr.context} ${adr.decision} ${adr.consequences.join(' ')} ${adr.alternatives.join(' ')}`),
     ...pack.cliRecipes.map((recipe) => `${recipe.id} ${recipe.purpose} ${recipe.command}`),
-    ...pack.validation.task, ...pack.validation.close,
+    pack.validation.policy, ...pack.validation.task, ...pack.validation.close,
   ].filter(Boolean).join(' ');
   return Math.ceil(text.length / 4);
 }
@@ -419,6 +431,8 @@ function printContextPackText(pack: ContextPackOutput): void {
   console.log(`Next action: ${pack.nextAction ?? '—'}  Next task: ${pack.nextTaskId ?? '—'}`);
   console.log(`Delegation: ${pack.delegationEnabled ? 'enabled' : 'disabled'}`);
   if (pack.activeSprintSlug) console.log(`Active sprint: ${pack.activeSprintSlug} — ${pack.activeSprintObjective ?? ''}`);
+  console.log(`Validation policy: ${pack.validation.policy}`);
+  if (pack.validation.task.length) console.log(`Task validation (focused${pack.validation.matchedRules.length ? `: ${pack.validation.matchedRules.join(', ')}` : ', fallback'}): ${pack.validation.task.join(' && ')}`);
   if (pack.specRequirements.length) console.log(`Requirements: ${pack.specRequirements.map((r) => `${r.id}: ${r.statement}`).join(' | ')}`);
   if (pack.omittedRequirementIds.length) console.log(`Requirements omitted (not linked to this task): ${pack.omittedRequirementIds.join(', ')} — run without --task for the full spec`);
   if (pack.specNonGoals.length) console.log(`Non-goals: ${pack.specNonGoals.join(' | ')}`);
@@ -433,7 +447,6 @@ function printContextPackText(pack: ContextPackOutput): void {
     if (pack.taskAcceptanceCriteria.length) console.log(`  Acceptance: ${pack.taskAcceptanceCriteria.join('; ')}`);
     if (pack.taskScenarios.length) console.log(`  Scenarios: ${pack.taskScenarios.map((s) => `${s.id}: Given ${s.given}; When ${s.when}; Then ${s.then}`).join(' | ')}`);
   }
-  if (pack.validation.task.length) console.log(`Task validation (focused${pack.validation.matchedRules.length ? `: ${pack.validation.matchedRules.join(', ')}` : ', fallback'}): ${pack.validation.task.join(' && ')}`);
   if (pack.validation.uncoveredFiles.length) console.log(`No validation rule: ${pack.validation.uncoveredFiles.join(', ')}`);
   const sprintValidation = pack.validation.sprint;
   if (sprintValidation) {
@@ -443,6 +456,7 @@ function printContextPackText(pack: ContextPackOutput): void {
   } else if (pack.validation.close.length) {
     console.log(`Close validation: ${pack.validation.close.join(' && ')}`);
   }
+  if (pack.validation.closeStamp) console.log(`Close stamp: ${summarizeCloseStamp(pack.validation.closeStamp)}`);
   if (pack.reviewPending.length) console.log(`Awaiting review: ${pack.reviewPending.join(', ')} (${pack.reviewPending.length})`);
   if (pack.nextTaskReview && pack.nextTaskReview.checkerFindings.length) {
     console.log(`Checker (${pack.nextTaskReview.taskId}): ${pack.nextTaskReview.checkerFindings.join(' | ')}`);

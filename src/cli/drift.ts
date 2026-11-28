@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { isRetiredProjectionPath } from './adapters/retired-projections';
 import { KYRO_LEGACY_VERSIONS_ROOT } from './constants';
 import { resolveManagedPath } from './fs';
 import { readManifest } from './state';
@@ -127,7 +128,7 @@ function detectOrphanedFiles(oldManifest: KyroManifest, currentManagedFiles: str
   const preservedSharedConfig: string[] = [];
 
   for (const file of oldManifest.managedFiles) {
-    if (currentSet.has(file)) continue;
+    if (currentSet.has(file) || isRetiredProjectionPath(file)) continue;
     if (isPrunableOrphanFile(file)) {
       prunable.push(file);
     } else if (isSharedConfigFile(file)) {

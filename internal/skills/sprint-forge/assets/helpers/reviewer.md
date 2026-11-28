@@ -11,6 +11,7 @@ A task is not done until every BLOCKER passes.
 3. **No debug artifacts** — no console.log, debugger, print statements in production code
 4. **No secrets** — no hardcoded API keys, passwords, tokens, or credentials
 5. **No broken imports** — all imports resolve correctly
+6. **Convention and docs sync** — error/exit codes and status/field names match the codebase; `README.md`, `docs/` and help text reflect changed behavior
 
 ### WARNING (justify to skip)
 

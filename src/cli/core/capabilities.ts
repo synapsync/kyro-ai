@@ -18,6 +18,7 @@ export const TOOL_OWNED_VERBS = [
   'adr',
   'analyze',
   'close-sprint',
+  'close-validation',
   'clarify',
   'context-pack',
   'debt',
@@ -30,7 +31,6 @@ export const TOOL_OWNED_VERBS = [
   'scenario',
   'scope',
   'status',
-  'work',
 ] as const;
 
 export interface CapabilitiesPayload {

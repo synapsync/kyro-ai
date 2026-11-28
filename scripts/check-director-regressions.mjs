@@ -26,7 +26,7 @@ export function checkDirectorRegressions() {
       fs.mkdirSync(join(f.home, '.claude'));
       const foreign = join(f.cwd, 'foreign.txt');
       const bytes = Buffer.from([0, 255, 13, 10, 65, 66, 67]); put(foreign, bytes);
-      const target = join(f.home, '.agents/skills/kyro-work/SKILL.md');
+      const target = join(f.home, '.agents/skills/kyro-forge/SKILL.md');
       fs.mkdirSync(dirname(target), { recursive: true });
       if (kind === 'symlink') fs.symlinkSync(foreign, target); else put(target, bytes);
       const result = cli(f, ['install', '--no-init-workspace']);
@@ -61,13 +61,13 @@ export function checkDirectorRegressions() {
         const before = '{"adapters": [], "schemaVersion": 1}\\n';
         fs.mkdirSync(path.dirname(registry), { recursive: true });
         if (${existed}) fs.writeFileSync(registry, before);
-        const source = path.join(process.env.HOME, '.agents/skills/kyro-work');
+        const source = path.join(process.env.HOME, '.agents/skills/kyro-forge');
         fs.mkdirSync(source, { recursive: true }); fs.writeFileSync(path.join(source, 'SKILL.md'), 'NEW PROJECTION');
-        const target = path.join(process.env.HOME, '.claude/skills/kyro-work');
+        const target = path.join(process.env.HOME, '.claude/skills/kyro-forge');
         const old = Buffer.from([255, 0, 13, 10, 66]);
         if (${existed}) { fs.mkdirSync(target, { recursive: true }); fs.writeFileSync(path.join(target, 'SKILL.md'), old); }
         const extra = path.join(process.env.HOME, 'published-file');
-        const plan = [{ action: 'link', source: '~/.agents/skills/kyro-work', path: '~/.claude/skills/kyro-work' }, { action: 'write', path: extra, content: 'NEW FILE' }];
+        const plan = [{ action: 'link', source: '~/.agents/skills/kyro-forge', path: '~/.claude/skills/kyro-forge' }, { action: 'write', path: extra, content: 'NEW FILE' }];
         machine.registerMachineAdapterPlan(plan, { schemaVersion: 1, adapters: [{ agent: 'claude', state: 'enabled', projection: null, integrations: false, updatedAt: '2026-10-09T00:00:00.000Z' }] });
         const rename = fs.renameSync; let writes = 0, injected = false;
         fs.renameSync = (from, to) => {
@@ -96,7 +96,7 @@ export function checkDirectorRegressions() {
       probe(f, `
         const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
         const { applyPlan } = require(${JSON.stringify(join(repo, 'dist/cli/fs.js'))});
-        const target = path.join(process.env.HOME, '.config/opencode/commands/kyro/work.md');
+        const target = path.join(process.env.HOME, '.config/opencode/commands/kyro/forge.md');
         const before = Buffer.from([255, 0, 13, 10, 65, 66, 67]);
         fs.mkdirSync(path.dirname(target), { recursive: true });
         if (${existed}) { fs.writeFileSync(target, before); fs.chmodSync(target, 0o640); }
@@ -110,7 +110,7 @@ export function checkDirectorRegressions() {
           }
           return write(p, ...args);
         };
-        try { assert.throws(() => applyPlan([{ action: 'write', path: '~/.config/opencode/commands/kyro/work.md', content: 'REPLACEMENT', guard: 'opencode-command', allowExistingManagedSkill: ${existed} }]), /injected command write EIO/); }
+        try { assert.throws(() => applyPlan([{ action: 'write', path: '~/.config/opencode/commands/kyro/forge.md', content: 'REPLACEMENT', guard: 'opencode-command', allowExistingManagedSkill: ${existed} }]), /injected command write EIO/); }
         finally { fs.openSync = open; fs.writeFileSync = write; }
         assert(injected, 'native-write-rollback: write failure not exercised');
         if (${existed}) {
@@ -155,13 +155,13 @@ export function checkDirectorRegressions() {
     fs.mkdirSync(join(doctor.home, '.config/opencode'), { recursive: true });
     const install = cli(doctor, ['install', '--no-init-workspace']);
     assert.equal(install.status, 0, install.stdout + install.stderr);
-    const nativePath = join(doctor.home, '.config/opencode/commands/kyro/work.md');
+    const nativePath = join(doctor.home, '.config/opencode/commands/kyro/forge.md');
     const health = () => cli(doctor, ['doctor', '--adapters']).stdout;
     assert.match(health(), /\[PASS\] OpenCode adapter:/, 'doctor-native-command-content: healthy install must pass');
     const broken = 'ARBITRARY BROKEN COMMAND\n'; put(nativePath, broken);
     const output = health();
     assert.match(output, /\[FAIL\] OpenCode adapter:/, 'doctor-native-command-content: corrupted stub must fail');
-    assert(output.includes(nativePath) || output.includes('~/.config/opencode/commands/kyro/work.md'), 'doctor-native-command-content: missing offending path');
+    assert(output.includes(nativePath) || output.includes('~/.config/opencode/commands/kyro/forge.md'), 'doctor-native-command-content: missing offending path');
     assert.match(output, /Remedy:.*(?:sync|enable|install)/, 'doctor-native-command-content: missing remedy');
     assert.equal(fs.readFileSync(nativePath, 'utf8'), broken, 'doctor-native-command-content: doctor must be read-only');
     const repair = cli(doctor, ['install', '--no-init-workspace']);

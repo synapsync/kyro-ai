@@ -72,10 +72,10 @@ Global command skills:
 ├── kyro-idea/SKILL.md
 ├── kyro-qa/SKILL.md
 ├── kyro-scope-retire/SKILL.md
-└── kyro-work/SKILL.md
+└── kyro-sprint-executor/SKILL.md
 ```
 
-Detected OpenCode receives native commands and skill links under `~/.config/opencode/`; detected Claude receives skill links under `~/.claude/skills/`. Links fall back to version-pinned copies when symlinks are unavailable, or when `KYRO_LINK_MODE=copy` is set. Pi reads the canonical skills and creates no files of its own. Invoke Work as Claude `/kyro-work`, Codex `kyro-work`, OpenCode `/kyro/work`, or Pi `/skill:kyro-work`; see [Agent adapters](agent-adapters.md#invocation-by-harness).
+Detected OpenCode receives native commands and skill links under `~/.config/opencode/`; detected Claude receives skill links under `~/.claude/skills/`. Links fall back to version-pinned copies when symlinks are unavailable, or when `KYRO_LINK_MODE=copy` is set. Pi reads the canonical skills and creates no files of its own. Invoke Forge as Claude `/kyro-forge`, Codex `kyro-forge`, OpenCode `/kyro/forge`, or Pi `/skill:kyro-forge`; see [Agent adapters](agent-adapters.md#invocation-by-harness).
 
 Project state (layered):
 

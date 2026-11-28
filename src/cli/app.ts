@@ -5,6 +5,9 @@ import { KyroCoreError } from './core/errors';
 // `--version`, `--help` and unknown verbs never pay for the whole CLI. The build is CommonJS.
 // scripts/check-cli-lazy-load.mjs fails if `--version` loads anything under dist/cli/commands.
 
+/** Verbs that take the shared option set parsed by options.ts. */
+const OPTION_COMMANDS: ReadonlySet<string> = new Set(['install', 'detect', 'doctor', 'analyze', 'sync', 'update', 'uninstall', 'eval']);
+
 let cliWriterLocked = false;
 
 export async function runCli(): Promise<void> {
@@ -33,11 +36,6 @@ export async function runCli(): Promise<void> {
 
   if (command === 'capabilities') {
     (require('./commands/capabilities') as typeof import('./commands/capabilities')).runCapabilitiesCommand(args);
-    return;
-  }
-
-  if (command === 'work') {
-    (require('./commands/work') as typeof import('./commands/work')).runWorkCommand(args);
     return;
   }
 
@@ -126,6 +124,11 @@ export async function runCli(): Promise<void> {
     return;
   }
 
+  if (command === 'close-validation') {
+    (require('./commands/close-validation') as typeof import('./commands/close-validation')).runCloseValidationCommand(args);
+    return;
+  }
+
   if (command === 'status') {
     (require('./commands/status') as typeof import('./commands/status')).runStatusCommand(args);
     return;
@@ -140,6 +143,9 @@ export async function runCli(): Promise<void> {
     (require('./commands/context-pack') as typeof import('./commands/context-pack')).contextPack(options);
     return;
   }
+
+  // An unknown verb is reported as such, not as a bad option, whatever arguments follow it.
+  if (!OPTION_COMMANDS.has(command) && !args.includes('--help') && !args.includes('-h')) throw unknownCommand(command);
 
   const options = lazyParseOptions(args);
 
@@ -174,8 +180,12 @@ export async function runCli(): Promise<void> {
       (require('./commands/eval') as typeof import('./commands/eval')).runEval(options);
       break;
     default:
-      throw new KyroCoreError('UNKNOWN_COMMAND', `Unknown command: ${command}.`, 'Run kyro --help.');
+      throw unknownCommand(command);
   }
+}
+
+function unknownCommand(command: string): KyroCoreError {
+  return new KyroCoreError('UNKNOWN_COMMAND', `Unknown command: ${command}.`, 'Run kyro --help.');
 }
 
 function isMutatingInvocation(command: string, args: string[]): boolean {
@@ -183,12 +193,13 @@ function isMutatingInvocation(command: string, args: string[]): boolean {
   // close-sprint owns its lock after interactive confirmation so prompts never block writers.
   // install owns a post-prompt lock and rebuilds its plan from fresh state.
   if (['sync', 'uninstall', 'repair', 'remediate', 'recertify', 'review', 'record-evidence', 'plan', 'debt', 'add-emergent', 'scenario', 'clarify', 'adr', 'rule'].includes(command)) return true;
+  // A plain close-validation status check stays lock-free.
+  if (command === 'close-validation') return args.includes('--record') || args.includes('--clear');
   if (command === 'scope' && args[0] === 'set-active') return true;
   if (command === 'scope' && args[0] === 'retire' && args.includes('--yes')) return true;
   if (command === 'scope' && args[0] === 'discard' && args.includes('--yes')) return true;
   if (command === 'scope' && args[0] === 'complete' && args.includes('--yes')) return true;
   if (command === 'scope' && args[0] === 'reopen' && args.includes('--yes')) return true;
-  if (command === 'work' && args[0] === 'create') return true;
   return command === 'trace' && args.includes('--clear');
 }
 

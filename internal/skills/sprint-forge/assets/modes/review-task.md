@@ -9,7 +9,7 @@ Validate completed work and record the verdict through the Kyro checker tool.
 
 ## Workflow
 
-1. Verify the real changes in `taskFiles` satisfy `taskAcceptanceCriteria`.
+1. Verify the real changes in `taskFiles` satisfy `taskAcceptanceCriteria`. Before `pass`, also verify touched error codes, exit codes, and status/field names match existing codebase conventions, and user-facing docs (`README.md`, `docs/`, help text) reflect changed behavior.
 2. Load `../protocols/validation.md`: reuse maker evidence only with a verifiable tested-state reference; otherwise rerun the affected focused checks.
 3. Classify findings: critical, warning, suggestion. Critical blocks completion.
 4. Tool-owned verdict:

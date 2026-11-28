@@ -21,10 +21,14 @@ Load only the current lifecycle contract. `sprint.json` is the source of truth. 
 2. Read `project.json` + `local.json`; unreadable stops here.
 3. Resolve scope from user input, `local.json.activeScope`, or the only directory under `.agents/kyro/scopes/`; ambiguous or none, ask first.
 4. A scope that does not exist yet — neither in `project.json` nor on disk — is creation, not corruption: skip `repair` and `context-pack`, load `assets/modes/INIT.md`, and never route it to recovery.
-5. Only for an existing scope, silently run `{{KYRO_CLI}} repair integrity prepare --kyro-scope <scope> --json` before `context-pack` (isolates unrelated drift; never omit `--kyro-scope`). Findings/blockers → load `assets/modes/recover.md` and stop. None → continue.
-6. Capability handshake: run `{{KYRO_CLI}} capabilities --json`. Unknown command, handshake failure, or a missing tool-owned verb means the runtime is unusable: ABORT without mutating Kyro state. Report the observed output of `{{KYRO_CLI}} --version` (or `not installed`) and the exact remedy `npm install -g kyro-ai`, then from the project root global `kyro` with `sync --scope workspace --yes`. Never hand-edit state.
-7. Resolve routing with `{{KYRO_CLI}} context-pack --kyro-scope <scope> --json` (lean pack: `nextAction`, `nextTaskId`, `reviewPending`, conventions, budget). Do not open full `sprint.json` to route. No `sprint.json` → INIT.
-8. Load `skills/sprint-forge/SKILL.md`, then the single mode named by the pack's `nextAction`.
+5. Only for an existing scope, silently run the read-only preflight as one chained shell call (skip if already run this turn):
+   `{{KYRO_CLI}} repair integrity prepare --kyro-scope <scope> --json && {{KYRO_CLI}} capabilities --json && {{KYRO_CLI}} context-pack --kyro-scope <scope> --json`
+   Never omit `--kyro-scope` (it isolates unrelated drift). Read the results in order:
+   - Integrity findings/blockers (the chain still continues) → load `assets/modes/recover.md` and stop.
+   - Capability handshake: unknown command, handshake failure, or a missing tool-owned verb such as `record-evidence` → ABORT without mutating Kyro state. Report the observed `{{KYRO_CLI}} --version` output (or `not installed`) and the remedy `npm install -g kyro-ai`, then from the project root global `kyro` with `sync --scope workspace --yes`. Never hand-edit state.
+   - Otherwise route on the lean pack (`nextAction`, `nextTaskId`, `reviewPending`, conventions, budget). Do not open full `sprint.json` to route. No `sprint.json` → INIT.
+6. Creation flow: before INIT writes, run `{{KYRO_CLI}} capabilities --json` alone, with the same ABORT rule.
+7. Load `skills/sprint-forge/SKILL.md`, then the single mode named by the pack's `nextAction`.
 
 Open the full `sprint.json` only when an explicit active-plan update or `plan_sprint`/`qa_or_close`/`close_sprint`/status-full needs its planning or reporting context (see SKILL.md Read Path Contract). Agents never open it in order to write it.
 
@@ -63,8 +67,9 @@ Never edit `sprint.json`, `project.json`, `local.json`, checkpoints, or `archive
 
 ## Gates and Quality
 
-- Ask for approval only at lifecycle gates (sprint close, scope completion), not after every internal checkpoint.
-- Load `assets/protocols/validation.md` only when the routed mode asks for it.
+- Ask approval only at lifecycle gates (sprint close, scope completion).
+- Load `assets/protocols/validation.md` only when a mode asks.
+- Per task run only focused test files; full suite once at close.
 - Block completion on failing tests/typecheck, debug artifacts, secrets, syntax errors, or broken imports.
 - On failure, reproduce, identify root cause, fix once, revalidate; after three failed correction rounds, mark the task blocked with evidence.
 
@@ -85,5 +90,5 @@ Load these only when the routed mode needs details:
 - One sprint active at a time.
 - `sprint.json` is the live source of truth; immutable checkpoints, legacy snapshots, and Markdown under `archive/` are write-only history.
 - Debt never disappears; only its status changes.
-- Preserve user work over making state look clean.
-- Do not delete standalone skills or registries unless explicitly requested.
+- Preserve user work over clean-looking state.
+- Delete standalone skills or registries only on request.

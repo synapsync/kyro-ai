@@ -5,6 +5,7 @@ import { AGENT, AGENT_SKILLS_ROOT, KYRO_MANIFEST_PATH, MACHINE_ADAPTER_REGISTRY_
 import { buildCommandSkillManagedFiles, normalizeEol, parseSkillRuntimeVersion } from '../adapters/command-skills';
 import { readMachineAdapterRegistry, registerMachineAdapterPlan, withMachineAdapterRegistryLock } from '../adapters/machine-registry';
 import { getAdapterDefinition, getInstallableAdapters } from '../adapters/registry';
+import { buildRetiredProjectionRemovals } from '../adapters/retired-projections';
 import { setCliMachineResult } from '../core/cli-envelope';
 import { KyroCoreError } from '../core/errors';
 import { applyPlan, printPlan, resolveManagedPath } from '../fs';
@@ -184,6 +185,10 @@ export function buildMachineRemovalPlan(agents: Agent[], canonical: boolean): Op
     const path = dirname(file);
     addSkillRemoval(plan, path, manifest, true);
     removed.add(path); removed.add(file);
+  }
+  for (const operation of buildRetiredProjectionRemovals({ agents, canonical })) {
+    plan.push(operation);
+    removed.add(operation.path); removed.add(`${operation.path}/SKILL.md`);
   }
   if (manifest) {
     const next: KyroManifest = { ...manifest, adapters: manifest.adapters.filter((adapter) => !agents.includes(adapter.agent)), managedFiles: manifest.managedFiles.filter((path) => !removed.has(path)), managedBlocks: manifest.managedBlocks.filter((block) => !removedBlocks.has(block)) };

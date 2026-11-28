@@ -6,12 +6,13 @@ import { deriveActiveSprintStatus, derivePhaseStatus, nextExecutableTaskId, task
 import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
 import { setCliMachineResult } from '../core/cli-envelope';
-import { evaluateGuard } from '../core/policy';
+import { evaluateGuard, makerCheckerPolicy } from '../core/policy';
 import { resolveScope } from '../core/scope-resolution';
 import { emitBlockedReason, emitGateApproved, emitToolCommandRun } from '../core/trace';
 import { readProjectState } from '../state';
 import { sha256 } from '../core/digest';
 import { reviewedMaterialDigest as materialDigest } from '../core/review-material';
+import { resolveValidation } from '../core/validation';
 import type { AnalysisFinding, OperationPlan, SprintFile, Task, TaskVerdict, TaskVerdictFinding, TaskVerdictFindingSeverity, TaskVerdictResult, WaivedCriterion } from '../types';
 
 export interface ReviewArgs {
@@ -44,6 +45,18 @@ export interface ReviewPreparation {
   noop: boolean;
 }
 
+/** What a solo agent needs to start the next task without another read. */
+export interface NextTaskBrief {
+  validation: { policy: string; task: string[]; uncoveredFiles: string[] };
+  taskId: string;
+  title: string;
+  description: string;
+  files: string[];
+  context: string | null;
+  acceptanceCriteria: string[];
+  scenarios: Array<{ id: string; requirement: string; given: string; when: string; then: string }>;
+}
+
 export interface ReviewTransactionResult {
   phase: 'preview' | 'applied' | 'noop';
   scope: string;
@@ -56,6 +69,8 @@ export interface ReviewTransactionResult {
   requiresConfirmation: boolean;
   nextAction: string;
 }
+
+type ReviewTransaction = ReviewTransactionResult & { sprint: SprintFile };
 
 interface ReviewExecutionOptions {
   surface: 'cli' | 'mcp';
@@ -74,12 +89,14 @@ export function runReviewCommand(rawArgs: string[]): void {
   if (args.dryRun && args.yes) throw new KyroCoreError('INVALID_INPUT', '--dry-run and --yes are mutually exclusive.', 'Use --dry-run to preview, or --yes to confirm the write — not both.');
 
   const scope = resolveScope(args.scope);
-  const result = executeReview(scope, args, {
+  const { sprint, ...result } = runReviewTransaction(scope, args, {
     surface: 'cli',
     apply: !args.dryRun,
     confirmed: args.yes,
     onPrepared: ({ plan }) => printPlan(`Review task ${args.taskId} (${args.verdict})`, plan),
   });
+  const approved = result.phase === 'applied' && args.verdict === 'pass';
+  const nextTask = approved ? buildNextTaskBrief(sprint) : null;
   setCliMachineResult(result.phase, {
     outcome: result.phase,
     scope,
@@ -90,6 +107,7 @@ export function runReviewCommand(rawArgs: string[]): void {
     requiresConfirmation: result.requiresConfirmation,
     nextAction: result.nextAction,
     reviewedMaterialDigest: result.reviewedMaterialDigest,
+    ...(approved ? { nextTask } : {}),
   });
   if (result.phase === 'preview') {
     console.log(`Review request digest: ${result.requestDigest}`);
@@ -98,18 +116,19 @@ export function runReviewCommand(rawArgs: string[]): void {
     console.log(`Task ${args.taskId} review already applied (noop). Next action: ${result.nextAction}.`);
   } else {
     console.log(`Task ${args.taskId} reviewed as ${args.verdict}. Next action: ${result.nextAction}.`);
+    printNextTaskBrief(nextTask);
   }
 }
 
 export function executeReview(scope: string, args: ReviewArgs, options: ReviewExecutionOptions): ReviewTransactionResult {
+  const { sprint: _sprint, ...result } = runReviewTransaction(scope, args, options);
+  return result;
+}
+
+function runReviewTransaction(scope: string, args: ReviewArgs, options: ReviewExecutionOptions): ReviewTransaction {
   const prepared = buildReviewPlan(scope, args);
   options.onPrepared?.(prepared);
-  if (prepared.findings.length > 0 && args.verdict === 'pass') {
-    for (const finding of prepared.findings) console.error(`[${finding.severity}] ${finding.id}: ${finding.detail}`);
-    const code = checkerErrorCode(prepared.findings);
-    emitBlockedReason(scope, `checker refused pass for task ${args.taskId}`, code);
-    throw new KyroCoreError(code, `Checker refused pass for task ${args.taskId}.`, 'Resolve the checker findings, then re-run kyro review.');
-  }
+  if (args.verdict === 'pass') assertCheckerAllowsPass(scope, args.taskId, prepared, 'Resolve the checker findings, then re-run kyro review.');
   if (prepared.noop) return reviewResult('noop', scope, args, prepared, false);
 
   const guard = evaluateGuard('review_task', { surface: options.surface, scope, confirmed: options.confirmed });
@@ -131,11 +150,104 @@ export function executeReview(scope: string, args: ReviewArgs, options: ReviewEx
   return reviewResult('applied', scope, args, prepared, false);
 }
 
+/** Throws the checker veto, if any, before anything is written. */
+function assertCheckerAllowsPass(scope: string, taskId: string, prepared: ReviewPreparation, remedy: string): void {
+  if (prepared.findings.length === 0) return;
+  for (const finding of prepared.findings) console.error(`[${finding.severity}] ${finding.id}: ${finding.detail}`);
+  const code = checkerErrorCode(prepared.findings);
+  emitBlockedReason(scope, `checker refused pass for task ${taskId}`, code);
+  throw new KyroCoreError(code, `Checker refused pass for task ${taskId}.`, remedy);
+}
+
+/** Why the one-call maker + checker path is unavailable under the current policy, or null. */
+function soloReviewRefusal(scope: string, taskId: string): KyroCoreError | null {
+  if (makerCheckerPolicy().requireSeparateChecker) {
+    return new KyroCoreError(
+      'SELF_REVIEW_BLOCKED',
+      `Cannot self-review task ${taskId} with --review: policy.json requires a separate checker.`,
+      `Run kyro record-evidence without --review, then have a separate checker run kyro review ${taskId} --by <checker-id>.`,
+    );
+  }
+  const guard = evaluateGuard('review_task', { surface: 'cli', scope, confirmed: false });
+  if (guard.kind === 'allow') return null;
+  const remedy = guard.kind === 'blocked'
+    ? guard.remedy
+    : `Run kyro record-evidence without --review, then run kyro review ${taskId} --kyro-scope ${scope} --yes.`;
+  return new KyroCoreError(
+    guard.code ?? (guard.kind === 'blocked' ? 'POLICY_BLOCKED' : 'CONFIRMATION_REQUIRED'),
+    guard.message,
+    remedy,
+  );
+}
+
+export function soloReviewAllowed(scope: string): boolean {
+  return soloReviewRefusal(scope, '<task>') === null;
+}
+
+/**
+ * The checker half of `record-evidence --review`: reviews the in-memory sprint that already carries
+ * the new evidence, so one write holds both. Every refusal throws before anything is written.
+ */
+export function prepareSoloReview(scope: string, evidenceSprint: SprintFile, taskId: string): ReviewPreparation {
+  const refusal = soloReviewRefusal(scope, taskId);
+  if (refusal) {
+    emitBlockedReason(scope, refusal.message, refusal.code);
+    throw refusal;
+  }
+  const prepared = buildReviewPlanForSprint(scope, evidenceSprint, {
+    taskId, scope, verdict: 'pass', checkedCriteria: [], waivedCriteria: [], findings: [], by: 'checker',
+    yes: false, dryRun: false, help: false, requestDigest: null,
+  });
+  assertCheckerAllowsPass(scope, taskId, prepared, 'Resolve the checker findings, then re-run kyro record-evidence with --review.');
+  return prepared;
+}
+
+/** The task an agent should execute next, or null when the handoff does not route to one. */
+export function buildNextTaskBrief(sprint: SprintFile): NextTaskBrief | null {
+  const { nextAction, nextTaskId } = sprint.handoff;
+  if (nextAction !== 'execute_task' || !nextTaskId) return null;
+  const task = locateTask(sprint, nextTaskId)?.task;
+  if (!task) return null;
+  const scenarioById = new Map((sprint.spec?.scenarios ?? []).map((scenario) => [scenario.id, scenario]));
+  const files = task.files_to_touch ?? [];
+  const validation = resolveValidation(files);
+  // validation is first, here and in print order, so a truncated read never drops the test policy.
+  return {
+    validation: { policy: validation.policy, task: validation.task, uncoveredFiles: validation.uncoveredFiles },
+    taskId: task.id,
+    title: task.title,
+    description: task.description,
+    files,
+    context: task.context || null,
+    acceptanceCriteria: task.acceptance_criteria ?? [],
+    scenarios: (task.scenario_refs ?? []).flatMap((id) => {
+      const found = scenarioById.get(id);
+      return found ? [{ id: found.id, requirement: found.requirement, given: found.given, when: found.when, then: found.then }] : [];
+    }),
+  };
+}
+
+export function printNextTaskBrief(brief: NextTaskBrief | null): void {
+  if (!brief) return;
+  console.log(`Next task (${brief.taskId}: ${brief.title}):`);
+  console.log(`  Validation policy: ${brief.validation.policy}`);
+  if (brief.validation.task.length) console.log(`  Task validation: ${brief.validation.task.join(' && ')}`);
+  console.log(`  ${brief.description}`);
+  console.log(`  Files: ${brief.files.join(', ') || '—'}`);
+  if (brief.context) console.log(`  Context: ${brief.context}`);
+  console.log(`  Acceptance: ${brief.acceptanceCriteria.join('; ')}`);
+  if (brief.scenarios.length) console.log(`  Scenarios: ${brief.scenarios.map((s) => `${s.id}: Given ${s.given}; When ${s.when}; Then ${s.then}`).join(' | ')}`);
+}
+
 export function buildReviewPlan(scope: string, args: ReviewArgs): ReviewPreparation {
   const sprint = loadScopeSprint(scope, {
     strict: true,
     action: 'review',
   });
+  return buildReviewPlanForSprint(scope, sprint, args);
+}
+
+export function buildReviewPlanForSprint(scope: string, sprint: SprintFile, args: ReviewArgs): ReviewPreparation {
   if (!sprint || !sprint.activeSprint) throw new KyroCoreError('NO_ACTIVE_SPRINT', `Scope "${scope}" has no active sprint to review.`);
   const located = locateTask(sprint, args.taskId);
   if (!located) throw new KyroCoreError('TASK_NOT_FOUND', `Task not found: ${args.taskId}`, 'Run kyro context-pack --json to inspect the active sprint tasks.');
@@ -233,8 +345,9 @@ function reviewResult(
   args: ReviewArgs,
   prepared: ReviewPreparation,
   requiresConfirmation: boolean,
-): ReviewTransactionResult {
+): ReviewTransaction {
   return {
+    sprint: prepared.sprint,
     phase,
     scope,
     taskId: args.taskId,

@@ -242,7 +242,7 @@ New installs leave Codex's `~/.codex/config.toml` MCP block, workspace `AGENTS.m
 
 Claude/OpenCode skill links resolve to the canonical directory of the same name. Unsupported or denied symlinks fall back to version-pinned copies; `KYRO_LINK_MODE=copy` forces copies. Foreign paths fail closed. See [Agent adapters](agent-adapters.md) for the path and ownership contracts.
 
-Invoke Work as Claude `/kyro-work`, Codex `kyro-work`, OpenCode `/kyro/work`, or Pi `/skill:kyro-work`. These are host entrypoints, separate from shell `kyro work ...`. Each command skill reads its thin runtime router first.
+Invoke Forge as Claude `/kyro-forge`, Codex `kyro-forge`, OpenCode `/kyro/forge`, or Pi `/skill:kyro-forge`. These are host entrypoints, separate from the shell verbs. Each command skill reads its thin runtime router first.
 
 `kyro doctor --adapters` emits one row per implemented adapter, including detection, machine state and projection health/mode. Disabled and undetected adapters pass as skipped; all command skills missing on a detected harness warn; partial projections, broken/foreign links and stale runtime pins fail. Follow the row's remedy (`kyro adapters enable <agent>` for most projection problems; move a foreign path aside first when instructed). Pi's row checks canonical skills and explains `/skill:` invocation and `enableSkillCommands`.
 
@@ -452,7 +452,7 @@ kyro sync --prune
 
 If an old manifest lists shared config, sync reports it under `Shared config preserved` instead of pruning it.
 
-`--prune` cleans adapter-file drift by comparing old manifests against the current install plan. Workspace uninstall, including legacy `--purge-adapter-assets`, preserves machine projections. Use `kyro adapters disable <agent>` for persistent harness opt-out or `kyro uninstall --machine` for machine removal. Shared user config files are preserved.
+`--prune` cleans adapter-file drift by comparing old manifests against the current install plan. Workspace uninstall, including legacy `--purge-adapter-assets`, preserves machine projections. Use `kyro adapters disable <agent>` for persistent harness opt-out or `kyro uninstall --machine` for machine removal. Shared user config files are preserved. Projections of retired commands (`kyro-work`) are removed by ownership check on every install, sync and update, never from the manifest listing; see [Retired projections](agent-adapters.md#retired-projections).
 
 ## Update (`kyro update`)
 
@@ -544,6 +544,22 @@ undisposed task, preview and confirm `close-sprint --outcome abandoned`, then pr
 again with its new digest. `abandoned` records an intentional whole-sprint discard; do not describe
 such work as `shipped` or `completed`. Each cancellation, close, and irreversible retirement has its
 own human gate.
+
+## Close-validation stamp (`kyro close-validation`)
+
+```text
+kyro close-validation [--kyro-scope <scope>] [--json]
+kyro close-validation --record --command <cmd> [--command <cmd> ...] [--status ran|reused|deferred|not_configured|pending] [--note <text>] [--kyro-scope <scope>] [--dry-run]
+kyro close-validation --clear [--kyro-scope <scope>] [--dry-run]
+```
+
+Without `--record` or `--clear` the command is read-only and takes no writer lock. It reports `valid`, `stale`, `missing` or `unavailable` (also in scope `context-pack` as `validation.closeStamp`) and always exits `0` for a readable scope.
+
+`--record` writes `.agents/kyro/scopes/<scope>/close-validation.json` for the active sprint (`NO_ACTIVE_SPRINT` otherwise). It requires a git repository with at least one commit (`GIT_UNAVAILABLE`) and at least one `--command`; `--status` defaults to `ran`. Kyro stores the commands you name and never runs them.
+
+The fingerprint is HEAD plus the contents of every tracked or untracked, non-ignored path that differs from HEAD, excluding the workspace's `.agents/kyro/` and the writer lock. Kyro state changes (debt, rules, evidence — including commits that touch only `.agents/kyro/`) therefore keep the stamp `valid`. Editing, adding or deleting any other file, or moving HEAD across non-Kyro changes (including committing previously uncommitted validated changes), makes it `stale`; `changedFilesSinceStamp` lists repository-relative paths. Git-ignored files are not covered. A dirty submodule or nested repository is compared by its own fingerprint.
+
+`close-sprint` (CLI and MCP) refuses a new close with `STALE_CLOSE_VALIDATION` while the stamp is `stale`, writing nothing. `--outcome abandoned` (`aborted`) and retries of an existing checkpoint are not gated, and `missing` or `unavailable` never block. A successful close removes the file. The stamp is local and ephemeral: it is ignored by `.agents/kyro/.gitignore` (existing workspaces get the entry from `kyro sync` or `kyro install`) and is never part of `sprint.json` or a checkpoint.
 
 ## Runtime capability handshake (`kyro capabilities`)
 
@@ -661,13 +677,18 @@ Each target is either an exact `open_question` or a clarification `marker`. The 
 
 ## Tool-owned task evidence and disposition (`kyro record-evidence`)
 
-`kyro record-evidence <task> --summary <text> --validation <text> [--file <path> ...] [--status done|blocked] [--disposition deferred|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]]` is the single maker write onto a located task. It never hand-edits `sprint.json`.
+`kyro record-evidence <task> --summary <text> --validation <text> [--file <path> ...] [--status done|blocked] [--disposition deferred|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]` is the single maker write onto a located task. It never hand-edits `sprint.json`.
 
 - Default `--status done` records evidence and routes to `review_task`. The checker verdict stays on `kyro review`.
 - `--status blocked` is a **temporary** in-sprint block: it records why work stopped, skips checker review, and routes the first dependency-satisfied independent task. A blocked task resumes when fresh `done` evidence is recorded, followed by its ordinary review.
 - The scheduler executes only tasks whose dependencies have fresh `done + pass` verdicts. Dependents of a blocked/terminal prerequisite stay pending on disk but are reported as derived blocked; unrelated ready tasks continue. `status` and `context-pack` expose ready, waiting, review-pending and blocked task lists with blocker IDs.
 - `--disposition` records a typed terminal explanation for unfinished work. It requires a non-empty `--reason`. `deferred` and `superseded` also require `--target` (`debt:<id>` must exist in `debt[]`; `task:<id>` must be a different task in the sprint; `sprint:<n>` is a positive integer and may name a future sprint). New `--disposition blocked` writes are rejected; legacy blocked dispositions remain readable. Unknown kinds, blank reasons, `--status done`, and invalid targets fail with no write.
 - A disposition is not `done` and not `pass`. Historical tasks omit the field.
+- `--review` is the solo fast path: it runs the same deterministic checker as `kyro review --verdict pass` (all acceptance criteria checked, actor `checker`) and writes evidence, verdict and handoff in one write to `sprint.json`. It is refused with no change to `sprint.json` when combined with `--disposition` or `--status blocked` (`INVALID_INPUT`), when `policy.json` sets `maker_checker.requireSeparateChecker` (`SELF_REVIEW_BLOCKED`), when `review_task` is `confirm` (`CONFIRMATION_REQUIRED`) or `blocked` (`POLICY_BLOCKED`), or when the checker vetoes the pass (`CHECKER_FAILED`). Delegated or maker/checker work keeps the two commands.
+
+### Next-task brief
+
+When `record-evidence`, or an applied `review --verdict pass`, leaves the handoff on `execute_task` with a next task, the command prints `Next task (<id>: <title>):` with its validation policy and focused task validation first, then the description, files, context (when present), acceptance criteria and scenarios (when linked). With `--json`, `data.nextTask` carries the same structured fields plus `uncoveredFiles`; it is `null` when no task is next. A `record-evidence --dry-run` reports the projected `nextTask`. Use `context-pack --task` only when you need scope-wide conventions, requirements or ADRs.
 
 See [adr-adaptive-sprint-lifecycle.md](plans/adr-adaptive-sprint-lifecycle.md) and [status-coherence.md](status-coherence.md).
 
@@ -927,6 +948,7 @@ that leaves an immutable record of itself.
 | **6.5.0** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; records each sprint's git range at plan and close, adds the opt-in close commit, and keeps personal `local.json` preferences across state rewrites; fixes active-plan phase statuses, Git exclusion of the state-writer lock, and remediation replay across later sprint closes. Checkpoints with `close.git` need 6.5.0 or later to verify. |
 | **6.6.0** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; no change to state formats or verbs. Faster read-only commands and startup, a 0.68 MB package, declarative flag parsing and smaller source files. |
 | **6.6.1** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; `kyro update` no longer reports an npm-owned install behind a version manager's symlinked bin directory as foreign. |
+| **7.0.0** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; removes Kyro Work (the `work` verb and the `/kyro-work` command) and prunes provably owned retired projections; adds `kyro close-validation`, `record-evidence --review`, inline next-task briefs, unscoped runner detection, and `qa-review` token budgets. |
 
 **Kyro 4.43.5 is origin-only and cannot repair a record-level legacy shape.** If a debt carries a
 string `origin` *and* legacy-only keys *and* missing canonical fields — the shape real pre-contract

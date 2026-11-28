@@ -10,7 +10,8 @@ import { resolveScopeAuthorFromGit } from '../core/actor';
 import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import { scopeEntryFromDisk } from '../core/scope-entries';
-import { countClarificationMarkers } from '../core/analysis';
+import { allTasks, collectPlanAdvisories, countClarificationMarkers } from '../core/analysis';
+import { collectPlanValidationWarnings, resolveValidation } from '../core/validation';
 import { deriveActiveSprintStatus, derivePhaseStatus, nextExecutableTaskId } from '../core/status';
 import { emitToolCommandRun } from '../core/trace';
 import { readProjectState, updateProjectStateLayers } from '../state';
@@ -163,10 +164,12 @@ function runActiveUpdate(raw: unknown, scope: string, args: PlanArgs): void {
   const preview = args.dryRun ? prepareActivePlan(scope, input) : applyActivePlan(scope, input, args.digest!);
   const phase = args.dryRun ? 'preview' : preview.changes.length ? 'applied' : 'noop';
   const { projected, ...details } = preview;
+  const warnings = [...collectPlanValidationWarnings(allTasks(projected.activeSprint!)), ...collectPlanAdvisories(projected)];
   setCliMachineResult(phase, { ...details, outcome: phase, mode: 'update-active',
     requiresConfirmation: args.dryRun && preview.changes.length > 0,
-    affectedFiles: phase === 'applied' ? [sprintJsonPath(scope)] : [], nextAction: projected.handoff.nextAction });
+    affectedFiles: phase === 'applied' ? [sprintJsonPath(scope)] : [], nextAction: projected.handoff.nextAction, warnings });
   printActivePlanImpact(preview, phase);
+  for (const warning of warnings) console.log(`⚠ ${warning}`);
   if (args.dryRun) console.log('Dry run complete. No files changed.');
 }
 
@@ -338,9 +341,14 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   console.log(gitOutcome.recorded
     ? `Git start: ${gitOutcome.branch ?? 'detached HEAD'} @ ${gitOutcome.startCommit.slice(0, 12)}`
     : `Git start: not recorded (${gitOutcome.reason}).`);
+  // Printed at plan time: an agent may start Task 1 without ever reading a task pack.
+  const validationPolicy = resolveValidation([]).policy;
+  console.log(`Validation policy: ${validationPolicy}`);
+  const warnings = [...collectPlanValidationWarnings(allTasks(sprint.activeSprint!)), ...collectPlanAdvisories(sprint)];
+  for (const warning of warnings) console.log(`⚠ ${warning}`);
 
   if (args.dryRun) {
-    setCliMachineResult('preview', { outcome: 'preview', mode: 'sprint', sprint: input.sprint.n, git: gitOutcome });
+    setCliMachineResult('preview', { outcome: 'preview', mode: 'sprint', sprint: input.sprint.n, validationPolicy, git: gitOutcome, warnings });
     console.log('Dry run complete. No files changed.');
     return;
   }
@@ -353,23 +361,18 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   const active = sprint.activeSprint!;
   const phaseCount = active.phases.length;
   const taskCount = active.phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
-  setCliMachineResult('applied', { outcome: 'applied', mode: 'sprint', sprint: active.n, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome });
+  setCliMachineResult('applied', { outcome: 'applied', mode: 'sprint', sprint: active.n, validationPolicy, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome, warnings });
   console.log(`Sprint ${active.n} planned for "${scope}": ${phaseCount} phase(s), ${taskCount} task(s). Next action: ${sprint.handoff.nextAction}.`);
 }
 
-export function buildPlanInitPlan(scope: string, input: LeanPlanInput, options: { allowExistingScope?: boolean } = {}): { sprint: SprintFile; plan: OperationPlan[] } {
-  // Promotion resume rebuilds a byte-identical destination after the target
-  // was legitimately published; only that explicit caller sets
-  // allowExistingScope. Every other path keeps the fresh-scope probe.
-  if (!options.allowExistingScope) {
-    const existing = readJsonSafely(sprintJsonPath(scope));
-    if (existing.exists) {
-      throw new KyroCoreError(
-        'SCOPE_ALREADY_INITIALIZED',
-        `Scope "${scope}" already has a sprint.json.`,
-        'Per-sprint planning via kyro plan is not yet available; use the plan-sprint workflow. To re-bootstrap, remove the scope first.',
-      );
-    }
+function buildPlanInitPlan(scope: string, input: LeanPlanInput): { sprint: SprintFile; plan: OperationPlan[] } {
+  const existing = readJsonSafely(sprintJsonPath(scope));
+  if (existing.exists) {
+    throw new KyroCoreError(
+      'SCOPE_ALREADY_INITIALIZED',
+      `Scope "${scope}" already has a sprint.json.`,
+      'Per-sprint planning via kyro plan is not yet available; use the plan-sprint workflow. To re-bootstrap, remove the scope first.',
+    );
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -457,7 +460,7 @@ function attachAuthorIfValid(base: SprintFile, author: ScopeAuthor | null): Spri
  * clone of the current sprint.json (mirrors record-evidence's clone approach). Writes only
  * sprint.json — kyro.json is untouched (the scope is already registered from init mode).
  */
-export function buildPlanSprintPlan(scope: string, current: SprintFile, input: LeanSprintInput): { sprint: SprintFile; plan: OperationPlan[] } {
+function buildPlanSprintPlan(scope: string, current: SprintFile, input: LeanSprintInput): { sprint: SprintFile; plan: OperationPlan[] } {
   const today = new Date().toISOString().slice(0, 10);
   const next = JSON.parse(JSON.stringify(current)) as SprintFile;
 

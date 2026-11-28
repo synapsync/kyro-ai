@@ -80,20 +80,32 @@ Codex integration writes its MCP block and, in an initialized workspace, the man
 
 ### Invocation by harness
 
-| Harness | Work invocation | Other command pattern |
-|---------|-----------------|-----------------------|
-| Claude Code | `/kyro-work` | `/kyro-forge`, `/kyro-status`, etc. |
-| Codex | `kyro-work` | Installed `kyro-forge`, `kyro-status`, etc. skills |
-| OpenCode | `/kyro/work` | `/kyro/forge`, `/kyro/status`, etc. |
-| Pi | `/skill:kyro-work` | `/skill:kyro-forge`, `/skill:kyro-status`, etc. |
+| Harness | Forge invocation | Other command pattern |
+|---------|------------------|-----------------------|
+| Claude Code | `/kyro-forge` | `/kyro-status`, `/kyro-qa`, etc. |
+| Codex | `kyro-forge` | Installed `kyro-status`, `kyro-qa`, etc. skills |
+| OpenCode | `/kyro/forge` | `/kyro/status`, `/kyro/qa`, etc. |
+| Pi | `/skill:kyro-forge` | `/skill:kyro-status`, `/skill:kyro-qa`, etc. |
 
-These are host skill/command invocations; shell `kyro work ...` is the separate CLI lifecycle. Pi's `enableSkillCommands` controls interactive command discovery; manually entered skill commands still work. OpenCode may also see canonical skills through compatibility roots, so duplicate discovery can occur.
+These are host skill/command invocations, separate from the shell `kyro <verb>` commands. Pi's `enableSkillCommands` controls interactive command discovery; manually entered skill commands still work. OpenCode may also see canonical skills through compatibility roots, so duplicate discovery can occur.
 
 ### Doctor and uninstall
 
 `kyro doctor --adapters` reports one row per implemented adapter: standard, Claude, Codex, OpenCode, and Pi. Rows include detection, enabled/disabled state, projection health and relevant mode, with an exact remedy when needed. Disabled or undetected adapters pass as intentionally skipped; detected adapters with all command skills missing warn; partial projections, broken/foreign links, and stale runtime pins fail.
 
 Workspace `kyro uninstall` preserves machine projections and home integrations, even with legacy `--purge-adapter-assets`. `kyro uninstall --machine` removes Kyro-owned canonical skills, harness projections, integration blocks (including the current workspace's block), and the machine registry. It preserves the global runtime, workspace state and scope artifacts, and unrelated user content. Preview either with `--dry-run`.
+
+### Retired projections
+
+Kyro Work was removed. `kyro install`, `sync`, `update` and `uninstall --machine` delete the leftover `kyro-work` projections that Kyro can prove it owns; `kyro adapters disable claude|opencode` does the same for that harness and keeps the canonical skill.
+
+| Path | Removed only when |
+|------|-------------------|
+| `~/.claude/skills/kyro-work`, `~/.config/opencode/skills/kyro-work` | A link to `~/.agents/skills/kyro-work`, or a directory holding only a Kyro-authored, version-pinned `SKILL.md` |
+| `~/.config/opencode/commands/kyro/work.md` | A regular file that the previous manifest listed or that loads the retired Kyro router |
+| `~/.agents/skills/kyro-work` | A directory holding only a version-pinned `SKILL.md` with no other hard links |
+
+Anything else, including a path below a symlinked directory, is left untouched and does not fail the command. `sync --prune` follows the same rules. Delete foreign leftovers yourself if you no longer want them.
 
 ## Command intents
 
@@ -105,7 +117,6 @@ Workspace `kyro uninstall` preserves machine projections and home integrations, 
 | idea maturation and executable planning | `kyro-idea` | `commands/idea.md` |
 | certification and quality audit | `kyro-qa` | `commands/qa.md` |
 | human-gated retirement of an obsolete scope | `kyro-scope-retire` | `commands/scope-retire.md` |
-| explicitly chosen Work task lifecycle | `kyro-work` | `commands/work.md` |
 
 Each skill loads its command router first. The router then names the exact mode/helper/template needed for the current step.
 
@@ -130,19 +141,19 @@ Codex discovers `~/.agents/skills/kyro-*` and follows the router-first workflow.
 
 ## OpenCode
 
-OpenCode should invoke `/kyro/forge`, `/kyro/status`, `/kyro/task-context`, `/kyro/idea`, `/kyro/qa`, `/kyro/scope-retire`, and explicitly chosen `/kyro/work`, or its native skills under `~/.config/opencode/skills/`. It should not copy Kyro core into the project. Its optional agent overlay preserves non-Kyro settings; no OpenCode MCP registration is implemented.
+OpenCode should invoke `/kyro/forge`, `/kyro/status`, `/kyro/task-context`, `/kyro/idea`, `/kyro/qa`, and `/kyro/scope-retire`, or its native skills under `~/.config/opencode/skills/`. It should not copy Kyro core into the project. Its optional agent overlay preserves non-Kyro settings; no OpenCode MCP registration is implemented.
 
 ## Pi
 
-Pi discovers canonical skills without its own projection files. Invoke `/skill:kyro-work` for explicitly chosen Work and `/skill:kyro-forge` for Forge. See the invocation table for the discovery setting.
+Pi discovers canonical skills without its own projection files. Invoke `/skill:kyro-forge` for Forge. See the invocation table for the discovery setting.
 
 ## Claude
 
-Detected Claude Code receives seven `kyro-*` router skills under `~/.claude/skills/`. Invoke `/kyro-forge`, `/kyro-status`, `/kyro-task-context`, `/kyro-idea`, `/kyro-qa`, `/kyro-scope-retire`, and `/kyro-work`. Internal workflow engines remain under `~/.agents/kyro/current/skills/`. Use `kyro update` for published upgrades, then `kyro doctor --adapters` to verify projection health.
+Detected Claude Code receives six `kyro-*` router skills and the `kyro-sprint-executor` skill under `~/.claude/skills/`. Invoke `/kyro-forge`, `/kyro-status`, `/kyro-task-context`, `/kyro-idea`, `/kyro-qa`, and `/kyro-scope-retire`. Internal workflow engines remain under `~/.agents/kyro/current/skills/`. Use `kyro update` for published upgrades, then `kyro doctor --adapters` to verify projection health.
 
 ### Migrating from the retired plugin
 
-The former plugin commands `/kyro-ai:forge`, `/kyro-ai:status`, `/kyro-ai:task-context`, `/kyro-ai:idea`, `/kyro-ai:qa`, `/kyro-ai:scope-retire`, and `/kyro-ai:work` map by suffix to `/kyro-forge`, `/kyro-status`, `/kyro-task-context`, `/kyro-idea`, `/kyro-qa`, `/kyro-scope-retire`, and `/kyro-work`. First install the CLI adapter and verify the new skills in Claude Code. Then disable or uninstall the old Kyro plugin using Claude Code's plugin manager, and restart Claude Code if it still shows cached commands. Kyro deliberately does not edit `~/.claude/settings.json`, remove marketplace registrations, or delete any plugin cache; a legacy plugin may coexist and present duplicate or stale entrypoints until you remove it. Install and doctor warn when the standard Claude plugin registry visibly mentions `kyro-ai`, but an unrecognized registry layout may not be detected. Keep plugin removal user-controlled.
+The former plugin commands `/kyro-ai:forge`, `/kyro-ai:status`, `/kyro-ai:task-context`, `/kyro-ai:idea`, `/kyro-ai:qa`, and `/kyro-ai:scope-retire` map by suffix to `/kyro-forge`, `/kyro-status`, `/kyro-task-context`, `/kyro-idea`, `/kyro-qa`, and `/kyro-scope-retire`. First install the CLI adapter and verify the new skills in Claude Code. Then disable or uninstall the old Kyro plugin using Claude Code's plugin manager, and restart Claude Code if it still shows cached commands. Kyro deliberately does not edit `~/.claude/settings.json`, remove marketplace registrations, or delete any plugin cache; a legacy plugin may coexist and present duplicate or stale entrypoints until you remove it. Install and doctor warn when the standard Claude plugin registry visibly mentions `kyro-ai`, but an unrecognized registry layout may not be detected. Keep plugin removal user-controlled.
 
 ## Cursor
 

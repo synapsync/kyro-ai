@@ -30,7 +30,6 @@ if (!existsSync(join(dist, 'core/flags.js'))) {
 
 const fixture = JSON.parse(readFileSync(join(repo, 'fixtures/flag-parsing/cases.json'), 'utf-8'));
 
-const WORK_VERB_FLAGS = ['work', 'task', 'from', 'by', 'reason', 'expect-revision', 'yes'];
 // id -> where the parser lives and how to call it with an argument list.
 const PARSERS = {
   options: ['options.js', 'parseOptions', (f, a) => f(a)],
@@ -63,10 +62,6 @@ const PARSERS = {
   'scope-retire': ['commands/scope.js', 'parseRetireArgs', (f, a) => f(a)],
   'scope-complete': ['commands/scope.js', 'parseCompleteArgs', (f, a) => f(a)],
   'scope-reopen': ['commands/scope.js', 'parseReopenArgs', (f, a) => f(a)],
-  // work.ts has one parser; the verbs differ only in the flag names they allow.
-  'work-parse-a': ['commands/work.js', 'parse', (f, a) => f(a, WORK_VERB_FLAGS)],
-  'work-parse-b': ['commands/work.js', 'parse', (f, a) => f(a, ['work', 'task'])],
-  'work-parse-c': ['commands/work.js', 'parse', (f, a) => f(a, ['work', 'json', 'yes', 'dry-run'])],
 };
 
 const hooked = new Map();

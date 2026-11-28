@@ -45,8 +45,8 @@ try {
   const { buildCommandSkill, parseSkillRuntimeVersion } = require(join(repo, 'dist/cli/adapters/command-skills.js'));
   const version = require(join(repo, 'package.json')).version;
   const context = { packageRoot: repo, resolveManagedPath };
-  const source = '~/.agents/skills/kyro-work';
-  const path = '~/.claude/skills/kyro-work';
+  const source = '~/.agents/skills/kyro-forge';
+  const path = '~/.claude/skills/kyro-forge';
   const canonical = resolveManagedPath(source);
   const target = resolveManagedPath(path);
   const skillFile = join(target, 'SKILL.md');
@@ -69,7 +69,7 @@ try {
     });
   };
   fs.mkdirSync(canonical, { recursive: true });
-  fs.writeFileSync(join(canonical, 'SKILL.md'), buildCommandSkill('work'));
+  fs.writeFileSync(join(canonical, 'SKILL.md'), buildCommandSkill('forge'));
   fs.mkdirSync(dirname(target), { recursive: true });
   const sibling = join(dirname(target), 'user-skill', 'SKILL.md');
   fs.mkdirSync(dirname(sibling));
@@ -100,7 +100,7 @@ try {
 
     // Model an old manifest that owned only the copied Claude SKILL.md file.
     fs.mkdirSync(target);
-    const oldBody = buildCommandSkill('work').replace(`runtimeVersion: "${version}"`, 'runtimeVersion: "0.0.0"');
+    const oldBody = buildCommandSkill('forge').replace(`runtimeVersion: "${version}"`, 'runtimeVersion: "0.0.0"');
     fs.writeFileSync(skillFile, oldBody);
     const manifestFile = resolveManagedPath('~/.agents/kyro/current/manifest.json');
     fs.mkdirSync(dirname(manifestFile), { recursive: true });
@@ -129,9 +129,9 @@ try {
     const foreignDir = join(root, 'foreign-dir');
     fs.mkdirSync(foreignDir);
     fs.writeFileSync(join(foreignDir, 'SKILL.md'), 'foreign bytes');
-    const otherCanonical = resolveManagedPath('~/.agents/skills/kyro-forge');
+    const otherCanonical = resolveManagedPath('~/.agents/skills/kyro-status');
     fs.mkdirSync(otherCanonical, { recursive: true });
-    fs.writeFileSync(join(otherCanonical, 'SKILL.md'), buildCommandSkill('forge'));
+    fs.writeFileSync(join(otherCanonical, 'SKILL.md'), buildCommandSkill('status'));
     for (const destination of [foreignDir, otherCanonical, join(root, 'dangling')]) {
       reset();
       realSymlink(destination, target, 'dir');
@@ -180,7 +180,7 @@ try {
   // Failed publication restores its own target, including partial copy errors
   // and errors that must never be hidden by fallback.
   fs.mkdirSync(target);
-  const original = buildCommandSkill('work');
+  const original = buildCommandSkill('forge');
   fs.writeFileSync(skillFile, original);
   process.env.KYRO_LINK_MODE = 'copy';
   fs.cpSync = (src, dest, options) => {
@@ -249,7 +249,7 @@ try {
   reset();
   for (const owned of [false, true]) {
     fs.mkdirSync(target);
-    fs.writeFileSync(skillFile, owned ? 'foreign body' : buildCommandSkill('work'));
+    fs.writeFileSync(skillFile, owned ? 'foreign body' : buildCommandSkill('forge'));
     const before = fs.readFileSync(skillFile);
     refuse(link({ allowExistingManagedSkill: owned }));
     assert.deepEqual(fs.readFileSync(skillFile), before);
@@ -257,7 +257,7 @@ try {
   }
   // Even a manifest-owned stub cannot authorize deleting user-added content.
   fs.mkdirSync(target);
-  fs.writeFileSync(skillFile, buildCommandSkill('work'));
+  fs.writeFileSync(skillFile, buildCommandSkill('forge'));
   fs.writeFileSync(join(target, 'user-note'), 'preserve me');
   refuse();
   assert.equal(fs.readFileSync(join(target, 'user-note'), 'utf8'), 'preserve me');
@@ -281,7 +281,7 @@ try {
     // Declare that ownership before exercising reinstall through a linked HOME.
     const priorManifestPath = resolveManagedPath('~/.agents/kyro/current/manifest.json');
     const priorManifest = JSON.parse(fs.readFileSync(priorManifestPath, 'utf8'));
-    priorManifest.managedFiles.push('~/.agents/skills/kyro-work/SKILL.md', '~/.agents/skills/kyro-forge/SKILL.md');
+    priorManifest.managedFiles.push('~/.agents/skills/kyro-forge/SKILL.md', '~/.agents/skills/kyro-status/SKILL.md');
     fs.writeFileSync(priorManifestPath, JSON.stringify(priorManifest));
 
     // Re-sync must accept Kyro's own projection through a symlinked HOME.

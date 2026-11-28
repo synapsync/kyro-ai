@@ -2,14 +2,14 @@
 
 ## Overview
 
-Kyro is a **workflow** (not a standalone skill) with separate Forge and Work paths, CLI-owned state, built-in checkpoints, and persistent learning.
+Kyro is a **workflow** (not a standalone skill) with a single Forge lifecycle, CLI-owned state, built-in checkpoints, and persistent learning.
 
-Invocation depends on the harness: Claude `/kyro-work`, Codex `kyro-work`, OpenCode `/kyro/work`, Pi `/skill:kyro-work`. Other command names follow the same host pattern. Pi reads canonical `~/.agents/skills/kyro-*` and has no projection files of its own. Host invocations are separate from shell `kyro work ...`; choose Work only when explicitly invoked. Machine adapter choices live in `~/.agents/kyro/adapters.json`; see [Agent adapters](docs/agent-adapters.md).
+Invocation depends on the harness: Claude `/kyro-forge`, Codex `kyro-forge`, OpenCode `/kyro/forge`, Pi `/skill:kyro-forge`. Other command names follow the same host pattern. Pi reads canonical `~/.agents/skills/kyro-*` and has no projection files of its own. Machine adapter choices live in `~/.agents/kyro/adapters.json`; see [Agent adapters](docs/agent-adapters.md).
 
 ## Architecture: Command → Agent → Skill
 
 ```
-User Command (/kyro-forge, /kyro-status, /kyro-work, and other native skills)
+User Command (/kyro-forge, /kyro-status, and other native skills)
   └── Projected command skill
         └── Canonical runtime router
               └── Routed workflow engine
@@ -21,20 +21,18 @@ User Command (/kyro-forge, /kyro-status, /kyro-work, and other native skills)
 kyro-ai/
 ├── agents/           # 1 agent
 │   ├── orchestrator.md # Full cycle coordinator — handles analysis, review, debugging, and sprint execution
-├── commands/         # 7 canonical command routers
+├── commands/         # 6 canonical command routers
 │   ├── forge.md      # /kyro:forge — full cycle with gates
 │   ├── status.md     # /kyro:status — progress and debt summary
 │   ├── idea.md       # /kyro:idea — idea maturation pre-scope (optional)
 │   ├── qa.md         # /kyro:qa — certification and quality audit (independent)
 │   ├── task-context.md # /kyro:task-context — fresh-context continuation prompt
-│   ├── scope-retire.md # /kyro:scope-retire — human-gated obsolete-scope retirement
-│   └── work.md      # /kyro:work — explicitly selected Work lifecycle
+│   └── scope-retire.md # /kyro:scope-retire — human-gated obsolete-scope retirement
 ├── internal/skills/  # workflow engines; not public Claude commands
 │   ├── sprint-forge/      # Core orchestration — modes, helpers (analyzer, reviewer, learner, metrics, handoff), templates
 │   ├── seedbed/           # Idea maturation pre-scope — matures a rough idea into a structured brief (loaded only via /kyro:idea)
 │   ├── qa-review/         # Senior QA auditor — code review, architecture validation, security audit, sprint-forge verification
-│   ├── kyro-sprint-executor/ # Strict standalone sprint executor for external hosts — projected to agent skill roots on install/sync
-│   └── organic-work/ # Explicitly selected Work lifecycle
+│   └── kyro-sprint-executor/ # Strict standalone sprint executor for external hosts — projected to agent skill roots on install/sync
 ├── src/cli/adapters/claude.ts # CLI-managed Claude skill projection
 ├── docs/             # User, developer, and release guides
 ├── config.json       # Workflow configuration

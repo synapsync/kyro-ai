@@ -9,6 +9,11 @@ export function sprintJsonPath(scope: string): string {
   return `${scopeRoot(scope)}/sprint.json`;
 }
 
+/** Ephemeral, gitignored close-validation stamp. Never part of sprint.json or a checkpoint. */
+export function closeValidationPath(scope: string): string {
+  return `${scopeRoot(scope)}/close-validation.json`;
+}
+
 export function archiveDir(scope: string): string {
   return `${scopeRoot(scope)}/archive`;
 }

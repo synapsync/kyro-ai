@@ -364,7 +364,7 @@ try {
   console.log('PASS concurrency: simultaneous workspace syncs preserve union and final manifest under one machine lock');
   const projectionWorkspace = workspace('effective-projection');
   run(projectionWorkspace, ['install', '--init-workspace'], true, { KYRO_LINK_MODE: 'copy' });
-  const claudeSkill = join(home, '.claude/skills/kyro-work');
+  const claudeSkill = join(home, '.claude/skills/kyro-forge');
   assert(fs.lstatSync(claudeSkill).isDirectory());
   assert.equal(json(registryPath).adapters.find((adapter) => adapter.agent === 'claude').projection, 'copy');
   run(projectionWorkspace, ['sync']);
@@ -442,7 +442,7 @@ try {
   console.log('PASS W5 canonical-only / no projection: install discovers Pi natively; no .pi creation; config preserved even with integrations; all adapter operations are no-ops');
 
   const assertPiNote = (check) => {
-    assert.match(check.detail, /\/skill:kyro-work/);
+    assert.match(check.detail, /\/skill:kyro-forge/);
     assert.match(check.detail, /enableSkillCommands/);
     assert.match(check.detail, /manually entered skill commands still work/);
   };
@@ -485,8 +485,8 @@ try {
   fs.mkdirSync(piWorkspace);
   run(piWorkspace, ['install', '--init-workspace', '--agent', 'pi']);
   const piDoctor = run(piWorkspace, ['doctor']);
-  assert.match(piDoctor.stdout, /\[PASS\] Pi adapter:.*\/skill:kyro-work.*enableSkillCommands/);
-  console.log('PASS W5 doctor invocation / setting: CLI reports /skill:kyro-work and enableSkillCommands; manual invocation remains available');
+  assert.match(piDoctor.stdout, /\[PASS\] Pi adapter:.*\/skill:kyro-forge.*enableSkillCommands/);
+  console.log('PASS W5 doctor invocation / setting: CLI reports /skill:kyro-forge and enableSkillCommands; manual invocation remains available');
   console.log('Pi adapter checks passed (W5 criteria 1-4).');
 
   checkW4();
@@ -560,12 +560,12 @@ function checkW6() {
   }
   console.log('PASS W6-rows-inside-outside-json: one row per implemented adapter in text and existing JSON envelope; detected/state/projection/health present; opted-in workspace block is not required outside');
 
-  const canonical = join(isolatedHome, '.agents/skills/kyro-work');
+  const canonical = join(isolatedHome, '.agents/skills/kyro-forge');
   const foreign = join(area, 'foreign'); fs.cpSync(canonical, foreign, { recursive: true });
   for (const [agent, rootPath] of [['claude', '.claude/skills'], ['opencode', '.config/opencode/skills']]) {
-    const projected = join(isolatedHome, rootPath, 'kyro-work');
+    const projected = join(isolatedHome, rootPath, 'kyro-forge');
     const originalTarget = fs.readlinkSync(projected);
-    for (const target of [join(area, 'missing'), foreign, join(isolatedHome, '.agents/skills/kyro-forge')]) {
+    for (const target of [join(area, 'missing'), foreign, join(isolatedHome, '.agents/skills/kyro-status')]) {
       fs.unlinkSync(projected); fs.symlinkSync(target, projected, 'dir');
       try {
         for (const cwd of [inside, outside]) {
@@ -602,15 +602,15 @@ function checkW6() {
   for (const [agent, rootPath] of [['claude', '.claude/skills'], ['opencode', '.config/opencode/skills']]) {
     const projectedRoot = join(isolatedHome, rootPath), backup = join(area, `${agent}-backup`);
     fs.renameSync(projectedRoot, backup);
-    fs.mkdirSync(join(projectedRoot, 'kyro-work'), { recursive: true });
-    fs.writeFileSync(join(projectedRoot, 'kyro-work/foreign.txt'), 'FOREIGN BYTES\n');
+    fs.mkdirSync(join(projectedRoot, 'kyro-forge'), { recursive: true });
+    fs.writeFileSync(join(projectedRoot, 'kyro-forge/foreign.txt'), 'FOREIGN BYTES\n');
     try {
       const row = inspect(outside, true).find((row) => row.agent === agent);
       assert.match(row.line, /^\[FAIL\].*health=fail;/);
-      assert(row.line.includes('kyro-work') && row.remedy.includes(`kyro adapters enable ${agent}`));
+      assert(row.line.includes('kyro-forge') && row.remedy.includes(`kyro adapters enable ${agent}`));
     } finally { fs.rmSync(projectedRoot, { recursive: true }); fs.renameSync(backup, projectedRoot); }
   }
-  const nativeCommand = join(isolatedHome, '.config/opencode/commands/kyro/work.md');
+  const nativeCommand = join(isolatedHome, '.config/opencode/commands/kyro/forge.md');
   const nativeBody = fs.readFileSync(nativeCommand);
   fs.unlinkSync(nativeCommand); fs.symlinkSync(join(canonical, 'SKILL.md'), nativeCommand);
   try { assert.match(inspect(outside, true).find((row) => row.agent === 'opencode').line, /^\[FAIL\].*Unsafe or foreign OpenCode command/); }
@@ -635,10 +635,10 @@ function checkW4() {
   const modules = join(w4, 'prefix/lib/node_modules'), installed = join(modules, 'kyro-ai');
   const a = join(w4, 'a'), b = join(w4, 'b'), outside = join(w4, 'outside');
   const registry = join(w4home, '.agents/kyro/adapters.json');
-  const canonical = join(w4home, '.agents/skills/kyro-work');
-  const claude = join(w4home, '.claude/skills/kyro-work');
-  const opencode = join(w4home, '.config/opencode/skills/kyro-work');
-  const native = join(w4home, '.config/opencode/commands/kyro/work.md');
+  const canonical = join(w4home, '.agents/skills/kyro-forge');
+  const claude = join(w4home, '.claude/skills/kyro-forge');
+  const opencode = join(w4home, '.config/opencode/skills/kyro-forge');
+  const native = join(w4home, '.config/opencode/commands/kyro/forge.md');
   const settings = join(w4home, '.config/opencode/opencode.json');
   const config = join(w4home, '.codex/config.toml');
   const put = (path, body) => { fs.mkdirSync(dirname(path), { recursive: true }); fs.writeFileSync(path, body); };

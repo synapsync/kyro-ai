@@ -230,10 +230,56 @@ function main() {
     includes: ['no semantic issues found'],
     excludes: ['scenario', 'requirement'],
   });
+  // Later planned roadmap sprints remain: uncovered requirements are expected, so LOW.
+  assertAnalyze({
+    mutate: (sprint) => {
+      addSpec(sprint, { requirements: [{ id: 'R1', statement: 'A' }, { id: 'R2', statement: 'B' }] });
+      const next = sprint.activeSprint.n + 1;
+      sprint.roadmap.plannedSprintCount = next;
+      sprint.roadmap.sprints.push({ n: next, slug: 'later', title: 'Later', state: 'planned' });
+    },
+    status: 0,
+    includes: ['requirement R2 has no scenario coverage yet (later roadmap sprints remain)'],
+  });
+  assertRequirementCoverageSeverity();
+  const untraced = (files, changed) => (sprint) => {
+    sprint.spec = { requirements: [], scenarios: [], nonGoals: [], openQuestions: [] };
+    const task = sprint.activeSprint.phases[0].tasks[0];
+    task.scenario_refs = [];
+    task.files_to_touch = files;
+    task.evidence.files_changed = changed;
+  };
+  // Pure documentation tasks need no scenario; any code file, planned or changed, keeps the MEDIUM.
+  assertAnalyze({
+    mutate: untraced(['docs/decisions/adr.md', 'README.md (modified)'], ['docs/decisions/adr.md']),
+    status: 0,
+    includes: [],
+    excludes: ['shipped without a scenario reference'],
+  });
+  assertAnalyze({ mutate: untraced(['src/demo.ts'], ['src/demo.ts']), status: 0, includes: ['MEDIUM', 'shipped without a scenario reference'] });
+  assertAnalyze({ mutate: untraced(['docs/decisions/adr.md'], ['src/demo.ts']), status: 0, includes: ['MEDIUM', 'shipped without a scenario reference'] });
   assertHistoricalScenarioCoverageSilencesMedium();
   assertContextPackAndDoctor();
   assertTaskPackRequirementSelection();
   console.log('check:spec-traceability — spec graph invariants passed');
+}
+
+/** The same uncovered requirement is LOW with later planned sprints and MEDIUM on the final one. */
+function assertRequirementCoverageSeverity() {
+  for (const [later, severity] of [[true, 'LOW'], [false, 'MEDIUM']]) {
+    const { root, cleanup } = withSprint((sprint) => {
+      addSpec(sprint, { requirements: [{ id: 'R1', statement: 'A' }, { id: 'R2', statement: 'B' }] });
+      if (later) sprint.roadmap.sprints.push({ n: sprint.activeSprint.n + 1, slug: 'later', title: 'Later', state: 'planned' });
+    });
+    try {
+      const result = run(['analyze', '--kyro-scope', 'demo', '--json'], root);
+      assert(result.status === 0, `analyze should exit 0: ${result.stdout}${result.stderr}`);
+      const finding = JSON.parse(result.stdout).data.findings.find((f) => f.detail.startsWith('requirement R2 '));
+      assert(finding?.severity === severity, `requirement R2 should be ${severity}: ${result.stdout}`);
+    } finally {
+      cleanup();
+    }
+  }
 }
 
 /**

@@ -2,7 +2,7 @@
 
 Kyro separates **task**, **sprint close** and **integration** validation so agents neither rerun a project's
 aggregate suite after every task nor pay it as a fixed cost on every sprint. The agent-facing policy lives in
-`internal/skills/sprint-forge/assets/protocols/validation.md` and `close-validation.md` (Forge, its delegates and the standalone executor); Work carries an equivalent task rule in its own skill with Work commands (`work amend-task`/`work amend-brief`, evidence `notes`) and, having no pack suggestions, picks focused checks from task criteria and files. Work does **not** use proportional close validation yet: it still runs the project's aggregate check once before close. This page documents the policy for humans.
+`internal/skills/sprint-forge/assets/protocols/validation.md` and `close-validation.md` (Forge, its delegates and the standalone executor). This page documents the policy for humans.
 
 | Tier | When | What runs |
 |------|------|-----------|
@@ -18,7 +18,8 @@ aggregate suite after every task nor pay it as a fixed cost on every sprint. The
 - **Live criteria win.** `kyro review` checks every criterion. A criterion in force is satisfied (reusing
   valid evidence first) or corrected/waived through the authorized flow (`plan --update-active`,
   `review --waive-criterion`); it is never silently skipped. Planners therefore name close validation in the
-  sprint `definitionOfDone` and keep the aggregate suite out of task criteria unless the task is cross-cutting.
+  sprint `definitionOfDone` and keep the aggregate suite out of task criteria; unscoped full-suite runners never
+  belong in `acceptance_criteria`.
 - **Expensive proofs** (mutation/revert, byte-identical history, package/install) run when the criteria or
   the contract under change require them, or when the task `context` starts with `High risk:`.
 - **Evidence reuse.** A checker reuses maker evidence only when it records the command, a passing result
@@ -36,6 +37,22 @@ aggregate suite after every task nor pay it as a fixed cost on every sprint. The
   evidence` (with the tested-state reference), `deferred to <integrationBoundary>` (only when a named
   mechanism exists), `not configured`, or `pending: no integration mechanism identified`. Kyro neither
   runs nor verifies CI.
+
+## Close-validation stamp
+
+After close validation passes, `kyro close-validation --record --command "<cmd>"` stamps the tested tree so
+QA, re-QA and close can reuse the result instead of running the suite again. Command reference:
+[cli.md](cli.md#close-validation-stamp-kyro-close-validation).
+
+| `validation.closeStamp.status` | Meaning | What to do |
+|--------------------------------|---------|------------|
+| `valid` | HEAD and every file outside `.agents/kyro/` match the stamp | Reuse `commands`; do not rerun the aggregate. At most targeted single-file probes |
+| `stale` | Something changed after the record | Run focused checks for `changedFilesSinceStamp`, broaden only for an `escalate` or cross-cutting change, record again. Close refuses until then |
+| `missing` | No stamp for the active sprint | No reusable proof; run close validation and record it |
+| `unavailable` | A stamp exists but git cannot be read | No reusable proof; close is not blocked |
+
+The stamp records what the caller says passed: Kyro does not run or verify the commands, and a `valid`
+stamp proves only that the tree is unchanged since then. `integrationStatus` says whether the aggregate ran.
 
 ## `.agents/kyro/validation.json`
 
@@ -81,12 +98,22 @@ those files themselves; an empty command list is never a validation. Scope packs
 
 ### Absent and invalid maps
 
-- Absent: normal informational state — `"source": "none"`, empty lists, no warning.
+- Absent: normal informational state — `"source": "none"`, empty lists, no warning. `validation.policy` is
+  still present.
 - Invalid (bad JSON, unknown or missing keys, malformed rules): `"source": "none"`, a
   `validation map ignored: …` pack warning, and a MEDIUM `validation-tier` finding in `kyro analyze`.
   Routing is never blocked. In both cases there are no configured commands: close validation is a reasoned
   selection from criteria, the reconciled diff and project scripts, broadened to the project's full check
   for high-impact changes or with the limitation stated (`close-validation.md`).
+
+### Hot-path rule (`validation.policy`)
+
+Every pack carries one short `validation.policy` line (also printed as `Validation policy:`) near the top of the
+text and JSON output; the `Next task` brief and sprint-mode `plan --from` (`data.validationPolicy`) print it too. Task packs with
+mapped commands say to run only `validation.task`. Without mapped commands the line asks for focused test
+files and, when `package.json`, `pyproject.toml`/`pytest.ini`, `Cargo.toml` or `go.mod` allow it, shows an
+example for that runner. The inference only reads those files and never produces configured commands. Scope
+packs carry the close-tier rule.
 
 ### Sprint selection (`validation.sprint`)
 
@@ -101,10 +128,22 @@ Scope packs with an active sprint add `validation.sprint`:
 - `uncoveredFiles`, `escalated`, `escalatedBy`, `escalationUnconfigured` (escalated with
   `integration: []`, plus a warning — never satisfied validation), `integration`, `integrationBoundary`.
 
-## `kyro analyze`
+## `kyro analyze` and `kyro plan`
 
-Pending task criteria that name an `integration` command (other than commands also used by task rules or
-the fallback; membership in `close` does not exempt it) or an explicit aggregate-suite phrase ("full test suite", "entire check", "suite completa", …)
-produce a MEDIUM `validation-tier` finding. Focused phrasing such as "all tests in `test/x.test.js` pass" is
-not flagged. Without a map, Kyro cannot know a project's aggregate command, so `npm run check passes` is not
-inferred from script names. The finding is advisory: it never blocks close and never feeds the review veto.
+Pending task criteria that require the aggregate suite produce a MEDIUM `validation-tier` finding in
+`kyro analyze`, and the same detection prints a `[validation-tier]` warning (JSON `data.warnings`) when a
+sprint is planned (`plan --from`) or changed (`plan --update-active`), including `--dry-run`. It matches:
+
+- an `integration` command from the map (other than commands also used by task rules or the fallback;
+  membership in `close` does not exempt it);
+- an explicit aggregate-suite phrase ("full test suite", "entire check", "suite completa", …);
+- with or without a map, an unscoped runner invocation: `npm test|t`, `npm run test|check`,
+  `pnpm test`, `pnpm run test|check`, `yarn test|check`, `yarn run test`, `bun test`, `node --test`,
+  `pytest`, `cargo test`, `go test ./...`. A runner the map lists as a task or fallback command is exempt.
+
+Namespaced scripts (`npm run test:unit`) and narrowed runs (a file or directory argument,
+`npm test -- <arg>`, `-t`, `-k`, `--filter`, `cargo test -p core`, `go test ./pkg`) are not flagged, nor is
+phrasing such as "all tests in `test/x.test.js` pass". Arguments are read until the first prose word, so a
+narrowing argument must follow the command. Other project-specific aggregate commands are only known
+through the map. Both outputs are advisory: they never change the exit code, block close or feed the review
+veto.

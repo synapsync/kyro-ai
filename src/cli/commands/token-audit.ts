@@ -38,6 +38,9 @@ const TOKEN_BUDGET = {
   seedbedSkillWords: 700,
   seedbedModeWords: 900,
   seedbedHelperWords: 450,
+  // qa-review and the kyro-qa path were first baselined with the 2.0 certification contract:
+  // measured 675 words, and 1552 tokens with the runtime installed.
+  qaReviewSkillWords: 710,
   runtimeStatusBriefTokens: 1700,
   // Path budgets preserve the production agent contracts (orchestrator + SKILL + routed
   // mode/helpers) under the headroom rule above. They remain explicit ceilings so growth that
@@ -59,6 +62,7 @@ const TOKEN_BUDGET = {
   runtimeForgeInitSeedbedTokens: 5860,
   runtimeTaskContextTokens: 2200,
   runtimeIdeaTokens: 5200,
+  runtimeQaTokens: 1630,
 } as const;
 
 const RISK_LEVEL = {
@@ -101,6 +105,7 @@ export function runTokenAuditChecks(): CheckResult[] {
   checks.push(checkRuntimeAssetBudget('agents/orchestrator.md', TOKEN_BUDGET.orchestratorWords, 'orchestrator agent'));
   checks.push(checkRuntimeAssetBudget('internal/skills/sprint-forge/SKILL.md', TOKEN_BUDGET.sprintForgeSkillWords, 'sprint-forge skill'));
   checks.push(checkRuntimeAssetBudget('internal/skills/seedbed/SKILL.md', TOKEN_BUDGET.seedbedSkillWords, 'seedbed skill'));
+  checks.push(checkRuntimeAssetBudget('internal/skills/qa-review/SKILL.md', TOKEN_BUDGET.qaReviewSkillWords, 'qa-review skill'));
   checks.push(...checkModeFiles());
   checks.push(checkRuntimeAssetBudget('internal/skills/seedbed/assets/modes/idea.md', TOKEN_BUDGET.seedbedModeWords, 'seedbed mode'));
   checks.push(...checkSeedbedHelperBudgets());
@@ -364,6 +369,13 @@ function runtimePathDefinitions(): RuntimePathDefinition[] {
       forbiddenFiles: ['internal/skills/sprint-forge/assets/modes/SPRINT.md', 'internal/skills/sprint-forge/assets/helpers/sprint-generator.md'],
     },
     {
+      name: 'runtime path: kyro-qa',
+      budget: TOKEN_BUDGET.runtimeQaTokens,
+      projectedSkill: 'qa',
+      files: ['commands/qa.md', 'internal/skills/qa-review/SKILL.md'],
+      forbiddenFiles: ['agents/orchestrator.md', 'internal/skills/sprint-forge/assets/modes/SPRINT.md'],
+    },
+    {
       name: 'runtime path: kyro-idea',
       budget: TOKEN_BUDGET.runtimeIdeaTokens,
       projectedSkill: 'idea',
@@ -488,6 +500,7 @@ function reportHeaviestFiles(): CheckResult {
     ...listPackageFiles('agents', '.md'),
     ...listPackageFiles('internal/skills/sprint-forge', '.md'),
     ...listPackageFiles('internal/skills/seedbed', '.md'),
+    ...listPackageFiles('internal/skills/qa-review', '.md'),
   ].map(weightPackageFile).sort((a, b) => b.words - a.words).slice(0, 8);
   return pass('token audit: heaviest files', formatWeightedList(files));
 }

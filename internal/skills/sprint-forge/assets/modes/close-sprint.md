@@ -14,7 +14,7 @@ Register conventions through `{{KYRO_CLI}} rule add`; debt uses its tool-owned C
 
 ## Workflow
 
-1. Run the pre-close quality checkpoint. Load `../protocols/close-validation.md` only if close validation has not passed on this state in qa-or-close, and run it. Confirm every task has `status: "done"` and a passing `verdict` (or is explicitly carried/blocked with reason). **Run `{{KYRO_CLI}} analyze --kyro-scope {scope}` and do not proceed while any CRITICAL or HIGH finding remains** — resolve them first (route to `clarify` for `[NEEDS CLARIFICATION]` markers).
+1. Run the pre-close quality checkpoint. Load `../protocols/close-validation.md` only if close validation has not passed on this state in qa-or-close (reuse it when `context-pack` `validation.closeStamp.status` is `"valid"`), run it, and record it with `{{KYRO_CLI}} close-validation --kyro-scope {scope} --record --command "<cmd>"`. Close refuses a stale stamp (`STALE_CLOSE_VALIDATION`): rerun the affected checks and record again. Confirm every task has `status: "done"` and a passing `verdict` (or is explicitly carried/blocked with reason). **Run `{{KYRO_CLI}} analyze --kyro-scope {scope}` and do not proceed while any CRITICAL or HIGH finding remains** — resolve them first (route to `clarify` for `[NEEDS CLARIFICATION]` markers).
 2. Fill the retro reasoning: went well, did not go well, surprises, new debt. Capture recommendations for Sprint N+1 (you will pass them to the close command).
 3. **Additive writes first (safe-write).** These must happen before the close command, because the command re-serializes the current `sprint.json`:
    - Extract learned rules via `../helpers/learner.md`, ask whether each approved rule should also be global, then register it through `{{KYRO_CLI}} rule add` (with `--global` only after confirmation).
@@ -23,10 +23,10 @@ Register conventions through `{{KYRO_CLI}} rule add`; debt uses its tool-owned C
 
 ### 5. Close with the CLI (deterministic, lossless)
 
-Run:
+After the user approves the close gate, run:
 
 ```
-{{KYRO_CLI}} close-sprint --kyro-scope {scope} --outcome {shipped|partial|...} \
+{{KYRO_CLI}} close-sprint --kyro-scope {scope} --outcome {shipped|partial|...} --yes \
   [--note "handoff note for next session"] \
   [--summary "one-line previousSprint summary"] \
   [--learning "..."]          # repeatable — recorded in the narrative
@@ -35,7 +35,7 @@ Run:
 
 The command publishes `sprint-NNN-slug.checkpoint.json` first, then the legacy `sprint-NNN-slug.json` ActiveSprint snapshot and narrative. It atomically reconciles `sprint.json` and only the affected project-state scope entry. A retry with the same frozen inputs resumes safely; corrupt, unsupported, conflicting, or divergent state stops without overwriting live work.
 
-Use `--dry-run` to review the plan first; never replicate it by hand.
+Use `--dry-run` in place of `--yes` to preview first (mutually exclusive); never replicate the plan by hand. Non-TTY agent shells need `--yes` to apply, else `CONFIRMATION_REQUIRED`.
 
 ### Disposed work
 

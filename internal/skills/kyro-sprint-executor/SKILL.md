@@ -21,13 +21,15 @@ Execute the active Kyro sprint exclusively through the Kyro CLI. All state lives
 
 **First, resolve `{{KYRO_CLI}}` if it remains literal.** Try `kyro --version`; if available, use `kyro`. Else use `node ~/.agents/kyro/current/dist/cli.js` if present. Otherwise STOP and advise `npm install -g kyro-ai`, then from the project root global `kyro` with `install --scope workspace --init-workspace --yes`. Never hand-edit `sprint.json` or bypass a missing verb.
 
-Run `{{KYRO_CLI}} capabilities --json`.
+Then resolve the scope (user input or `local.json.activeScope`; ambiguous → ask) and run the session-start preflight as one chained shell call:
 
-- If the command is unknown, or `record-evidence`/`review` are absent from the list, the installed runtime is too old for this skill. **ABORT**: report `{{KYRO_CLI}} --version` output and ask the user to upgrade. There is NO manual fallback.
+`{{KYRO_CLI}} capabilities --json && {{KYRO_CLI}} context-pack --kyro-scope <scope> --json`
+
+- If `capabilities` is unknown or fails, or `record-evidence`/`review` are absent from the list, the installed runtime is too old for this skill. **ABORT** before any state write: report `{{KYRO_CLI}} --version` output and ask the user to upgrade. There is NO manual fallback.
 
 ## Step 1 — Route
 
-Run `{{KYRO_CLI}} context-pack --kyro-scope <scope> --json`. If the pack exposes a blocker with `remedyCommand`, load `sprint-forge/assets/helpers/live-work.md` from the Kyro runtime. For an already-authorized local active-plan, scope-rule, or planned-roadmap remedy, consume it with the checkout `{{KYRO_CLI}}`, run `doctor --artifacts`, then obtain a fresh pack. Discard, project-policy, authority-expanding, or ambiguous remedies still require the user. Obey `nextAction` from that fresh pack:
+Use the preflight's pack; later, re-route with `{{KYRO_CLI}} context-pack --kyro-scope <scope> --json` alone. If the pack exposes a blocker with `remedyCommand`, load `sprint-forge/assets/helpers/live-work.md` from the Kyro runtime. For an already-authorized local active-plan, scope-rule, or planned-roadmap remedy, consume it with the checkout `{{KYRO_CLI}}`, run `doctor --artifacts`, then obtain a fresh pack. Discard, project-policy, authority-expanding, or ambiguous remedies still require the user. Obey `nextAction` from that fresh pack:
 
 | nextAction | Do |
 |------------|----|
@@ -49,6 +51,7 @@ Never infer routing from file presence. Never open the full `sprint.json` to rou
 4. **Record evidence** (maker):
    `{{KYRO_CLI}} record-evidence <task-id> --kyro-scope <scope> --summary "..." --validation "<check>" [--validation ...] [--file <path> ...] [--notes "..."]`
    - **No `--yes`/`--confirm` here** — those flags belong to `review`; passing them fails with `INVALID_INPUT`.
+   - **Solo fast path:** when the pack's `delegationEnabled` is `false` and `policy.json` requires neither a separate checker nor review confirmation, check the acceptance criteria and principles yourself, then add `--review`. One call records evidence, runs the checker and writes the pass: skip stage 5, and when it prints `Next task (...)` start directly from that brief (files, context, acceptance, scenarios, focused validation) without another stage 1 or stage 6 read. A refusal or veto writes nothing. Delegated/maker-checker work, `blocked`, and `--disposition` use separate calls.
    - After **three** failed correction rounds: rerun with `--status blocked`, then stop that task and report — do not grind further. Do **not** review it: this is temporary, and Kyro routes any independent dependency-satisfied task. Re-read `context-pack`; dependents stay pending but are reported as derived blocked. Resume only through fresh `done` evidence, then review.
 5. **Review** (checker) — reuse maker evidence only with a verifiable tested-state reference (same protocol); otherwise rerun the affected focused checks:
    - Pass: `{{KYRO_CLI}} review <task-id> --kyro-scope <scope> --verdict pass [--by <actor>] --yes`
@@ -93,13 +96,15 @@ When routing reports `qa_or_close`:
 
 Once per sprint, follow the runtime's `sprint-forge/assets/protocols/close-validation.md`: reconcile the sprint's changes with git (`context-pack --sprint-file`), run `validation.sprint.commands` plus applicable task-created checks and focused checks for uncovered files, broaden with reason, and record the integration status in the close note. The aggregate runs at close only when declared in `close`, escalated, or justified. A failure blocks close.
 
+After it passes, stamp the tree: `{{KYRO_CLI}} close-validation --kyro-scope <scope> --record --command "<cmd>" [--status ran|reused|deferred]`. Reuse a `validation.closeStamp` that is `valid`; when `stale`, run checks for `changedFilesSinceStamp` and record again.
+
 ## Sprint close (USER GATE)
 
 When routing reports `close_sprint`, or QA-or-close has selected the close path:
 
-1. Run **Close validation** unless it already passed on this state in QA-or-close. Verify completeness with `{{KYRO_CLI}} status full --kyro-scope <scope>`: no pending tasks, no missing evidence or verdicts, no unresolved critical findings.
+1. Run **Close validation** unless it already passed on this state in QA-or-close (`validation.closeStamp.status` is `valid`). Verify completeness with `{{KYRO_CLI}} status full --kyro-scope <scope>`: no pending tasks, no missing evidence or verdicts, no unresolved critical findings.
 2. **Ask the user for explicit approval.** Closing a sprint is a lifecycle gate — never proceed past it on your own.
-3. On approval: `{{KYRO_CLI}} close-sprint --kyro-scope <scope> --yes`. Never null `activeSprint` by hand. Confirm the CLI reports a successful close.
+3. On approval: `{{KYRO_CLI}} close-sprint --kyro-scope <scope> --yes` (non-TTY shells require `--yes`; `--dry-run` previews instead). Never null `activeSprint` by hand. Confirm the CLI reports a successful close.
 
 ## Hard rules (non-negotiable)
 

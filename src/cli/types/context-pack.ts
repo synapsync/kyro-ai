@@ -105,6 +105,28 @@ export interface SprintValidation {
   integrationBoundary: string | null;
 }
 
+export const INTEGRATION_VALIDATION_STATUSES = ['ran', 'reused', 'deferred', 'not_configured', 'pending'] as const;
+export type IntegrationValidationStatus = (typeof INTEGRATION_VALIDATION_STATUSES)[number];
+
+/**
+ * Live comparison of the close-validation stamp with the current git tree outside `.agents/kyro/`.
+ * `valid` means HEAD and file contents match the stamped state; it does not re-run any command.
+ */
+export interface CloseValidationStampView {
+  status: 'valid' | 'stale' | 'missing' | 'unavailable';
+  sprintN: number | null;
+  recordedAt: string | null;
+  headCommit: string | null;
+  currentHeadCommit: string | null;
+  worktreeDigest: string | null;
+  currentWorktreeDigest: string | null;
+  commands: string[];
+  integrationStatus: IntegrationValidationStatus | null;
+  note: string | null;
+  changedFilesSinceStamp: string[];
+  reason: string | null;
+}
+
 /**
  * Validation tiers surfaced on every pack: focused task commands for `taskFiles`, and the aggregate
  * close commands that run once per sprint. `source: 'none'` when the project has no (valid) map.
@@ -112,12 +134,16 @@ export interface SprintValidation {
  */
 export interface ContextPackValidation {
   source: 'validation.json' | 'none';
+  /** Always-present concise hot-path rule for this pack's tier. */
+  policy: string;
   task: string[];
   matchedRules: string[];
   uncoveredFiles: string[];
   close: string[];
   /** Scope packs with an active sprint: proportional close validation; otherwise null. */
   sprint: SprintValidation | null;
+  /** Scope packs with an active sprint: the live close-validation stamp state; otherwise null. */
+  closeStamp: CloseValidationStampView | null;
   issues: string[];
 }
 

@@ -3,10 +3,12 @@ import { sprintJsonPath } from '../artifacts/paths';
 import { loadScopeSprint, verifyWrittenSprint } from '../artifacts/load-sprint';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, taskExecutionInfo } from '../core/status';
 import { KyroCoreError } from '../core/errors';
-import { dryRunFlag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
+import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
+import { setCliMachineResult } from '../core/cli-envelope';
 import { countClarificationMarkers } from '../core/analysis';
 import { resolveScope } from '../core/scope-resolution';
-import { emitToolCommandRun } from '../core/trace';
+import { emitGateApproved, emitToolCommandRun } from '../core/trace';
+import { buildNextTaskBrief, prepareSoloReview, printNextTaskBrief } from './review';
 import {
   TASK_DISPOSITION_KIND,
   TASK_DISPOSITION_TARGET_KIND,
@@ -34,6 +36,8 @@ export interface RecordEvidenceArgs {
   dispositionKind: TaskDispositionKind | null;
   reason: string | null;
   targetRaw: string | null;
+  /** Also run the checker and write its pass verdict in the same transaction. */
+  review?: boolean;
   dryRun: boolean;
   help: boolean;
 }
@@ -55,12 +59,33 @@ export function runRecordEvidenceCommand(rawArgs: string[]): void {
   if (args.summary.trim() === '') throw new KyroCoreError('INVALID_INPUT', '--summary is required and must be non-empty.', 'Describe what the task did.');
   if (args.validation.length === 0) throw new KyroCoreError('INVALID_INPUT', '--validation is required (repeatable).', 'Record the check(s) that prove the task, e.g. --validation "npm test -- demo".');
 
+  if (args.review) assertReviewFlagCombination(args);
+
   const scope = resolveScope(args.scope);
-  const { sprint, plan } = buildRecordEvidencePlan(scope, args);
+  const recorded = buildRecordEvidencePlan(scope, args);
+  const reviewed = args.review ? prepareSoloReview(scope, recorded.sprint, args.taskId) : null;
+  // The review plan is built on the evidence sprint, so its single write carries evidence and verdict.
+  const { sprint, plan } = reviewed && !reviewed.noop ? reviewed : recorded;
   const label = args.dispositionKind ? `disposition ${args.dispositionKind}` : args.status;
-  printPlan(`Record evidence for task ${args.taskId} (${label})`, plan);
+  printPlan(reviewed ? `Record evidence + review (pass) for task ${args.taskId}` : `Record evidence for task ${args.taskId} (${label})`, plan);
+  const nextTask = buildNextTaskBrief(sprint);
+  const recordedStatus = locateTask(sprint, args.taskId)?.task.status ?? args.status;
+  const report = (phase: 'preview' | 'applied'): void => setCliMachineResult(phase, {
+    outcome: phase,
+    scope,
+    taskId: args.taskId,
+    status: recordedStatus,
+    reviewed: reviewed !== null,
+    resumed: false,
+    affectedFiles: phase === 'applied' ? [sprintJsonPath(scope)] : [],
+    requiresConfirmation: false,
+    nextAction: sprint.handoff.nextAction,
+    nextTaskId: sprint.handoff.nextTaskId,
+    nextTask,
+  });
 
   if (args.dryRun) {
+    report('preview');
     console.log('Dry run complete. No files changed.');
     return;
   }
@@ -70,12 +95,25 @@ export function runRecordEvidenceCommand(rawArgs: string[]): void {
     status: args.status,
     ...(args.dispositionKind ? { disposition: args.dispositionKind } : {}),
   });
+  if (reviewed) emitToolCommandRun(scope, 'cli', 'review', { task: args.taskId, verdict: 'pass', requestDigest: reviewed.requestDigest });
   applyPlan(plan);
 
   verifyWrittenSprint(scope, 'record-evidence');
-  const located = locateTask(sprint, args.taskId);
-  const recordedStatus = located?.task.status ?? args.status;
-  console.log(`Evidence recorded for task ${args.taskId} (${args.dispositionKind ? `disposition ${args.dispositionKind}` : recordedStatus}). Next action: ${sprint.handoff.nextAction}.`);
+  if (reviewed) emitGateApproved(scope, 'checker', args.taskId);
+  report('applied');
+  console.log(reviewed
+    ? `Evidence recorded and task ${args.taskId} reviewed as pass. Next action: ${sprint.handoff.nextAction}.`
+    : `Evidence recorded for task ${args.taskId} (${args.dispositionKind ? `disposition ${args.dispositionKind}` : recordedStatus}). Next action: ${sprint.handoff.nextAction}.`);
+  printNextTaskBrief(nextTask);
+}
+
+function assertReviewFlagCombination(args: RecordEvidenceArgs): void {
+  if (args.dispositionKind) {
+    throw new KyroCoreError('INVALID_INPUT', '--review cannot be combined with --disposition.', 'A disposition is not reviewable work. Drop --review.');
+  }
+  if (args.status !== 'done') {
+    throw new KyroCoreError('INVALID_INPUT', '--review requires --status done.', 'Temporarily blocked work skips checker review. Drop --review.');
+  }
 }
 
 export function buildRecordEvidencePlan(scope: string, args: RecordEvidenceArgs): { sprint: SprintFile; plan: OperationPlan[] } {
@@ -275,6 +313,7 @@ const evidenceOption = (name: string, apply: (args: RecordEvidenceArgs, value: s
 const RECORD_EVIDENCE_FLAGS: readonly FlagSpec<RecordEvidenceArgs>[] = [
   helpFlag(),
   dryRunFlag(),
+  flag(['--review'], (a: RecordEvidenceArgs) => { a.review = true; }),
   evidenceOption('--kyro-scope', (a, v) => { a.scope = v; }),
   evidenceOption('--summary', (a, v) => { a.summary = v; }),
   evidenceOption('--validation', (a, v) => { a.validation.push(v); }),
@@ -322,10 +361,13 @@ function parseDispositionKind(value: string): TaskDispositionKind {
 }
 
 function printRecordEvidenceHelp(): void {
-  console.log(`Usage: kyro record-evidence <task> [--kyro-scope <scope>] --summary <text> --validation <text> [--validation <text> ...] [--file <path> ...] [--notes <text>] [--by <actor>] [--status done|blocked] [--disposition deferred|blocked|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--dry-run]
+  console.log(`Usage: kyro record-evidence <task> [--kyro-scope <scope>] --summary <text> --validation <text> [--validation <text> ...] [--file <path> ...] [--notes <text>] [--by <actor>] [--status done|blocked] [--disposition deferred|blocked|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]
 
 Writes task.evidence and sets task.status through the Kyro tool (no hand-edit of sprint.json).
 Without --disposition, status is done (default) or blocked and the handoff routes to review_task.
 With --disposition, unfinished work is recorded as deferred, blocked, superseded, or cancelled
-(never done/pass), and the handoff stays on execute_task. The checker verdict stays owned by kyro review.`);
+(never done/pass), and the handoff stays on execute_task. The checker verdict stays owned by kyro review.
+With --review (solo work; --status done, no --disposition), the same deterministic checker runs and
+evidence plus pass verdict are written in one transaction. Refused, writing nothing, when policy
+requires a separate checker or confirmation for review_task, or when the checker vetoes the pass.`);
 }

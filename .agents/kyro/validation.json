@@ -18,6 +18,21 @@
       ]
     },
     {
+      "id": "close-validation-stamp",
+      "paths": [
+        "src/cli/core/close-validation.ts",
+        "src/cli/core/git-capture.ts",
+        "src/cli/commands/close-validation.ts",
+        "scripts/check-close-validation-stamp.mjs"
+      ],
+      "commands": [
+        "npm run build",
+        "npm run check:close-validation-stamp",
+        "npm run check:qa-or-close",
+        "npm run check:sprint-git-traceability"
+      ]
+    },
+    {
       "id": "core",
       "paths": [
         "src/cli/core/**",
@@ -51,32 +66,6 @@
         "npm run check:reconcile",
         "npm run check:update",
         "npm run check:guardrails"
-      ]
-    },
-    {
-      "id": "work",
-      "paths": [
-        "src/cli/work/**",
-        "src/cli/commands/work.ts",
-        "internal/skills/organic-work/**"
-      ],
-      "commands": [
-        "npm run build",
-        "npm run check:work-brief-source",
-        "npm run check:work-contract",
-        "npm run check:work-plan",
-        "npm run check:work-execution",
-        "npm run check:work-evidence",
-        "npm run check:work-review",
-        "npm run check:work-lifecycle",
-        "npm run check:work-store",
-        "npm run check:work-isolation",
-        "npm run check:work-amend",
-        "npm run check:work-disposition",
-        "npm run check:work-closure",
-        "npm run check:work-promotion-contract",
-        "npm run check:work-promotion",
-        "npm run check:work-doctor"
       ]
     },
     {
@@ -123,6 +112,7 @@
         "npm run check:sprint-git-traceability",
         "npm run check:sprint-close-commit",
         "npm run check:close-handoff",
+        "npm run check:close-validation-stamp",
         "npm run check:close-policy-compatibility",
         "npm run check:scope-retire",
         "npm run check:lifecycle-replay"

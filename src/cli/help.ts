@@ -36,11 +36,10 @@ Usage:
   kyro recertify <subcommand>  Certify a remediated scope against re-verified evidence: preview, apply
   kyro status [mode]           Read-only scope progress, review debt, and debt report
   kyro close-sprint [options]  Checkpoint + close the active sprint (lossless, tool-owned)
+  kyro close-validation        Check, record, or clear the active sprint's close-validation stamp
   kyro clarify --from <file>   Tool-owned clarification resolution write
   kyro context-pack [options]  Emit a context package for a scope from sprint.json
   kyro capabilities [--json]   List supported tool-owned verbs (runtime handshake)
-  kyro work <subcommand>       Plan, execute, record evidence, and review isolated Work tasks
-  /kyro:work                   Explicit public Work workflow (supported host command/skill)
   kyro eval [options]          Run deterministic behavioral eval cases
   kyro mcp <subcommand>        Run or inspect the Kyro MCP server
   kyro trace [options]          Read or clear the append-only scope trace
@@ -99,25 +98,10 @@ Examples:
   kyro eval --json
   kyro trace --kyro-scope auth-refactor --tail 20
   kyro scope list
-  kyro work create --id sample-work --from brief.md
 `);
 }
 
 const COMMAND_HELP = new Map<string, () => string[]>([
-  ['work', () => [`Usage:
-  kyro work create --id <slug> --from <brief-or-idea> [--by <actor>] [--dry-run] [--json]
-  kyro work plan --work <slug> --from <proposal.json> --expect-revision <n> [--by <actor>] [--dry-run] [--json]
-  kyro work start|block|unblock --work <slug> --task Wn --expect-revision <n> [--by <actor>] [--dry-run] [--json]
-  kyro work record-evidence --work <slug> --task Wn --from <evidence.json> --expect-revision <n> --by <maker> [--dry-run] [--json]
-  kyro work review --work <slug> --task Wn --from <review.json> --verdict pass|fail --expect-revision <n> --by <checker> [--dry-run] [--json]
-  kyro work amend-task --work <slug> --task Wn --from <proposal.json> --reason <text> --expect-revision <n> --by <actor> [--dry-run] [--json]
-  kyro work amend-brief --work <slug> --from <brief.md> --reason <text> --expect-revision <n> --by <actor> [--dry-run] [--json]
-  kyro work dispose --work <slug> --task Wn --kind cancelled|superseded --reason <text> --expect-revision <n> --by <actor> [--replacement-task Wn] [--dry-run] [--json]
-  kyro work close --work <slug> --outcome completed|stopped --reason <text> --expect-revision <n> --by <actor> [--dry-run | --yes] [--json]
-  kyro work reopen --work <slug> --reason <text> --expect-revision <n> --by <actor> [--dry-run | --yes] [--json]
-  kyro work promote --work <slug> --to-scope <new-forge-scope> --expect-revision <n> --by <actor> [--dry-run | --yes] [--json]
-  kyro work status|context-pack --work <slug> [--task Wn] [--json]
-  Promotion carries no approval into Forge and never turns a Work pass into Forge QA. An interrupted promotion blocks other mutations; status prints the exact retry. The complete target directory is published atomically; status and doctor verify its initial origin copy, reciprocal link, and current Forge shape. Later Forge progress does not change the origin digest. Until the installed runtime gains work, use the workspace build (node dist/cli.js).`]],
   ['install', () => [`Usage: kyro install [--agent ${implementedAgents()}] --scope workspace [--init-workspace|--no-init-workspace] [--integrations] [--dry-run] [--yes]`]],
   ['adapters', () => [`Usage: kyro adapters list | enable|disable <${implementedAgents()}> [--integrations] [--json] [--dry-run]`, 'Disable preserves canonical ~/.agents/skills skills shared by Codex, Pi, and OpenCode.']],
   ['detect', () => [`Usage: kyro detect [--agent ${implementedAgents()}] [--json]`]],
@@ -127,7 +111,7 @@ const COMMAND_HELP = new Map<string, () => string[]>([
   ['recertify', () => ['Usage: kyro recertify preview|apply --manifest <path> [--kyro-scope <scope>] [--json] (apply requires --yes)']],
   ['status', () => ['Usage: kyro status [brief|full|debt] [--kyro-scope <scope>] [--json]']],
   ['analyze', () => ['Usage: kyro analyze [--matrix] [--kyro-scope <scope>] [--json]']],
-  ['record-evidence', () => ['Usage: kyro record-evidence <task> [--kyro-scope <scope>] --summary <text> --validation <text> [--validation <text> ...] [--file <path> ...] [--notes <text>] [--by <actor>] [--status done|blocked] [--disposition deferred|blocked|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--dry-run]']],
+  ['record-evidence', () => ['Usage: kyro record-evidence <task> [--kyro-scope <scope>] --summary <text> --validation <text> [--validation <text> ...] [--file <path> ...] [--notes <text>] [--by <actor>] [--status done|blocked] [--disposition deferred|blocked|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]']],
   ['plan', () => ['Usage: kyro plan --from <file> [--kyro-scope <scope>] [--dry-run] | plan --update-active --from <file> --kyro-scope <scope> (--dry-run | --digest <sha256> --yes). Run kyro plan --help for input shapes.']],
   ['review', () => ['Usage: kyro review <task> [--kyro-scope <scope>] [--verdict pass|fail] [--checked-criterion <text>] [--finding severity:detail] [--by <actor>] [--dry-run] [--yes]']],
   ['debt', () => [`Usage:
@@ -143,6 +127,11 @@ const COMMAND_HELP = new Map<string, () => string[]>([
   ['adr', () => ['Usage: kyro adr add --title <text> --context <text> --decision <text> --consequence <text> [--consequence ...] --alternative <text> [--alternative ...] [--id ADR-0001] [--status accepted|proposed|rejected|superseded] [--date YYYY-MM-DD] [--kyro-scope <scope>] [--dry-run]']],
   ['rule', () => ['Usage: kyro rule add --rule <text> [--tag <tag> ...] [--id <id>] [--global] [--kyro-scope <scope>] [--dry-run]']],
   ['close-sprint', () => ['Usage: kyro close-sprint [--kyro-scope <scope>] [--outcome shipped|completed|partial|abandoned] [--note <text>] [--summary <text>] [--recommendation <text>] [--learning <text>] [--dry-run] [--yes]']],
+  ['close-validation', () => [`Usage:
+  kyro close-validation [--kyro-scope <scope>] [--json]                 Check the stamp (read-only)
+  kyro close-validation --record --command <cmd> [--command <cmd> ...] [--status ran|reused|deferred|not_configured|pending] [--note <text>] [--kyro-scope <scope>] [--dry-run] [--json]
+  kyro close-validation --clear [--kyro-scope <scope>] [--dry-run] [--json]
+Record only after the commands passed on the current tree. Kyro stores them with a git fingerprint of everything outside .agents/kyro/; it does not run them. --status defaults to ran.`]],
   ['context-pack', () => ['Usage: kyro context-pack [--kyro-scope <scope>] [--task <id>] [--verbosity concise|detailed] [--json]']],
   ['eval', () => ['Usage: kyro eval [--case <id>] [--tag <tag>] [--agent <name>] [--json] [--list] [--keep-sandbox]', 'Exit codes: 0 all passed; 1 expectation failed; 2 harness error.']],
   ['mcp', () => ['Usage: kyro mcp serve | tools']],

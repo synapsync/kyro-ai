@@ -49,7 +49,7 @@
             "context": "What the executor must know before starting: existing patterns, constraints, gotchas.",
             "acceptance_criteria": [
               "Criterion 1 — verifiable, not vague.",
-              "Criterion 2 — maps to a concrete check (tsc, jest, grep, manual)."
+              "Criterion 2 — maps to a focused check on touched files (e.g. node --test test/feature.test.mjs, tsc --noEmit)."
             ],
             "depends_on": [],
             "scenario_refs": [],
@@ -64,7 +64,7 @@
     "definitionOfDone": [
       "All tasks have status done with evidence.",
       "All tasks have a passing verdict.",
-      "Quality gates pass (tsc, lint, tests)."
+      "Proportional close validation passes on the clean final state."
     ]
   },
 
