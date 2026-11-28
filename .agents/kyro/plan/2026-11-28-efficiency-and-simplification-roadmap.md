@@ -6,7 +6,7 @@
 - **Target release:** `7.0.0` (owner-confirmed major version for `kyro work` removal and architecture streamlining)
 - **Implementer model:** Claude Sonnet 5.5 (`providerInstanceId: "claudeAgent"`, `model: "claude-sonnet-5-5"`, `options: { "effort": "medium" }`) via `delegate_task`
 - **Certifier (QA & Code Quality):** Orchestrator (independent verification on every phase)
-- **Status:** Phase 1 certified — awaiting `GO` for Phase 2
+- **Status:** Phase 2 certified — awaiting `GO` for Phase 3
 
 This document is the single source of truth for making Kyro fast, lean, cost-efficient, and free of deadweight ceremony. Any session can resume from the **Status board** and **How to work a phase** without prior chat history.
 
@@ -39,7 +39,7 @@ This document is the single source of truth for making Kyro fast, lean, cost-eff
 | # | Phase | Status | Certified | Evidence |
 |---|-------|--------|-----------|----------|
 | 1 | Eliminate `Kyro Work` (`organic-work`) and prune legacy projections | `certified` | 2026-11-28 | QA log Phase 1 (`+318 / -7,637` lines across 74 files; 22/22 checks + 150/150 artifact doctor checks green) |
-| 2 | Map-less aggregate-suite detection, plan-time gate, and hot-path validation policy | `pending` | — | — |
+| 2 | Map-less aggregate-suite detection, plan-time gate, and hot-path validation policy | `certified` | 2026-11-28 | QA log Phase 2 (13/13 checks + `map.integration` scoped-runner hardening green; `plan.ts` 982 lines) |
 | 3 | Cryptographic `close-validation` stamp and zero-redundancy QA / re-QA | `pending` | — | — |
 | 4 | Execution ceremony reduction: cohesive sizing, `--review` fast path, inline next-task brief, and gate friction fixes | `pending` | — | — |
 | 5 | Prompt diet, single-turn startup preflight, and repo-convention attention recovery | `pending` | — | — |
@@ -299,4 +299,21 @@ Measured across `bench8` (36 runs), `bench9` (52 sessions, 4-session brownfield 
   - `node dist/cli.js doctor --tokens`: **exit 0** (all fail-closed ceilings pass; `AGENTS` block down to `101/150` words).
   - `node dist/cli.js doctor --artifacts`: **exit 0** (**150 PASS, 0 WARN, 0 FAIL** across all 13 historical scopes including `.agents/kyro/scopes/organic-work`).
   - Zero `organic-work` or `src/cli/work` references remain in `src/`, `commands/`, `internal/`, `WORKFLOW.yaml`, or `package.json`.
+- **Verdict:** **APPROVED / CERTIFIED**.
+
+### Phase 2, round 1 — 2026-11-28 — certified
+
+- **Implementer:** Claude Sonnet 5.5 (`effort: medium`) in delegated task `node:delegated-task:command%3Amcp%3A97af04e0-f058-48c7-a49d-badb079f23a1%3Adelegate-task%3Af72cfb7c-7823-42bf-ba69-cd0c9098e9ee`.
+- **Footprint & Code Quality Audit:**
+  - Modified 8 files (`src/cli/core/validation.ts` 439 lines, `src/cli/commands/plan.ts` 982 lines `< 1,000` guardrail ceiling, `src/cli/commands/context-pack.ts`, `src/cli/types/context-pack.ts`, `internal/skills/sprint-forge/assets/templates/sprint.json`, `docs/validation-tiers.md`, `CHANGELOG.md`, `scripts/check-validation-tiers.mjs`).
+  - Declarative `TEST_RUNNERS` table in `validation.ts` parses command boundaries and left-to-right flags/positional arguments cleanly (stopping at the first prose word so `"npm test passes for src/orders.ts"` is flagged while `"npm test test/orders.test.mjs"` and `"node --test test/orders.test.mjs"` are not).
+  - `inferWorkspaceValidation()` reads `package.json`, `pyproject.toml`/`pytest.ini`, `Cargo.toml`, and `go.mod` synchronously without spawning processes and injects stack-aware `validation.policy` into every `context-pack`.
+  - `kyro plan --from` and `kyro plan --update-active` surface `⚠ [validation-tier]` advisories on stdout and `data.warnings` in JSON (both `--dry-run` and apply) before task execution begins.
+- **Orchestrator QA Hardening Applied Direct:**
+  - Fixed a real false-positive interaction between `map.integration` and scoped runner arguments in `aggregateValidationMentions` (`src/cli/core/validation.ts:251`): when `validation.json` lists an unscoped runner in `integration` (e.g. `"npm test"` or `"pytest"`), `mentionsCommand` previously prefix-matched `"npm test -- test/orders.test.mjs"` and `"pytest tests/test_orders.py"`. Delegated built-in unscoped runners to `unscopedRunnerMentions` and added `--testPathPattern`, `--testPathPatterns`, and `--only` to `PACKAGE_RUNNER.scopeFlags`.
+  - Added regression assertions for `integration: ['npm test', 'pytest']` with scoped vs. unscoped criteria in `scripts/check-validation-tiers.mjs`.
+- **Independent Verification Evidence:**
+  - `npm run build` + 13 check suites (`typecheck`, `check:dist`, `check:links`, `check:runtime-artifacts`, `check:token-budgets`, `check:analyze-metadata`, `check:mcp`, `check:guardrails`, `check:adapter-links`, `check:validation-tiers`, `check:plan`, `check:active-plan`, `check:eval`): **13/13 PASS**.
+  - Post-hardening re-run (`typecheck`, `check:dist`, `check:guardrails`, `check:validation-tiers`, `check:plan`, `check:active-plan`): **6/6 PASS**.
+  - `node dist/cli.js doctor --tokens` and `node dist/cli.js doctor --artifacts`: **exit 0** (150 PASS, 0 WARN, 0 FAIL).
 - **Verdict:** **APPROVED / CERTIFIED**.
