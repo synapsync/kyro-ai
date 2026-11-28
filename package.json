@@ -30,6 +30,7 @@
     "check:lossless-checkpoints": "node scripts/check-lossless-checkpoints.mjs",
     "check:sprint-git-traceability": "node scripts/check-sprint-git-traceability.mjs",
     "check:sprint-close-commit": "node scripts/check-sprint-close-commit.mjs",
+    "check:close-validation-stamp": "node scripts/check-close-validation-stamp.mjs",
     "check:lens-remediation-fixture": "node scripts/check-lens-remediation-fixture.mjs",
     "check:lens-debt-contract": "node scripts/check-lens-debt-contract.mjs",
     "check:verification-states": "node scripts/check-verification-states.mjs",

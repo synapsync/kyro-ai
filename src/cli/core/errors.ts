@@ -49,6 +49,10 @@ export type KyroErrorCode =
   | 'BLOCKED_DISPOSITION_DEPRECATED'
   /** Close refused because an unfinished task has no typed disposition. */
   | 'UNDISPOSED_TASKS'
+  /** Close refused because files changed after close validation was stamped. */
+  | 'STALE_CLOSE_VALIDATION'
+  /** An operation that needs a git repository with at least one commit could not capture it. */
+  | 'GIT_UNAVAILABLE'
   /** A defined, parseable operation this runtime can prepare or preview but deliberately not apply. */
   | 'UNSUPPORTED_OPERATION'
   | 'INTERNAL';

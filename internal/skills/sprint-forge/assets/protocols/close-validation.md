@@ -12,4 +12,6 @@ Proportional to the sprint's change. The aggregate (`integration`) runs at the i
    - `not configured` (`integration: []`; never satisfies an escalation);
    - `pending: no integration mechanism identified` (with the real boundary, e.g. before release).
 
+5. **Stamp** the tested tree once the selected commands pass: `{{KYRO_CLI}} close-validation --kyro-scope <scope> --record --command "<cmd>" [--status ran|reused|deferred|not_configured|pending] [--note "..."]` (needs git with a commit; otherwise rely on the note). `context-pack` reports it as `validation.closeStamp`. While `valid`, reuse it instead of rerunning. When `stale` (files outside `.agents/kyro/` or HEAD changed; close then refuses with `STALE_CLOSE_VALIDATION`), run checks for `changedFilesSinceStamp`, broaden per step 3, and record again. Never record commands that did not pass on this tree.
+
 A failing selected command blocks close until fixed or explicitly carried as debt.

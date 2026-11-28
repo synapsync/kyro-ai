@@ -93,11 +93,13 @@ When routing reports `qa_or_close`:
 
 Once per sprint, follow the runtime's `sprint-forge/assets/protocols/close-validation.md`: reconcile the sprint's changes with git (`context-pack --sprint-file`), run `validation.sprint.commands` plus applicable task-created checks and focused checks for uncovered files, broaden with reason, and record the integration status in the close note. The aggregate runs at close only when declared in `close`, escalated, or justified. A failure blocks close.
 
+After it passes, stamp the tree: `{{KYRO_CLI}} close-validation --kyro-scope <scope> --record --command "<cmd>" [--status ran|reused|deferred]`. Reuse a `validation.closeStamp` that is `valid`; when `stale`, run checks for `changedFilesSinceStamp` and record again.
+
 ## Sprint close (USER GATE)
 
 When routing reports `close_sprint`, or QA-or-close has selected the close path:
 
-1. Run **Close validation** unless it already passed on this state in QA-or-close. Verify completeness with `{{KYRO_CLI}} status full --kyro-scope <scope>`: no pending tasks, no missing evidence or verdicts, no unresolved critical findings.
+1. Run **Close validation** unless it already passed on this state in QA-or-close (`validation.closeStamp.status` is `valid`). Verify completeness with `{{KYRO_CLI}} status full --kyro-scope <scope>`: no pending tasks, no missing evidence or verdicts, no unresolved critical findings.
 2. **Ask the user for explicit approval.** Closing a sprint is a lifecycle gate — never proceed past it on your own.
 3. On approval: `{{KYRO_CLI}} close-sprint --kyro-scope <scope> --yes`. Never null `activeSprint` by hand. Confirm the CLI reports a successful close.
 

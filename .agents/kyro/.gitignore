@@ -6,3 +6,4 @@ kyro.json
 kyro.json.migrated
 .kyro-state-writer.lock
 .kyro-state-writer.lock/
+scopes/*/close-validation.json

@@ -17,7 +17,8 @@ export interface GitHead {
 const KYRO_DIR = '.agents/kyro/';
 const GIT_TIMEOUT_MS = 10_000;
 
-function git(cwd: string, args: string[]): string | null {
+/** Bounded, shell-free git call; null on any failure. */
+export function runGit(cwd: string, args: string[]): string | null {
   try {
     return execFileSync('git', args, {
       cwd,
@@ -33,39 +34,49 @@ function git(cwd: string, args: string[]): string | null {
 
 /** HEAD commit and branch, or null when there is no repository, no commit, or git fails. */
 export function readGitHead(cwd = process.cwd()): GitHead | null {
-  const commit = git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])?.trim();
+  const commit = runGit(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])?.trim();
   if (!commit || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) return null;
   // symbolic-ref exits 1 for a detached HEAD.
-  const branch = git(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD'])?.trim() || null;
+  const branch = runGit(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD'])?.trim() || null;
   return { branch, commit };
 }
 
 /**
- * True when tracked or untracked non-ignored files outside Kyro-managed paths have uncommitted
- * changes. Kyro-managed: the workspace's `.agents/kyro/` and the state-writer lock (and its
- * reclaim leftovers) at the workspace root, held while a close runs. Null when git cannot answer.
+ * Kyro-managed paths, relative to the repository root: the workspace's `.agents/kyro` and the
+ * state-writer lock (its contents and `.reclaim-*` leftovers) at the workspace root.
  */
-export function hasUncommittedChangesOutsideKyro(cwd = process.cwd()): boolean | null {
-  const prefix = git(cwd, ['rev-parse', '--show-prefix']);
-  if (prefix === null) return null;
-  const workspacePrefix = prefix.trim();
+export function isKyroManagedPath(path: string, workspacePrefix: string): boolean {
   const kyroDir = `${workspacePrefix}${KYRO_DIR}`;
-  // Covers the lock itself, its contents, and `.reclaim-*` leftovers from a stale-lock reclaim.
-  const lockPrefix = `${workspacePrefix}${STATE_WRITER_LOCK}`;
+  return path === kyroDir.slice(0, -1) || path.startsWith(kyroDir) || path.startsWith(`${workspacePrefix}${STATE_WRITER_LOCK}`);
+}
+
+/**
+ * Repository-relative paths of tracked or untracked non-ignored files outside Kyro-managed paths
+ * that have uncommitted changes. Null when git cannot answer.
+ */
+export function listChangesOutsideKyro(cwd = process.cwd()): string[] | null {
+  const prefix = runGit(cwd, ['rev-parse', '--show-prefix']);
+  if (prefix === null) return null;
   // --no-optional-locks: status must not refresh .git/index, so capture stays read-only.
-  const status = git(cwd, ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']);
+  const status = runGit(cwd, ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']);
   if (status === null) return null;
   // Entries are "XY <path>" separated by NUL; paths are relative to the repository root.
   return status
     .split('\0')
     .filter((entry) => entry.length > 3)
     .map((entry) => entry.slice(3))
-    .some((path) => !path.startsWith(kyroDir) && !path.startsWith(lockPrefix));
+    .filter((path) => !isKyroManagedPath(path, prefix.trim()));
+}
+
+/** True when anything outside Kyro-managed paths is uncommitted. Null when git cannot answer. */
+export function hasUncommittedChangesOutsideKyro(cwd = process.cwd()): boolean | null {
+  const changes = listChangesOutsideKyro(cwd);
+  return changes === null ? null : changes.length > 0;
 }
 
 /** Why capture returned null, in the same words for plan and close output. */
 export function describeMissingGitCapture(cwd = process.cwd()): string {
-  if (git(cwd, ['rev-parse', '--is-inside-work-tree'])?.trim() !== 'true') return 'not a git repository, or git is unavailable';
+  if (runGit(cwd, ['rev-parse', '--is-inside-work-tree'])?.trim() !== 'true') return 'not a git repository, or git is unavailable';
   if (!readGitHead(cwd)) return 'no commits yet';
   return 'git status failed or timed out';
 }

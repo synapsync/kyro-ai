@@ -37,6 +37,22 @@ aggregate suite after every task nor pay it as a fixed cost on every sprint. The
   mechanism exists), `not configured`, or `pending: no integration mechanism identified`. Kyro neither
   runs nor verifies CI.
 
+## Close-validation stamp
+
+After close validation passes, `kyro close-validation --record --command "<cmd>"` stamps the tested tree so
+QA, re-QA and close can reuse the result instead of running the suite again. Command reference:
+[cli.md](cli.md#close-validation-stamp-kyro-close-validation).
+
+| `validation.closeStamp.status` | Meaning | What to do |
+|--------------------------------|---------|------------|
+| `valid` | HEAD and every file outside `.agents/kyro/` match the stamp | Reuse `commands`; do not rerun the aggregate. At most targeted single-file probes |
+| `stale` | Something changed after the record | Run focused checks for `changedFilesSinceStamp`, broaden only for an `escalate` or cross-cutting change, record again. Close refuses until then |
+| `missing` | No stamp for the active sprint | No reusable proof; run close validation and record it |
+| `unavailable` | A stamp exists but git cannot be read | No reusable proof; close is not blocked |
+
+The stamp records what the caller says passed: Kyro does not run or verify the commands, and a `valid`
+stamp proves only that the tree is unchanged since then. `integrationStatus` says whether the aggregate ran.
+
 ## `.agents/kyro/validation.json`
 
 Optional and project-owned (commit it with `project.json`):

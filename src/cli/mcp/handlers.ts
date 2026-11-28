@@ -3,6 +3,7 @@ import { runDoctorChecks } from '../commands/doctor';
 import { inspectScope } from '../commands/artifact-doctor';
 import { buildContextPack } from '../commands/context-pack';
 import { buildClosePlan, finalizeClose, postCloseContext, type CloseSprintArgs, type PostCloseContext } from '../commands/close-sprint';
+import { discardCloseValidationStamp } from '../core/close-validation';
 import { applySprintCloseTransaction } from '../checkpoints/sprint-close';
 import { buildRepairPlan } from '../commands/repair';
 import { planRemediation } from '../remediation/plan';
@@ -129,6 +130,7 @@ function closeSprintTool(args: Record<string, unknown>): unknown {
   emitToolCommandRun(scope, 'mcp', 'close_sprint', { outcome: transaction.checkpoint.close.outcome });
   const applied = applySprintCloseTransaction(transaction);
   const writtenSprint = verifyWrittenSprint(scope, 'close_sprint', { remedy: `Snapshot preserves the sprint at ${snapshotPath}.` });
+  discardCloseValidationStamp(scope);
   emitTraceEvent({
     v: 1,
     ts: new Date().toISOString(),

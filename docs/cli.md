@@ -545,6 +545,22 @@ again with its new digest. `abandoned` records an intentional whole-sprint disca
 such work as `shipped` or `completed`. Each cancellation, close, and irreversible retirement has its
 own human gate.
 
+## Close-validation stamp (`kyro close-validation`)
+
+```text
+kyro close-validation [--kyro-scope <scope>] [--json]
+kyro close-validation --record --command <cmd> [--command <cmd> ...] [--status ran|reused|deferred|not_configured|pending] [--note <text>] [--kyro-scope <scope>] [--dry-run]
+kyro close-validation --clear [--kyro-scope <scope>] [--dry-run]
+```
+
+Without `--record` or `--clear` the command is read-only and takes no writer lock. It reports `valid`, `stale`, `missing` or `unavailable` (also in scope `context-pack` as `validation.closeStamp`) and always exits `0` for a readable scope.
+
+`--record` writes `.agents/kyro/scopes/<scope>/close-validation.json` for the active sprint (`NO_ACTIVE_SPRINT` otherwise). It requires a git repository with at least one commit (`GIT_UNAVAILABLE`) and at least one `--command`; `--status` defaults to `ran`. Kyro stores the commands you name and never runs them.
+
+The fingerprint is HEAD plus the contents of every tracked or untracked, non-ignored path that differs from HEAD, excluding the workspace's `.agents/kyro/` and the writer lock. Kyro state changes (debt, rules, evidence — including commits that touch only `.agents/kyro/`) therefore keep the stamp `valid`. Editing, adding or deleting any other file, or moving HEAD across non-Kyro changes (including committing previously uncommitted validated changes), makes it `stale`; `changedFilesSinceStamp` lists repository-relative paths. Git-ignored files are not covered. A dirty submodule or nested repository is compared by its own fingerprint.
+
+`close-sprint` (CLI and MCP) refuses a new close with `STALE_CLOSE_VALIDATION` while the stamp is `stale`, writing nothing. `--outcome abandoned` (`aborted`) and retries of an existing checkpoint are not gated, and `missing` or `unavailable` never block. A successful close removes the file. The stamp is local and ephemeral: it is ignored by `.agents/kyro/.gitignore` (existing workspaces get the entry from `kyro sync` or `kyro install`) and is never part of `sprint.json` or a checkpoint.
+
 ## Runtime capability handshake (`kyro capabilities`)
 
 `kyro capabilities [--json]` lists the tool-owned verbs this CLI exposes plus its version. The orchestrator runs it at forge start: a missing verb — or an `UNKNOWN_COMMAND` failure on the command itself — means the installed runtime predates the skill assets and the forge must abort with an upgrade request instead of improvising hand-edits. `kyro doctor` probes the installed runtime with the same handshake (`CLI capabilities` check).

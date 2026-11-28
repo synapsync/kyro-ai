@@ -7,7 +7,8 @@ export type { SprintCloseIdentity, SprintCloseInputs, SprintClosePaths, SprintCl
 export type { ScopeVerificationState, ScopeVerification, RemediationAnchor, CertificationAnchor, CertificationEvidenceKyroVerdictSource, CertificationEvidenceExternalArtifactSource, CertificationEvidenceSource, CertificationEvidence, CertificationVerdict, CertificationProvenance, ScopeRecertificationV1 } from './types/certification';
 export type { KyroManifest, CliOptions, ContextPackMode, PackVerbosity, BudgetClassId, ReasoningTier, BudgetClassDefinition, BudgetManifest, OperationPlan, OperationProjectionResult } from './types/cli-runtime';
 export type { GuardedOperation, GuardLevel, GuardDecisionKind, EnforcementTier, PolicyOperationRule, PolicyDefinition, MakerCheckerPolicy, PolicyIssue, GuardContext, GuardDecision, TraceEventType, TraceEventBase, TraceEvent, AnalysisSeverity, AnalysisFinding, CheckResult } from './types/guard-trace';
-export type { ContextPackConvention, ContextPackAdr, NextTaskReview, ContextPackCliRecipe, ContextPackReopen, ContextPackExecutionSummary, ValidationTaskRule, ValidationMap, SprintValidationFileSource, SprintValidationFile, SprintValidation, ContextPackValidation, ContextPackOutput } from './types/context-pack';
+export type { ContextPackConvention, ContextPackAdr, NextTaskReview, ContextPackCliRecipe, ContextPackReopen, ContextPackExecutionSummary, ValidationTaskRule, ValidationMap, SprintValidationFileSource, SprintValidationFile, SprintValidation, IntegrationValidationStatus, CloseValidationStampView, ContextPackValidation, ContextPackOutput } from './types/context-pack';
+export { INTEGRATION_VALIDATION_STATUSES } from './types/context-pack';
 
 
 /**

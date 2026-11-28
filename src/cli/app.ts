@@ -124,6 +124,11 @@ export async function runCli(): Promise<void> {
     return;
   }
 
+  if (command === 'close-validation') {
+    (require('./commands/close-validation') as typeof import('./commands/close-validation')).runCloseValidationCommand(args);
+    return;
+  }
+
   if (command === 'status') {
     (require('./commands/status') as typeof import('./commands/status')).runStatusCommand(args);
     return;
@@ -188,6 +193,8 @@ function isMutatingInvocation(command: string, args: string[]): boolean {
   // close-sprint owns its lock after interactive confirmation so prompts never block writers.
   // install owns a post-prompt lock and rebuilds its plan from fresh state.
   if (['sync', 'uninstall', 'repair', 'remediate', 'recertify', 'review', 'record-evidence', 'plan', 'debt', 'add-emergent', 'scenario', 'clarify', 'adr', 'rule'].includes(command)) return true;
+  // A plain close-validation status check stays lock-free.
+  if (command === 'close-validation') return args.includes('--record') || args.includes('--clear');
   if (command === 'scope' && args[0] === 'set-active') return true;
   if (command === 'scope' && args[0] === 'retire' && args.includes('--yes')) return true;
   if (command === 'scope' && args[0] === 'discard' && args.includes('--yes')) return true;

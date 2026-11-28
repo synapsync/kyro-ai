@@ -72,6 +72,7 @@ export const STEPS = [
   { name: 'check:git-trackability', est: 9 },
   { name: 'check:token-budgets', est: 0 },
   { name: 'check:close-handoff', est: 1 },
+  { name: 'check:close-validation-stamp', est: 11 },
   { name: 'check:record-evidence', est: 7 },
   { name: 'check:debt', est: 6 },
   { name: 'check:scope-debt-closure', est: 20 },

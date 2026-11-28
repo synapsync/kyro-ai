@@ -7,6 +7,7 @@ export const CLI_COMMANDS = [
   'review',
   'repair',
   'close-sprint',
+  'close-validation',
   'clarify',
   'context-pack',
   'scope',

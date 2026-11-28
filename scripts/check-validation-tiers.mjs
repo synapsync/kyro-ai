@@ -88,7 +88,7 @@ const taskPack = (root) => json(root, ['context-pack', '--kyro-scope', 'demo', '
 const tierFindings = (root) => json(root, ['analyze', '--kyro-scope', 'demo', '--json']).findings.filter((f) => f.category === 'validation-tier');
 
 const policyFor = (example) => `Task tier: run ONLY focused test files for the code you changed${example ? ` (e.g. \`${example}\`)` : ''}; never run the full test suite per task unless cross-cutting. Run the full suite once on the clean final state before close.`;
-const NONE = { source: 'none', policy: policyFor(null), task: [], matchedRules: [], uncoveredFiles: [], close: [], sprint: null, issues: [] };
+const NONE = { source: 'none', policy: policyFor(null), task: [], matchedRules: [], uncoveredFiles: [], close: [], sprint: null, closeStamp: null, issues: [] };
 const loaded = (map) => ({ map: full(map), issues: [] });
 
 check('no map: pack reports source none, no commands, no warning', () => {

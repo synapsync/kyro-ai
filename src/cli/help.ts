@@ -36,6 +36,7 @@ Usage:
   kyro recertify <subcommand>  Certify a remediated scope against re-verified evidence: preview, apply
   kyro status [mode]           Read-only scope progress, review debt, and debt report
   kyro close-sprint [options]  Checkpoint + close the active sprint (lossless, tool-owned)
+  kyro close-validation        Check, record, or clear the active sprint's close-validation stamp
   kyro clarify --from <file>   Tool-owned clarification resolution write
   kyro context-pack [options]  Emit a context package for a scope from sprint.json
   kyro capabilities [--json]   List supported tool-owned verbs (runtime handshake)
@@ -126,6 +127,11 @@ const COMMAND_HELP = new Map<string, () => string[]>([
   ['adr', () => ['Usage: kyro adr add --title <text> --context <text> --decision <text> --consequence <text> [--consequence ...] --alternative <text> [--alternative ...] [--id ADR-0001] [--status accepted|proposed|rejected|superseded] [--date YYYY-MM-DD] [--kyro-scope <scope>] [--dry-run]']],
   ['rule', () => ['Usage: kyro rule add --rule <text> [--tag <tag> ...] [--id <id>] [--global] [--kyro-scope <scope>] [--dry-run]']],
   ['close-sprint', () => ['Usage: kyro close-sprint [--kyro-scope <scope>] [--outcome shipped|completed|partial|abandoned] [--note <text>] [--summary <text>] [--recommendation <text>] [--learning <text>] [--dry-run] [--yes]']],
+  ['close-validation', () => [`Usage:
+  kyro close-validation [--kyro-scope <scope>] [--json]                 Check the stamp (read-only)
+  kyro close-validation --record --command <cmd> [--command <cmd> ...] [--status ran|reused|deferred|not_configured|pending] [--note <text>] [--kyro-scope <scope>] [--dry-run] [--json]
+  kyro close-validation --clear [--kyro-scope <scope>] [--dry-run] [--json]
+Record only after the commands passed on the current tree. Kyro stores them with a git fingerprint of everything outside .agents/kyro/; it does not run them. --status defaults to ran.`]],
   ['context-pack', () => ['Usage: kyro context-pack [--kyro-scope <scope>] [--task <id>] [--verbosity concise|detailed] [--json]']],
   ['eval', () => ['Usage: kyro eval [--case <id>] [--tag <tag>] [--agent <name>] [--json] [--list] [--keep-sandbox]', 'Exit codes: 0 all passed; 1 expectation failed; 2 harness error.']],
   ['mcp', () => ['Usage: kyro mcp serve | tools']],

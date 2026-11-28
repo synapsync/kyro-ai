@@ -7,7 +7,7 @@ The active sprint has completed task-level maker/checker review. Ask the user wh
 ## Inputs
 
 1. Read `.agents/kyro/scopes/{scope}/sprint.json` only after routing here. Confirm every phase and emergent task is `done` with a passing task verdict and no disposition.
-2. Load `../protocols/close-validation.md` and run close validation (reconcile with git, then `validation.sprint`). Run `{{KYRO_CLI}} analyze --kyro-scope {scope}`. Do not offer close while CRITICAL or HIGH findings remain.
+2. Load `../protocols/close-validation.md` and run close validation (reconcile with git, then `validation.sprint`); skip it when `context-pack` `validation.closeStamp.status` is `"valid"`, and on a re-QA return use the delta rule below. After it passes, and before offering QA or close, record the stamp: `{{KYRO_CLI}} close-validation --kyro-scope {scope} --record --command "<cmd>" [--command "<cmd>" ...] [--status ran|reused|deferred]` (`--status` is the integration status; `not_configured` and `pending` are also accepted). Run `{{KYRO_CLI}} analyze --kyro-scope {scope}`. Do not offer close while CRITICAL or HIGH findings remain.
 3. Keep the current-session flag `qaRemediationPending` in orchestration context only. It is deliberately not persisted in Kyro state. Also inspect existing handoff/evidence notes for a known re-QA obligation carried through an active-plan update; recover its prior report or ask when ambiguous. Notes are workflow provenance, not a stored QA certificate.
 
 ## Initial decision
@@ -47,9 +47,10 @@ After materialization, obey the new `context-pack` route and execute/review corr
 When all corrective tasks pass and routing returns to `qa_or_close` while `qaRemediationPending` is true:
 
 1. Do **not** offer close without QA again.
-2. Invoke `kyro qa <scope>` immediately.
-3. Repeat remediation and re-QA until the result is `APPROVED` or `APPROVED WITH NOTES`, or until blocked on a user decision.
-4. Clear the in-memory flag only after an approving result, then continue to `close-sprint.md`.
+2. Check `context-pack` `validation.closeStamp`. If `"stale"`, run focused checks covering `changedFilesSinceStamp`, broadening to `integration` only if an `escalate` or cross-cutting boundary was touched, then re-record with `close-validation --record`. If `"missing"`, run close validation and record it. Do not rerun checks a `"valid"` stamp covers.
+3. Invoke `kyro qa <scope>` immediately.
+4. Repeat remediation and re-QA until the result is `APPROVED` or `APPROVED WITH NOTES`, or until blocked on a user decision.
+5. Clear the in-memory flag only after an approving result, then continue to `close-sprint.md`.
 
 If the session ends, the flag is lost by design; do not claim that QA history is persisted. A fresh session presents the initial QA-or-close decision again only when no prior re-QA obligation is known from the available report or existing notes. A known obligation must be resolved, not silently discarded. If an approval cannot be recovered, repeat the already-required QA or ask the user; do not invent one.
 

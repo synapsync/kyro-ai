@@ -47,6 +47,7 @@ export const KYRO_PROJECT_GITIGNORE_ENTRIES = [
   'kyro.json.migrated',
   '.kyro-state-writer.lock',
   '.kyro-state-writer.lock/',
+  'scopes/*/close-validation.json',
 ] as const;
 
 export function buildInstallPlan(agents: Agent[], scope: InstallScope, projectedEntries: ReadonlyMap<string, KyroScopeEntry> = new Map(), integrations = false): OperationPlan[] {

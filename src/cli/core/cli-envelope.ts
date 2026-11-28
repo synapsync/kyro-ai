@@ -163,6 +163,7 @@ function isMutating(argv: string[]): boolean {
   const command = argv[0] ?? '';
   if (!TOOL_OWNED_VERBS.includes(command as (typeof TOOL_OWNED_VERBS)[number])) return false;
   if (READ_ONLY_VERBS.has(command)) return false;
+  if (command === 'close-validation') return argv.includes('--record') || argv.includes('--clear');
   if (command === 'scope' && !['set-active', 'retire', 'complete', 'reopen'].includes(argv[1] ?? '')) return false;
   return true;
 }

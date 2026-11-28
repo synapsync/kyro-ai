@@ -2104,9 +2104,9 @@
       "sync": "2ecde5999ba5f4f714953ae35df9aed2feec2fc4591195cd243070d748b4bbd5",
       "update": "3e3ba9770c39db730e5ce7d11aaa4134f30afcf13a5c357f806207cce1c95ac2",
       "uninstall": "ac3c2e5e6bd13f82e63214d3c4051f75b56d7e948e60200c988469ff761f4b70",
-      "nope": "b924d1e6ac4cb4fbde3c5d00d4065a8b23e08316bffa969efb573c2454e5ed10",
-      "constructor": "b924d1e6ac4cb4fbde3c5d00d4065a8b23e08316bffa969efb573c2454e5ed10",
-      "__root": "b924d1e6ac4cb4fbde3c5d00d4065a8b23e08316bffa969efb573c2454e5ed10"
+      "nope": "790ee051740b8dd9e5901eb528b43bd8767b0fee9df71e1b3e46fd4ab3fc74f6",
+      "constructor": "790ee051740b8dd9e5901eb528b43bd8767b0fee9df71e1b3e46fd4ab3fc74f6",
+      "__root": "790ee051740b8dd9e5901eb528b43bd8767b0fee9df71e1b3e46fd4ab3fc74f6"
   },
   "cli": [
     [["--json","debt","add","--target","abc"],{"status":1,"stdout":"{\"schemaVersion\":1,\"ok\":false,\"command\":\"debt add\",\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"--target must be a number.\"}}\n","stderr":""}],

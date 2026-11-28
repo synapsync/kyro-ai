@@ -79,8 +79,8 @@ const MAP_KEYS = ['validationVersion', 'task', 'fallback', 'close', 'integration
 export function resolveValidation(taskFiles: string[] | null, loaded: LoadedValidationMap = loadValidationMap()): ContextPackValidation {
   const { map } = loaded;
   const issues = loaded.issues.map((issue) => `validation map ignored: ${issue}`);
-  if (!map) return { source: 'none', policy: validationPolicy(taskFiles, []), task: [], matchedRules: [], uncoveredFiles: [], close: [], sprint: null, issues };
-  if (taskFiles === null) return { source: 'validation.json', policy: validationPolicy(null, []), task: [], matchedRules: [], uncoveredFiles: [], close: [...map.close], sprint: null, issues };
+  if (!map) return { source: 'none', policy: validationPolicy(taskFiles, []), task: [], matchedRules: [], uncoveredFiles: [], close: [], sprint: null, closeStamp: null, issues };
+  if (taskFiles === null) return { source: 'validation.json', policy: validationPolicy(null, []), task: [], matchedRules: [], uncoveredFiles: [], close: [...map.close], sprint: null, closeStamp: null, issues };
   const files = taskFiles.map(normalizeTaskFile).filter(Boolean);
   const matched = map.task.filter((rule) => files.some((file) => ruleMatches(rule, file)));
   const uncoveredFiles = files.filter((file) => !map.task.some((rule) => ruleMatches(rule, file)));
@@ -98,6 +98,7 @@ export function resolveValidation(taskFiles: string[] | null, loaded: LoadedVali
     uncoveredFiles,
     close: [...map.close],
     sprint: null,
+    closeStamp: null,
     issues,
   };
 }

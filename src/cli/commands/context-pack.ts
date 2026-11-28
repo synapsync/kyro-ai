@@ -12,6 +12,7 @@ import { KyroCoreError } from '../core/errors';
 import { collectCheckerFindings } from '../core/analysis';
 import { resolveSprintValidation, resolveValidation } from '../core/validation';
 import { hasStaleReview } from '../core/review-material';
+import { inspectCloseValidationStamp, summarizeCloseStamp } from '../core/close-validation';
 import { getPersistedKyroInvocation } from '../invocation';
 import { scopeFindingsToTask } from './review';
 import { detectProjectStateBootstrapNeed, readProjectState } from '../state';
@@ -90,6 +91,7 @@ export function buildContextPack(scope: string, taskOption: string | null = null
     const resolved = resolveSprintValidation({ tasks, reconciled: sprintFiles });
     validation.sprint = resolved.sprint;
     validation.issues.push(...resolved.issues);
+    validation.closeStamp = inspectCloseValidationStamp(scope, sprint.activeSprint);
   } else if (sprintFiles.length > 0) {
     warnings.push('--sprint-file applies only to scope packs with an active sprint; ignored');
   }
@@ -205,6 +207,11 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
         id: 'analyze',
         purpose: 'Verify that no CRITICAL or HIGH findings block the QA-or-close decision',
         command: `${cli} analyze ${scopeFlag}`,
+      });
+      recipes.push({
+        id: 'close-validation-record',
+        purpose: 'Stamp the tree after close validation passes so later steps can reuse it (fill flags)',
+        command: `${cli} close-validation ${scopeFlag} --record --command "<cmd>"`,
       });
       break;
     case 'close_sprint':
@@ -444,6 +451,7 @@ function printContextPackText(pack: ContextPackOutput): void {
   } else if (pack.validation.close.length) {
     console.log(`Close validation: ${pack.validation.close.join(' && ')}`);
   }
+  if (pack.validation.closeStamp) console.log(`Close stamp: ${summarizeCloseStamp(pack.validation.closeStamp)}`);
   if (pack.reviewPending.length) console.log(`Awaiting review: ${pack.reviewPending.join(', ')} (${pack.reviewPending.length})`);
   if (pack.nextTaskReview && pack.nextTaskReview.checkerFindings.length) {
     console.log(`Checker (${pack.nextTaskReview.taskId}): ${pack.nextTaskReview.checkerFindings.join(' | ')}`);
