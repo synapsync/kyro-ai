@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [7.0.1] - 2026-11-28
+
+### Fixed
+
+- `kyro install` and `kyro sync` now include anchored `/trace/` in `.agents/kyro/.gitignore`, keeping per-machine `.agents/kyro/trace/<scope>/events.ndjson` logs untracked in consumer repositories without ignoring a scope named `trace`.
+- `kyro plan --from` (`--json`, init and sprint modes) now populates `data.scope` (and `data.activeScope` on init apply) instead of `null` when `--kyro-scope` is omitted.
+- `INIT.md` and `sprint-forge/SKILL.md` no longer describe `project.json` as storing `scopes[]` (scopes derive from `scopes/*/sprint.json` since 6.0.2), avoiding a redundant post-`plan` check turn during scope creation.
+
 ## [7.0.0] - 2026-11-28
 
 ### Added

@@ -134,7 +134,7 @@ Templates are loaded only immediately before writing their artifact.
 
 | File | Role |
 |------|------|
-| `.agents/kyro/project.json` | Shared registry: `scopes[]`, optional `principles[]`, optional global `conventions[]` |
+| `.agents/kyro/project.json` | Shared project config: `artifactRoot`, optional `principles[]`, optional global `conventions[]` (scopes derive from `scopes/*/sprint.json`) |
 | `.agents/kyro/local.json` | Personal state: `activeScope`, installed adapters, execution preferences |
 | `.agents/kyro/scopes/{scope}/sprint.json` | Single source of truth (see template) |
 | `.agents/kyro/scopes/{scope}/archive/sprint-NNN-slug.md` | Human narrative at close (write-only) |

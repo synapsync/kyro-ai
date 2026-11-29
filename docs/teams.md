@@ -10,6 +10,8 @@ This page is the **multi-dev contract**. Behavior is enforced by install/sync, `
 | ---- | ------- | ----- | -------- |
 | `.agents/kyro/project.json` | **Yes** | Team / shared | `schemaVersion`, `artifactRoot`, `principles[]`, global `conventions[]`, optional `team` policy |
 | `.agents/kyro/local.json` | **No** | Personal / machine | `activeScope`, optional `runtimePath`, optional `execution.delegationEnabled` (L1 delegation opt-in) |
+| `.agents/kyro/trace/**` | **No** | Personal / machine | Append-only per-machine diagnostic event log (`events.ndjson`) |
+| `.agents/kyro/scopes/*/close-validation.json` | **No** | Personal / machine | Ephemeral close-validation fingerprint stamp |
 | `.agents/kyro/scopes/**` | **Yes** | Team | Per-scope `sprint.json`, archives, findings |
 | `.agents/kyro/.gitignore` | **Yes** (recommended) | Team | Written/updated by install/sync so local-only files stay untracked |
 | Legacy monolito (see [Migration](#migration--dual-read)) | **No** | Migration only | Superseded by the two files above |
@@ -86,7 +88,7 @@ kyro scope set-active <scope> --yes
 What install does:
 
 1. Writes or refreshes **`project.json` + `local.json`** (not a live monolito SoT).
-2. Ensures **`.agents/kyro/.gitignore`** ignores `local.json`, legacy `kyro.json` / `kyro.json.migrated`, and lock files — and **never** ignores `project.json` or `scopes/`.
+2. Ensures **`.agents/kyro/.gitignore`** ignores `local.json`, `/trace/`, `scopes/*/close-validation.json`, legacy `kyro.json` / `kyro.json.migrated`, and lock files — and **never** ignores `project.json` or `scopes/`.
 3. Reads scopes from valid matching `sprint.json` files under safe managed directories. Foreign,
    corrupt, and incomplete directories do not become scopes. Removes legacy `project.json.scopes[]`
    only when every old ID has a valid matching sprint file and no legacy metadata would be lost;

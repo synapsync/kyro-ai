@@ -5,7 +5,7 @@ Use INIT when a scope has no `sprint.json`. The agent may write analysis finding
 ## Inputs
 
 - User request and current repository path.
-- `.agents/kyro/project.json` if present (to know existing scopes).
+- `.agents/kyro/project.json` (optional `principles[]` and global `conventions[]`) and `.agents/kyro/scopes/` (existing on-disk scopes).
 - One work-type helper under `../helpers/analysis/` after work-type detection.
 - **Optional:** consume a referenced matured-idea document's plan-grade sections (Step 5 mapping). Legacy briefs: use `Problem / Motivation`, `Who it's for`, `What success looks like`. Never re-ask what it captures.
 
@@ -59,18 +59,18 @@ Load `../templates/sprint.json`. Fill:
 
 **Plan-grade Seedbed mapping:** when a matured-idea document is referenced, load `../helpers/seedbed-init-mapping.md` and apply its exact schema-safe mapping. Account for every material item before writing. Do not load this helper on the normal one-line INIT path.
 
-**Mandatory: materialize `sprint.json` via the CLI.** Write a compact lean plan JSON (`scope`, `title`, `objective`, `successCriteria`, `spec` carrying those conventions and doc updates, `roadmap` — **no `author` field**) and run `{{KYRO_CLI}} plan --from <file>`. This tool-owned, validated verb materializes `sprint.json` and registers the scope in `project.json`/`local.json`. The startup handshake (`{{KYRO_CLI}} capabilities --json`, `../../SKILL.md` Step 0) already confirmed `plan`, so never skip it.
+**Mandatory: materialize `sprint.json` via the CLI.** Write a compact lean plan JSON (`scope`, `title`, `objective`, `successCriteria`, `spec` carrying those conventions and doc updates, `roadmap` — **no `author` field**) and run `{{KYRO_CLI}} plan --from <file>`. This tool-owned, validated verb materializes `sprint.json` (which defines the scope on disk), sets `activeScope` in `local.json`, and validates `project.json` + `local.json`. The startup handshake (`{{KYRO_CLI}} capabilities --json`, `../../SKILL.md` Step 0) already confirmed `plan`, so never skip it.
 
 If `{{KYRO_CLI}} plan --from <file>` returns a validation error (e.g. `INVALID_INPUT`, `INVALID_SPRINT_SHAPE`), fix the lean plan JSON and retry the CLI. If the runtime is absent, the handshake fails, or `plan` is unknown, STOP without creating or changing Kyro-managed files. Report the observed runtime version (or `not installed`) and the exact remedy `npm install -g kyro-ai`, then from the project root global `kyro` with `sync --scope workspace --yes`.
 
-## Step 6 — Verify project state (do not hand-write it)
+## Step 6 — Project state invariants (do not hand-write it)
 
-The CLI added `{ "id": "{scope}", "title": "{title}", "status": "planning" }` to
-`.agents/kyro/project.json` `scopes[]`, and set `activeScope` in `.agents/kyro/local.json` when none
-was active. **Verify, do not re-create:** read both files and confirm the scope is present and
-active. If either file is missing, project state was never bootstrapped — tell the human to run
-`npm install -g kyro-ai`, then from the project root global `kyro` with `install --scope workspace --init-workspace --yes` once (full npm package only, never
-via the projected runtime CLI), then retry. Never hand-author these files.
+Scopes are derived from `scopes/{scope}/sprint.json` (`project.json` never stores `scopes[]`), and
+`plan --from` already set `activeScope` in `.agents/kyro/local.json` and validated both layers.
+**Never hand-author `project.json` or `local.json`:** if either file is missing, project state was
+never bootstrapped — tell the human to run `npm install -g kyro-ai`, then from the project root
+global `kyro` with `install --scope workspace --init-workspace --yes` once (full npm package only,
+never via the projected runtime CLI), then retry.
 
 The runtime version lives in `~/.agents/kyro/current/manifest.json.packageVersion`, never in
 project state.

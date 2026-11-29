@@ -313,8 +313,10 @@ function runPlanInitMode(raw: unknown, scope: string, args: PlanArgs, state: Kyr
   const input = parseLeanPlanInput(raw, scope);
   const { sprint, plan } = buildPlanInitPlan(input.scope, input);
   printPlan(`Initialize scope "${input.scope}" (init mode)`, plan);
+  const requirementCount = sprint.spec?.requirements.length ?? 0;
 
   if (args.dryRun) {
+    setCliMachineResult('preview', { outcome: 'preview', mode: 'init', scope: input.scope, requirements: requirementCount, sprints: sprint.roadmap.sprints.length, affectedFiles: [], requiresConfirmation: false, nextAction: sprint.handoff.nextAction });
     console.log('Dry run complete. No files changed.');
     return;
   }
@@ -326,7 +328,7 @@ function runPlanInitMode(raw: unknown, scope: string, args: PlanArgs, state: Kyr
 
   registerScopeInProjectState(input.scope);
 
-  const requirementCount = sprint.spec?.requirements.length ?? 0;
+  setCliMachineResult('applied', { outcome: 'applied', mode: 'init', scope: input.scope, activeScope: input.scope, requirements: requirementCount, sprints: sprint.roadmap.sprints.length, affectedFiles: [sprintJsonPath(input.scope)], requiresConfirmation: false, nextAction: sprint.handoff.nextAction });
   console.log(`Scope "${input.scope}" initialized: ${requirementCount} requirement(s), ${sprint.roadmap.sprints.length} sprint(s) planned. Next action: ${sprint.handoff.nextAction}.`);
 }
 
@@ -348,7 +350,7 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   for (const warning of warnings) console.log(`⚠ ${warning}`);
 
   if (args.dryRun) {
-    setCliMachineResult('preview', { outcome: 'preview', mode: 'sprint', sprint: input.sprint.n, validationPolicy, git: gitOutcome, warnings });
+    setCliMachineResult('preview', { outcome: 'preview', mode: 'sprint', scope, sprint: input.sprint.n, validationPolicy, git: gitOutcome, warnings });
     console.log('Dry run complete. No files changed.');
     return;
   }
@@ -361,7 +363,7 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   const active = sprint.activeSprint!;
   const phaseCount = active.phases.length;
   const taskCount = active.phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
-  setCliMachineResult('applied', { outcome: 'applied', mode: 'sprint', sprint: active.n, validationPolicy, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome, warnings });
+  setCliMachineResult('applied', { outcome: 'applied', mode: 'sprint', scope, sprint: active.n, validationPolicy, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome, warnings });
   console.log(`Sprint ${active.n} planned for "${scope}": ${phaseCount} phase(s), ${taskCount} task(s). Next action: ${sprint.handoff.nextAction}.`);
 }
 
