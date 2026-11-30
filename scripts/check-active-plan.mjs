@@ -23,7 +23,7 @@ function tree(root, dir = root) {
 }
 function sandbox() {
   const r = mkdtempSync(join(tmpdir(), 'kyro-active-plan-')); roots.push(r);
-  cpSync(join(repo, 'fixtures/evals/route-review-task/state'), r, { recursive: true });
+  cpSync(join(repo, 'fixtures/evals/route-execute-task/state'), r, { recursive: true });
   mkdirSync(join(r, '.home'));
   const s = read(r);
   const first = s.activeSprint.phases[0].tasks[0]; first.scenario_refs = ['S1'];

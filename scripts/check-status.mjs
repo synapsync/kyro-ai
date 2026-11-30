@@ -100,8 +100,15 @@ function assertRepairNormalizesPhaseStatus() {
     const result = run(['repair', '--kyro-scope', 'demo', '--yes'], root);
     assert(result.status === 0, `repair should succeed: ${result.stderr || result.stdout}`);
     const after = JSON.parse(readFileSync(sprintPath(root), 'utf-8'));
-    assert(after.activeSprint.phases[0].status === 'done', `repair should derive phase status to "done", got "${after.activeSprint.phases[0].status}"`);
+    // Executed but unreviewed work keeps the phase open; only verified or disposed tasks finish it.
+    assert(after.activeSprint.phases[0].status === 'active', `repair should derive phase status to "active" while a task awaits review, got "${after.activeSprint.phases[0].status}"`);
     assert(after.activeSprint.status === 'complete', `repair should derive activeSprint status to "complete", got "${after.activeSprint.status}"`);
+
+    after.activeSprint.phases[0].tasks[0].verdict = { result: 'pass', checked_criteria: after.activeSprint.phases[0].tasks[0].acceptance_criteria, findings: [], by: 'checker', reviewedAt: '2026-07-02T00:01:00.000Z' };
+    writeFileSync(sprintPath(root), `${JSON.stringify(after, null, 2)}\n`);
+    const verified = run(['repair', '--kyro-scope', 'demo', '--yes'], root);
+    assert(verified.status === 0, `repair after a pass should succeed: ${verified.stderr || verified.stdout}`);
+    assert(JSON.parse(readFileSync(sprintPath(root), 'utf-8')).activeSprint.phases[0].status === 'done', 'repair should derive phase status to "done" once every task is verified');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

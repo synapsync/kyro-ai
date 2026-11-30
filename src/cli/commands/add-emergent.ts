@@ -1,7 +1,7 @@
 import { applyPlan, printPlan } from '../fs';
 import { sprintJsonPath } from '../artifacts/paths';
 import { loadScopeSprint, verifyWrittenSprint } from '../artifacts/load-sprint';
-import { deriveActiveSprintStatus, nextExecutableTaskId } from '../core/status';
+import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, executionByTaskId } from '../core/status';
 import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import { resolveScope } from '../core/scope-resolution';
@@ -80,15 +80,17 @@ function withAddedEmergentTask(sprint: SprintFile, task: Task): SprintFile {
   const active = sprint.activeSprint!;
   const nextActive = JSON.parse(JSON.stringify(active)) as typeof active;
   nextActive.emergentTasks.push(task);
+  const candidate = { ...sprint, activeSprint: nextActive };
+  const execution = executionByTaskId(candidate);
+  for (const phase of nextActive.phases) phase.status = derivePhaseStatus(phase, execution);
   nextActive.status = deriveActiveSprintStatus(nextActive);
+  const liveRoute = deriveLiveWorkHandoff(candidate, sprint.scope, true);
   return {
-    ...sprint,
-    activeSprint: nextActive,
+    ...candidate,
     handoff: {
       ...sprint.handoff,
-      nextAction: 'execute_task',
-      nextTaskId: nextExecutableTaskId({ ...sprint, activeSprint: nextActive }),
-      note: `Emergent task ${task.id} was added and routed to execution.`,
+      ...liveRoute,
+      note: `Emergent task ${task.id} was added; next action is ${liveRoute.nextAction}${liveRoute.nextTaskId ? ` ${liveRoute.nextTaskId}` : ''}.`,
       lastUpdated: new Date().toISOString(),
     },
   };

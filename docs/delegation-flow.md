@@ -31,8 +31,9 @@ flowchart TB
   INIT --> PLAN
   CLAR --> PLAN
   PLAN --> EXEC
-  EXEC --> REV
-  REV -->|pass + más tasks| EXEC
+  EXEC -->|hay otra task ready| EXEC
+  EXEC -->|nada ready| REV
+  REV -->|pass + más por revisar| REV
   REV -->|fail| EXEC
   REV -->|sprint completo| QAC
   QAC -->|cerrar sin QA| CLOSE
@@ -94,7 +95,9 @@ sequenceDiagram
 
 ---
 
-## 3. Ejecución + revisión de **una** task (default: single-agent)
+## 3. Ejecución del sprint y luego revisión (default: single-agent)
+
+Primero se ejecutan todas las tasks ready (una task `done` ya satisface `depends_on` para ejecutar). Después se revisan en orden de dependencias: un pass exige `depends_on` verificadas (`DEPENDENCY_NOT_VERIFIED`).
 
 Sin `delegationEnabled` y sin “usa delegate”:
 
@@ -114,8 +117,9 @@ flowchart LR
     B1 --> B2 --> B3
   end
 
-  A3 -->|handoff → review_task| B1
-  B3 -->|pass + next task| A1
+  A3 -->|hay otra task ready| A1
+  A3 -->|nada ready → review_task| B1
+  B3 -->|pass + más por revisar| B1
   B3 -->|fail| A1
 ```
 
@@ -126,7 +130,7 @@ CLI          = único escritor de evidence + verdict
 
 ---
 
-## 4. Misma task **con delegación** (L0 / L1)
+## 4. Sprint **con delegación** (L0 / L1)
 
 ### Cuándo se enciende
 
@@ -136,7 +140,9 @@ CLI          = único escritor de evidence + verdict
 | **L0** | Tú dices “con delegate implementer / checker” | Solo esa task |
 | **Off / sin subagent** | Default o host no puede spawnear | Fallback single-agent (no rompe el forge) |
 
-### Diagrama de una task con delegates
+### Diagrama de ejecución y revisión con delegates
+
+No se lanza QA por task a mitad del sprint: el implementer trabaja task por task y, cuando no queda nada ready, **una sola** pasada de review/QA recorre las tasks pendientes en orden de dependencias.
 
 ```mermaid
 flowchart TB
@@ -160,7 +166,9 @@ flowchart TB
   MAP -->|done débil / sin validation| REJ["Re-brief<br/>NO inventar evidence"]
 
   SA_E --> RE_OK
-  RE_OK --> HANDOFF_R["handoff → review_task"]
+  RE_OK --> MORE{"¿Otra task ready?"}
+  MORE -->|sí| START
+  MORE -->|no| HANDOFF_R["handoff → review_task"]
   RE_B --> STOP1(["Task blocked"])
   REJ --> BRIEF
 
@@ -178,10 +186,10 @@ flowchart TB
   VER --> CLI_R["CLI: review T1.1<br/>--verdict pass|fail --yes"]
   CLI_R --> OUT{verdict}
 
-  OUT -->|pass| NEXT{"¿Más tasks<br/>en el sprint?"}
+  OUT -->|pass| NEXT{"¿Más tasks<br/>por revisar?"}
   OUT -->|fail| BACK["handoff → execute_task<br/>misma o rework"]
 
-  NEXT -->|sí| START2(["nextTaskId = T1.2<br/>loop"])
+  NEXT -->|sí| PACK_R
   NEXT -->|no| QAC(["qa_or_close<br/>kyro qa o cerrar"])
   QAC -->|cerrar o QA aprobado| CLOSE(["close_sprint"])
   QAC -->|QA falla| BACK
@@ -244,11 +252,12 @@ Continue oauth-login. Run the active task.
 | 2 | Orch | Load `delegated-execution.md` + `implementer.md` |
 | 3 | **Implementer** | Implementa routes; devuelve `{ status: "done", validation: { ok: true } }` |
 | 4 | Orch | Verifica; `record-evidence T1.1 …` (**sin** `--yes`) |
-| 5 | Orch | handoff → `review_task` |
-| 6 | Orch | Load protocol + `checker.md` |
-| 7 | **Checker** | Findings JSON (sin tocar SoT) |
-| 8 | Orch | `review T1.1 --verdict pass --yes` |
-| 9 | CLI | handoff → `execute_task` / `T1.2` |
+| 5 | CLI | handoff → `execute_task` / `T1.2`; se repiten los pasos 1–4 hasta `T1.3` |
+| 6 | CLI | nada ready → `review_task` / `T1.1` |
+| 7 | Orch | Load protocol + `checker.md`; una sola pasada de review |
+| 8 | **Checker** | Findings JSON en orden de dependencias (sin tocar SoT) |
+| 9 | Orch | `review T1.1 --verdict pass --yes`, luego `T1.2` y `T1.3` |
+| 10 | CLI | handoff → `qa_or_close` |
 
 ### Si no hay subagent
 
@@ -256,7 +265,7 @@ El mode dice: **fallback a steps 1–3 / 1–5**. El forge no se para. Misma tas
 
 ### Cierre de sprint
 
-Cuando no quedan tasks pendientes:
+Cuando cada task está verificada o tiene disposition (al menos una verificada):
 
 ```text
 close-sprint → archive checkpoint + ledger + limpia activeSprint
@@ -296,7 +305,7 @@ Por eso slim modes + fail-safe en el mode: el contrato duro vive en el path eage
 
 ## 7. Resumen en una frase
 
-> **Plan** escribe el sprint y las tasks en `sprint.json` → **Execute** hace una task (tú o un implementer) y solo el CLI graba evidence → **Review** valida (tú o un checker) y solo el CLI graba el verdict → el orchestrator **loop**a tasks y cierra el sprint; **nunca** un delegate es dueño del scope ni del `sprint.json`.
+> **Plan** escribe el sprint y las tasks en `sprint.json` → **Execute** recorre las tasks ready (tú o un implementer) y solo el CLI graba evidence → **Review** valida en orden de dependencias (tú o un checker) y solo el CLI graba el verdict → el orchestrator cierra el sprint; **nunca** un delegate es dueño del scope ni del `sprint.json`.
 
 ---
 

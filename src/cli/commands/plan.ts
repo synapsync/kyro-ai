@@ -12,7 +12,7 @@ import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type 
 import { scopeEntryFromDisk } from '../core/scope-entries';
 import { allTasks, collectPlanAdvisories, countClarificationMarkers } from '../core/analysis';
 import { collectPlanValidationWarnings, resolveValidation } from '../core/validation';
-import { deriveActiveSprintStatus, derivePhaseStatus, nextExecutableTaskId } from '../core/status';
+import { deriveActiveSprintStatus, derivePhaseStatus, executionByTaskId, nextExecutableTaskId } from '../core/status';
 import { emitToolCommandRun } from '../core/trace';
 import { readProjectState, updateProjectStateLayers } from '../state';
 import type { ActiveSprint, KyroProjectState, NextAction, OperationPlan, Phase, Roadmap, ScopeAuthor, Spec, SpecRequirement, SpecScenario, SprintFile, Task } from '../types';
@@ -480,9 +480,7 @@ function buildPlanSprintPlan(scope: string, current: SprintFile, input: LeanSpri
       evidence: null,
       verdict: null,
     }));
-    const phase: Phase = { id: phaseInput.id, title: phaseInput.title, objective: phaseInput.objective, status: 'pending', tasks };
-    phase.status = derivePhaseStatus(phase);
-    return phase;
+    return { id: phaseInput.id, title: phaseInput.title, objective: phaseInput.objective, status: 'pending', tasks };
   });
 
   const activeSprint: ActiveSprint = {
@@ -503,6 +501,9 @@ function buildPlanSprintPlan(scope: string, current: SprintFile, input: LeanSpri
   const gitStart = captureSprintGitStart();
   if (gitStart) activeSprint.git = gitStart;
   next.activeSprint = activeSprint;
+  // Phase status needs the whole sprint: dependencies cross phases.
+  const execution = executionByTaskId(next);
+  for (const phase of activeSprint.phases) phase.status = derivePhaseStatus(phase, execution);
 
   // Merge scenarios into spec.scenarios by id: add new, replace existing. requirements/nonGoals/
   // openQuestions are preserved untouched (only scenarios changes in sprint mode).

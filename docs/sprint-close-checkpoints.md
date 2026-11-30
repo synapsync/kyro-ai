@@ -28,6 +28,10 @@ From 6.5.0, each sprint records the git range that implemented it, so its code c
 
 The optional close commit (`git.commitOnSprintClose` in `local.json`) runs after the close and never changes checkpoint content; see [CLI — close commit](cli.md#sprint-close-git-range-and-optional-commit).
 
+## Sprint QA record
+
+From 7.1.0 a sprint may carry `activeSprint.qa` (see [CLI — sprint QA record](cli.md#sprint-qa-record-kyro-record-qa)). It is preserved verbatim in the checkpoint's `beforeClose.activeSprint` and the legacy snapshot, and is not a derived close input: the ledger, `previousSprint` and the narrative do not copy it, so checkpoint re-derivation is unchanged. A new non-abandoned close is refused while that record is failing or stale; a retry of an existing checkpoint is not re-gated.
+
 ## Checkpoint v1
 
 The public TypeScript contract is `SprintCloseCheckpointV1`. Its stable envelope is:

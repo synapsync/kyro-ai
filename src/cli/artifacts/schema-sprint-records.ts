@@ -1,4 +1,4 @@
-import { TASK_DISPOSITION_KIND, TASK_DISPOSITION_TARGET_KIND } from '../types';
+import { QA_VERDICTS, TASK_DISPOSITION_KIND, TASK_DISPOSITION_TARGET_KIND } from '../types';
 import {
   type ValidationIssue,
   isRecord,
@@ -79,6 +79,7 @@ export function validateActiveSprint(
   }
   requireStringArrayField(value, 'definitionOfDone', path, issues, `${prefix}.definitionOfDone`);
   if ('git' in value) validateGitBlock(value.git, 'start', path, `${prefix}.git`, issues);
+  if ('qa' in value) validateActiveSprintQa(value.qa, path, `${prefix}.qa`, issues);
   if (!Array.isArray(value.phases)) {
     issues.push({ path, field: `${prefix}.phases`, message: 'must be an array' });
   } else {
@@ -103,6 +104,24 @@ export function validateActiveSprint(
       value.emergentTasks.forEach((task, ti) => validateTask(task, path, `${prefix}.emergentTasks[${ti}]`, issues, refs));
     }
   }
+}
+
+/** Validate the optional `activeSprint.qa` record when present. Absence is always valid. */
+function validateActiveSprintQa(value: unknown, path: string, prefix: string, issues: ValidationIssue[]): void {
+  if (!isRecord(value)) {
+    issues.push({ path, field: prefix, message: 'must be an object when present' });
+    return;
+  }
+  if (value.schemaVersion !== 1) issues.push({ path, field: `${prefix}.schemaVersion`, message: 'must be 1' });
+  requireLiteralSet(value, 'verdict', QA_VERDICTS, path, issues, `${prefix}.verdict`);
+  requireNonEmptyString(value, 'by', path, issues, `${prefix}.by`);
+  requireIsoString(value, 'recordedAt', path, issues, `${prefix}.recordedAt`);
+  const isDigest = (candidate: unknown): boolean => typeof candidate === 'string' && SHA256_HEX_PATTERN.test(candidate);
+  if (!isDigest(value.sprintDigest)) issues.push({ path, field: `${prefix}.sprintDigest`, message: 'must be a lowercase sha256 digest' });
+  if (value.treeDigest !== null && !isDigest(value.treeDigest)) {
+    issues.push({ path, field: `${prefix}.treeDigest`, message: 'must be a lowercase sha256 digest or null' });
+  }
+  if (value.note !== null && typeof value.note !== 'string') issues.push({ path, field: `${prefix}.note`, message: 'must be a string or null' });
 }
 
 interface DispositionRefs {

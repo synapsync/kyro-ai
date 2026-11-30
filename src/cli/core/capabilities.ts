@@ -25,6 +25,7 @@ export const TOOL_OWNED_VERBS = [
   'doctor',
   'plan',
   'record-evidence',
+  'record-qa',
   'repair',
   'review',
   'rule',

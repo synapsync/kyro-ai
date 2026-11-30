@@ -36,20 +36,27 @@ for (const marker of [
   'APPROVED WITH NOTES',
   'CHANGES REQUIRED',
   'REJECTED',
-  'qaRemediationPending',
+  'qa.status',
+  'record-qa',
   'Close without QA',
 ]) {
   assert(mode.includes(marker), `qa-or-close mode should contain ${marker}`);
 }
+assert(!mode.includes('qaRemediationPending'), 'QA state is persisted; the mode must not keep an in-memory flag');
 assert(mode.includes('not a shell verb'), 'mode should explicitly prevent treating kyro qa as a CLI subcommand');
 
 const qaCommand = readFileSync(resolve(repo, 'commands/qa.md'), 'utf-8');
 assert(qaCommand.includes('read-only'), 'existing QA command must remain read-only');
+assert(qaCommand.includes('record-qa'), 'QA command should name the only QA verdict writer');
+const qaSkill = readFileSync(resolve(repo, 'internal/skills/qa-review/SKILL.md'), 'utf-8');
+for (const marker of ['read-only', 'qa.auditTarget', 'record-qa --kyro-scope <scope>', '# QA Certification']) {
+  assert(qaSkill.includes(marker), `qa-review skill should contain ${marker}`);
+}
 assert(qaCommand.includes('independent of the forge cycle'), 'existing QA command must remain independently invocable');
 
 const root = join(tmpdir(), `kyro-qa-or-close-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 mkdirSync(join(root, '.home'), { recursive: true });
-cpSync(resolve(repo, 'fixtures/evals/route-review-task/state'), root, { recursive: true });
+cpSync(resolve(repo, 'fixtures/evals/route-execute-task/state'), root, { recursive: true });
 try {
   const evidence = run(root, ['record-evidence', 'T1.1', '--kyro-scope', 'demo', '--summary', 'Implemented demo.', '--validation', 'npm test']);
   assert(evidence.status === 0, `record-evidence should succeed: ${output(evidence)}`);
@@ -64,7 +71,10 @@ try {
   assert(analyze, 'qa_or_close should advertise analyze before the QA-or-close decision');
   assert(analyze.command.includes('analyze --kyro-scope demo'), `qa_or_close analyze recipe should target the scope: ${analyze.command}`);
   assert(!ready.cliRecipes.some((recipe) => recipe.id === 'close-sprint'), 'qa_or_close must not advertise close-sprint as the only next recipe');
-  assert(!ready.cliRecipes.some((recipe) => /\bqa\b/.test(recipe.command)), 'qa_or_close must not advertise host QA as a resolved CLI subcommand');
+  // A bare `qa` token is the nonexistent subcommand; `record-qa` is a real verb and stays valid.
+  const bareQa = /(?<![\w-])qa(?![\w-])/;
+  assert(bareQa.test('kyro qa demo') && !bareQa.test('kyro record-qa --kyro-scope demo'), 'bare qa matcher self-test');
+  assert(!ready.cliRecipes.some((recipe) => bareQa.test(recipe.command)), 'qa_or_close must not advertise host QA as a resolved CLI subcommand');
 
   const emergent = run(root, [
     'add-emergent', '--kyro-scope', 'demo',

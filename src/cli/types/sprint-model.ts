@@ -277,6 +277,38 @@ export interface Phase {
   tasks: Task[];
 }
 
+export const QA_VERDICTS = ['approved', 'approved_with_notes', 'changes_required', 'rejected'] as const;
+export type QaVerdict = (typeof QA_VERDICTS)[number];
+
+/** Latest recorded sprint QA verdict, bound to the contract and code tree it audited. */
+export interface ActiveSprintQaRecord {
+  schemaVersion: 1;
+  verdict: QaVerdict;
+  by: string;
+  recordedAt: string;
+  sprintDigest: string;
+  /** Null when no git content tree could be captured at record time. */
+  treeDigest: string | null;
+  note: string | null;
+}
+
+/** Derived only; never persisted. A failing stored verdict outranks staleness. */
+export type QaStatus = QaVerdict | 'not_run' | 'stale';
+
+export interface QaEvaluation {
+  status: QaStatus;
+  verdict: QaVerdict | null;
+  by: string | null;
+  recordedAt: string | null;
+  /** Non-empty only when status is stale. */
+  staleBecause: Array<'sprint' | 'tree'>;
+  /** `unverifiable` without a recorded or live tree digest. Stales a passing verdict only when one was recorded. */
+  tree: 'match' | 'mismatch' | 'unverifiable';
+  closeBlockedBy: 'QA_REMEDIATION_REQUIRED' | 'STALE_QA_VERDICT' | null;
+  /** Digest of the live contract and tree; pass it to `kyro record-qa --target` after auditing them. */
+  auditTarget: string;
+}
+
 export interface ActiveSprint {
   n: number;
   slug: string;
@@ -288,6 +320,8 @@ export interface ActiveSprint {
   definitionOfDone: string[];
   /** Git position recorded when the sprint was planned. */
   git?: SprintGitStart;
+  /** Written only by `kyro record-qa`. Absent until a verdict is recorded. */
+  qa?: ActiveSprintQaRecord;
 }
 
 export interface Debt {

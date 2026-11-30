@@ -60,7 +60,7 @@ for (const args of [['--json', 'capabilities'], ['capabilities', '--json']]) {
 const root = mkdtempSync(join(tmpdir(), 'kyro-envelope-'));
 try {
   mkdirSync(join(root, '.home'), { recursive: true });
-  cpSync(resolve(repo, 'fixtures/evals/route-review-task/state'), root, { recursive: true });
+  cpSync(resolve(repo, 'fixtures/evals/route-execute-task/state'), root, { recursive: true });
   writeFileSync(
     join(root, '.agents/kyro/policy.json'),
     JSON.stringify({ policyVersion: 1, operations: { review_task: { level: 'confirm' } }, allow: [], maker_checker: { requireSeparateChecker: false } }, null, 2) + '\n',

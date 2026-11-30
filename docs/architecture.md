@@ -115,7 +115,7 @@ ORCHESTRATOR
 4. **Planning** - Orchestrator materializes the objective, roadmap, and active sprint into `sprint.json` via `kyro plan --from` (tool-owned; init and sprint modes).
 5. **Gate 2** - User approves the plan.
 6. **Implementation** - Orchestrator executes tasks, then records evidence and the checker verdict through tool-owned verbs (`kyro record-evidence`, `kyro review`) rather than hand-editing `sprint.json`.
-7. **QA-or-close decision** - After every task passes, the user may run the existing read-only `kyro qa <scope>` command/skill or close without QA. A failed QA result returns corrections to the task lifecycle and requires same-session re-QA.
+7. **QA-or-close decision** - After every task passes, the user may run the existing read-only `kyro qa <scope>` command/skill or close without QA. `kyro record-qa` persists the verdict: a failing one returns corrections to the task lifecycle and blocks close until re-QA, and a passing one goes stale when the contract or code changes.
 8. **Review and Close** - Orchestrator records debt changes with `kyro debt`, runs retro, and closes the sprint with `kyro close-sprint` — writing a verbatim snapshot plus a human narrative to `archive/`.
 
 ---

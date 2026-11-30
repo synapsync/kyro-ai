@@ -94,6 +94,8 @@ export interface AnalysisFinding {
   id: string;
   severity: AnalysisSeverity;
   category: string;
+  /** Stable marker for findings a caller treats specially; absent on ordinary findings. */
+  code?: 'AWAITING_REVIEW';
   detail: string;
   remedy: string;
 }

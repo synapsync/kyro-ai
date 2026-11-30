@@ -1,4 +1,4 @@
-import type { ActiveSprint, Handoff, HandoffBlocker, Phase, SprintFile, Task, TaskBlockReason, TaskExecutionInfo, TaskExecutionState } from '../types';
+import type { ActiveSprint, Handoff, HandoffBlocker, Phase, QaStatus, SprintFile, Task, TaskBlockReason, TaskExecutionInfo, TaskExecutionState } from '../types';
 import type { KyroScopeStatus } from '../artifacts/schema';
 import { hasStaleReview } from './review-material';
 
@@ -11,6 +11,8 @@ import { hasStaleReview } from './review-material';
 export type DerivedPhaseStatus = 'pending' | 'active' | 'blocked' | 'done';
 export type DerivedSprintStatus = 'planned' | 'executing' | 'complete';
 export type { TaskBlockReason, TaskExecutionInfo, TaskExecutionState } from '../types';
+
+interface DependencyGate { blockedBy: Set<string>; terminal: boolean; waiting: boolean }
 
 /** All active task records in deterministic phase/emergent order. */
 export function collectSprintTasks(active: ActiveSprint): Task[] {
@@ -29,9 +31,18 @@ function isFreshlyVerified(sprint: SprintFile, task: Task): boolean {
   return isTaskVerifiedComplete(task) && !hasStaleReview(sprint, task);
 }
 
+function hasRecordedEvidence(task: Task): boolean {
+  const evidence: unknown = task.evidence;
+  return typeof evidence === 'string' ? evidence.trim() !== '' : Boolean(evidence);
+}
+
 /**
  * Computes dependency readiness without changing task records. Blockage propagates only as a derived
  * read-model; siblings remain ready and a newly resolved prerequisite immediately unblocks descendants.
+ *
+ * Execution runs ahead of review: a dependency is satisfied when verified, or when it is executed and
+ * awaiting review with its own dependencies satisfied the same way. A blocked or disposed ancestor
+ * still blocks every descendant. Review order is stricter (see reviewableTaskIds).
  */
 export function taskExecutionInfo(sprint: SprintFile): TaskExecutionInfo[] {
   const active = sprint.activeSprint;
@@ -40,11 +51,42 @@ export function taskExecutionInfo(sprint: SprintFile): TaskExecutionInfo[] {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const memo = new Map<string, TaskExecutionInfo>();
   const visiting = new Set<string>();
+  const gates = new Map<string, DependencyGate>();
+  const gating = new Set<string>();
+
+  const dependencyGate = (task: Task): DependencyGate => {
+    const cached = gates.get(task.id);
+    if (cached) return cached;
+    const gate: DependencyGate = { blockedBy: new Set<string>(), terminal: false, waiting: false };
+    // Schema/analysis own cycle reporting. Treat a malformed cycle as waiting so routing never runs it.
+    if (gating.has(task.id)) return { ...gate, waiting: true };
+    gating.add(task.id);
+    for (const dependencyId of task.depends_on ?? []) {
+      const dependency = byId.get(dependencyId);
+      if (!dependency) { gate.waiting = true; continue; }
+      const dependencyInfo = classify(dependency);
+      if (dependencyInfo.state === 'disposed') {
+        gate.blockedBy.add(dependencyId);
+        gate.terminal = true;
+      } else if (dependencyInfo.state === 'blocked') {
+        for (const id of dependencyInfo.blockedByTaskIds) gate.blockedBy.add(id);
+      } else if (dependencyInfo.state === 'awaiting_review' && hasRecordedEvidence(dependency)) {
+        const inherited = dependencyGate(dependency);
+        for (const id of inherited.blockedBy) gate.blockedBy.add(id);
+        if (inherited.terminal) gate.terminal = true;
+        if (inherited.waiting) gate.waiting = true;
+      } else if (dependencyInfo.state !== 'verified') {
+        gate.waiting = true;
+      }
+    }
+    gating.delete(task.id);
+    gates.set(task.id, gate);
+    return gate;
+  };
 
   const classify = (task: Task): TaskExecutionInfo => {
     const cached = memo.get(task.id);
     if (cached) return cached;
-    // Schema/analysis own cycle reporting. Treat a malformed cycle as waiting so routing never runs it.
     if (visiting.has(task.id)) return { taskId: task.id, state: 'waiting_on_dependency', blockedByTaskIds: [], blockReason: null };
     visiting.add(task.id);
     let info: TaskExecutionInfo;
@@ -57,25 +99,10 @@ export function taskExecutionInfo(sprint: SprintFile): TaskExecutionInfo[] {
         ? { taskId: task.id, state: 'verified', blockedByTaskIds: [], blockReason: null }
         : { taskId: task.id, state: 'awaiting_review', blockedByTaskIds: [], blockReason: null };
     } else {
-      const blockedBy = new Set<string>();
-      let terminalDependency = false;
-      let waiting = false;
-      for (const dependencyId of task.depends_on ?? []) {
-        const dependency = byId.get(dependencyId);
-        if (!dependency) { waiting = true; continue; }
-        const dependencyInfo = classify(dependency);
-        if (dependencyInfo.state === 'disposed') {
-          blockedBy.add(dependencyId);
-          terminalDependency = true;
-        } else if (dependencyInfo.state === 'blocked') {
-          for (const id of dependencyInfo.blockedByTaskIds) blockedBy.add(id);
-        } else if (dependencyInfo.state !== 'verified') {
-          waiting = true;
-        }
-      }
-      if (blockedBy.size > 0) {
-        info = { taskId: task.id, state: 'blocked', blockedByTaskIds: [...blockedBy].sort(), blockReason: terminalDependency ? 'terminal_dependency' : 'blocked_dependency' };
-      } else if (waiting) {
+      const gate = dependencyGate(task);
+      if (gate.blockedBy.size > 0) {
+        info = { taskId: task.id, state: 'blocked', blockedByTaskIds: [...gate.blockedBy].sort(), blockReason: gate.terminal ? 'terminal_dependency' : 'blocked_dependency' };
+      } else if (gate.waiting) {
         info = { taskId: task.id, state: 'waiting_on_dependency', blockedByTaskIds: [], blockReason: null };
       } else {
         info = { taskId: task.id, state: 'ready', blockedByTaskIds: [], blockReason: null };
@@ -89,70 +116,123 @@ export function taskExecutionInfo(sprint: SprintFile): TaskExecutionInfo[] {
   return tasks.map(classify);
 }
 
+/** taskExecutionInfo keyed by task id. */
+export function executionByTaskId(sprint: SprintFile): Map<string, TaskExecutionInfo> {
+  return new Map(taskExecutionInfo(sprint).map((info) => [info.taskId, info]));
+}
+
 /** First dependency-satisfied task in stable phase/emergent order. */
 export function nextExecutableTaskId(sprint: SprintFile, skipId?: string): string | null {
-  const states = new Map(taskExecutionInfo(sprint).map((info) => [info.taskId, info]));
+  const states = executionByTaskId(sprint);
   const next = sprint.activeSprint && collectSprintTasks(sprint.activeSprint).find((task) => (
     task.id !== skipId && states.get(task.id)?.state === 'ready'
   ));
   return next?.id ?? null;
 }
 
-export function reviewPendingTaskIds(sprint: SprintFile): string[] {
-  return taskExecutionInfo(sprint).filter((info) => info.state === 'awaiting_review').map((info) => info.taskId);
+/** Awaiting-review tasks whose dependencies are all verified, in stable phase/emergent order. */
+export function reviewableTaskIds(sprint: SprintFile): string[] {
+  if (!sprint.activeSprint) return [];
+  const states = executionByTaskId(sprint);
+  return collectSprintTasks(sprint.activeSprint)
+    .filter((task) => states.get(task.id)?.state === 'awaiting_review'
+      && (task.depends_on ?? []).every((id) => states.get(id)?.state === 'verified'))
+    .map((task) => task.id);
 }
 
-/** One routing truth for writers and read models: an active sprint with no ready/review task is not executable. */
+/** Direct dependencies that are not verified yet; a task cannot pass review while any remain. */
+export function unverifiedDependencyIds(sprint: SprintFile, task: Task): string[] {
+  const states = executionByTaskId(sprint);
+  return [...new Set(task.depends_on ?? [])].filter((id) => states.get(id)?.state !== 'verified');
+}
+
+/** Transitive consumers of a task that already carry executed work (verified or awaiting review). */
+export function executedDownstreamTaskIds(sprint: SprintFile, taskId: string): string[] {
+  if (!sprint.activeSprint) return [];
+  const tasks = collectSprintTasks(sprint.activeSprint);
+  const reached = new Set([taskId]);
+  const queue = [taskId];
+  for (let i = 0; i < queue.length; i += 1) {
+    for (const task of tasks) {
+      if (reached.has(task.id) || !(task.depends_on ?? []).includes(queue[i])) continue;
+      reached.add(task.id);
+      queue.push(task.id);
+    }
+  }
+  const states = executionByTaskId(sprint);
+  return tasks.filter((task) => {
+    const state = states.get(task.id)?.state;
+    return task.id !== taskId && reached.has(task.id) && (state === 'verified' || state === 'awaiting_review');
+  }).map((task) => task.id);
+}
+
+/** Every task verified or disposed, with at least one verified: the QA-or-close decision point. */
+export function isSprintClosable(sprint: SprintFile): boolean {
+  const execution = taskExecutionInfo(sprint);
+  return execution.some((info) => info.state === 'verified')
+    && execution.every((info) => info.state === 'verified' || info.state === 'disposed');
+}
+
+/** A recorded verdict (or live status) that permits close. */
+export function isPassingQaStatus(status: QaStatus): boolean {
+  return status === 'approved' || status === 'approved_with_notes';
+}
+
+/** Stored routes that are claims about task state, so read models recompute them. */
+const LIVE_ROUTES: ReadonlySet<Handoff['nextAction']> = new Set<Handoff['nextAction']>(['execute_task', 'review_task', 'qa_or_close', 'close_sprint']);
+
+/**
+ * One routing truth for writers and read models: execute every ready task, then review in dependency
+ * order, then QA-or-close. Writers pass `recomputeExecutionRoute` because they changed task state.
+ * Callers that evaluated live QA pass `qaStatus`: only a fresh passing verdict routes to close.
+ */
 export function deriveLiveWorkHandoff(
   sprint: SprintFile,
   scope: string,
   recomputeExecutionRoute = false,
+  qaStatus?: QaStatus,
 ): Pick<Handoff, 'nextAction' | 'nextTaskId' | 'blockers'> {
-  // Lifecycle transitions are authored state. Only an execute_task handoff is a
-  // claim about current task readiness and therefore needs live correction.
-  // Writers opt in after a task disposition/block changes execution truth.
-  if (!recomputeExecutionRoute && sprint.handoff.nextAction !== 'execute_task') {
-    return { nextAction: sprint.handoff.nextAction, nextTaskId: sprint.handoff.nextTaskId ?? null, blockers: sprint.handoff.blockers ?? [] };
-  }
+  const { nextAction } = sprint.handoff;
+  const stored = { nextAction, nextTaskId: sprint.handoff.nextTaskId ?? null, blockers: sprint.handoff.blockers ?? [] };
+  // An open clarification is never routed around. Other lifecycle routes are authored state.
+  if (!sprint.activeSprint || nextAction === 'clarify' || (!recomputeExecutionRoute && !LIVE_ROUTES.has(nextAction))) return stored;
 
-  const nextTaskId = nextExecutableTaskId(sprint);
-  if (nextTaskId) return { nextAction: 'execute_task', nextTaskId, blockers: [] };
-  const review = reviewPendingTaskIds(sprint)[0] ?? null;
+  const ready = nextExecutableTaskId(sprint);
+  if (ready) return { nextAction: 'execute_task', nextTaskId: ready, blockers: [] };
+  const review = reviewableTaskIds(sprint)[0] ?? null;
   if (review) return { nextAction: 'review_task', nextTaskId: review, blockers: [] };
 
-  // A fully verified sprint is no longer live work. Its completion lifecycle
+  // A sprint with only verified or disposed tasks is no longer live work. Its completion lifecycle
   // must route through QA or close rather than advertising dead execution.
-  const execution = taskExecutionInfo(sprint);
-  if (execution.length > 0 && execution.every((info) => info.state === 'verified')) {
-    return { nextAction: 'qa_or_close', nextTaskId: null, blockers: [] };
+  if (isSprintClosable(sprint)) {
+    // Without a QA evaluation, close_sprint is the already-chosen half of qa_or_close and is kept.
+    const close = qaStatus === undefined ? nextAction === 'close_sprint' : isPassingQaStatus(qaStatus);
+    return { nextAction: close ? 'close_sprint' : 'qa_or_close', nextTaskId: null, blockers: [] };
   }
 
+  const stuck = taskExecutionInfo(sprint).filter((info) => info.state !== 'verified' && info.state !== 'disposed');
+  const detail = stuck.length > 0
+    ? `Stuck: ${stuck.map((info) => `${info.taskId} (${info.state})`).join(', ')}.`
+    : 'No task was verified.';
   const blocker: HandoffBlocker = {
     code: 'no_ready_work', object: 'active_sprint',
-    reason: 'No dependency-ready task remains in the active sprint.',
+    reason: `No dependency-ready or reviewable task remains in the active sprint. ${detail}`,
     remedyCommand: `node dist/cli.js plan --update-active --kyro-scope ${scope} --from <approved-input.json> --dry-run --json`,
   };
   return { nextAction: 'await_scope_completion', nextTaskId: null, blockers: [blocker] };
 }
 
 /**
- * With execution state supplied, a phase is active whenever it has a ready task or pending review;
- * otherwise a true dependency/self block is surfaced. The fallback preserves legacy call sites.
+ * Stored phase status. Done only when every task is verified or disposed; blocked only when a task is
+ * blocked and nothing in the phase can run or be reviewed; active once work started; else pending.
  */
-export function derivePhaseStatus(phase: Phase, execution?: ReadonlyMap<string, TaskExecutionInfo>): DerivedPhaseStatus {
+export function derivePhaseStatus(phase: Phase, execution: ReadonlyMap<string, TaskExecutionInfo>): DerivedPhaseStatus {
   const tasks = phase.tasks ?? [];
   if (tasks.length === 0) return 'pending';
-  if (execution) {
-    const states = tasks.map((task) => execution.get(task.id)?.state);
-    if (states.every((state) => state === 'verified')) return 'done';
-    if (states.some((state) => state === 'ready' || state === 'awaiting_review')) return 'active';
-    if (states.some((state) => state === 'blocked' || state === 'waiting_on_dependency' || state === 'disposed')) return 'blocked';
-    return 'pending';
-  }
-  if (tasks.some((t) => t.status === 'blocked')) return 'blocked';
-  if (tasks.every((t) => t.status === 'done')) return 'done';
-  if (tasks.some((t) => t.status === 'in_progress' || t.status === 'done')) return 'active';
-  return 'pending';
+  const states = tasks.map((task) => execution.get(task.id)?.state);
+  if (states.every((state) => state === 'verified' || state === 'disposed')) return 'done';
+  if (states.includes('blocked') && !states.some((state) => state === 'ready' || state === 'awaiting_review')) return 'blocked';
+  return tasks.some((task) => task.status !== 'pending' || task.disposition) ? 'active' : 'pending';
 }
 
 /** From all tasks in the sprint (phases + emergent): none → planned; all done → complete; else executing. */

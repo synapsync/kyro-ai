@@ -2,7 +2,7 @@ import { applyPlan, printPlan } from '../fs';
 import { sprintJsonPath } from '../artifacts/paths';
 import { loadScopeSprint, verifyWrittenSprint } from '../artifacts/load-sprint';
 import { collectCheckerFindings, countClarificationMarkers, normalizeCriterion } from '../core/analysis';
-import { deriveActiveSprintStatus, derivePhaseStatus, nextExecutableTaskId, taskExecutionInfo } from '../core/status';
+import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, executedDownstreamTaskIds, executionByTaskId, unverifiedDependencyIds } from '../core/status';
 import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
 import { setCliMachineResult } from '../core/cli-envelope';
@@ -68,6 +68,9 @@ export interface ReviewTransactionResult {
   affectedFiles: string[];
   requiresConfirmation: boolean;
   nextAction: string;
+  nextTaskId: string | null;
+  /** Fail verdicts only: executed downstream tasks to re-check. Their records are not changed. */
+  advisoryDownstreamTaskIds?: string[];
 }
 
 type ReviewTransaction = ReviewTransactionResult & { sprint: SprintFile };
@@ -95,8 +98,9 @@ export function runReviewCommand(rawArgs: string[]): void {
     confirmed: args.yes,
     onPrepared: ({ plan }) => printPlan(`Review task ${args.taskId} (${args.verdict})`, plan),
   });
-  const approved = result.phase === 'applied' && args.verdict === 'pass';
-  const nextTask = approved ? buildNextTaskBrief(sprint) : null;
+  const applied = result.phase === 'applied';
+  const nextTask = applied ? buildNextTaskBrief(sprint) : null;
+  const downstream = result.advisoryDownstreamTaskIds ?? [];
   setCliMachineResult(result.phase, {
     outcome: result.phase,
     scope,
@@ -106,8 +110,10 @@ export function runReviewCommand(rawArgs: string[]): void {
     affectedFiles: result.affectedFiles,
     requiresConfirmation: result.requiresConfirmation,
     nextAction: result.nextAction,
+    nextTaskId: result.nextTaskId,
     reviewedMaterialDigest: result.reviewedMaterialDigest,
-    ...(approved ? { nextTask } : {}),
+    ...(result.advisoryDownstreamTaskIds ? { advisoryDownstreamTaskIds: downstream } : {}),
+    ...(applied ? { nextTask } : {}),
   });
   if (result.phase === 'preview') {
     console.log(`Review request digest: ${result.requestDigest}`);
@@ -116,8 +122,11 @@ export function runReviewCommand(rawArgs: string[]): void {
     console.log(`Task ${args.taskId} review already applied (noop). Next action: ${result.nextAction}.`);
   } else {
     console.log(`Task ${args.taskId} reviewed as ${args.verdict}. Next action: ${result.nextAction}.`);
-    printNextTaskBrief(nextTask);
   }
+  if (downstream.length > 0) {
+    console.log(`Advisory: downstream task(s) ${downstream.join(', ')} build on ${args.taskId}. Their records are unchanged; re-check them after the fix.`);
+  }
+  printNextTaskBrief(nextTask);
 }
 
 export function executeReview(scope: string, args: ReviewArgs, options: ReviewExecutionOptions): ReviewTransactionResult {
@@ -309,6 +318,7 @@ export function buildReviewPlanForSprint(scope: string, sprint: SprintFile, args
   if (currentVerdict?.requestDigest === requestDigest) {
     return { sprint, plan: [], findings: [], requestDigest, reviewedMaterialDigest, noop: true };
   }
+  if (args.verdict === 'pass') assertDependenciesVerified(scope, sprint, located.task);
 
   const reviewedAt = nextReviewedAt(currentVerdict?.reviewedAt);
   const verdict: TaskVerdict = {
@@ -331,6 +341,22 @@ export function buildReviewPlanForSprint(scope: string, sprint: SprintFile, args
     .filter((finding) => finding.severity === 'CRITICAL' || finding.severity === 'HIGH');
   const plan = [{ action: 'write' as const, path: sprintJsonPath(scope), content: `${JSON.stringify(nextSprint, null, 2)}\n` }];
   return { sprint: nextSprint, plan, findings, requestDigest, reviewedMaterialDigest, noop: false };
+}
+
+/** A pass is only meaningful on verified prerequisites. A fail is always allowed. */
+function assertDependenciesVerified(scope: string, sprint: SprintFile, task: Task): void {
+  const unverified = unverifiedDependencyIds(sprint, task);
+  if (unverified.length === 0) return;
+  const states = executionByTaskId(sprint);
+  // A disposed or unknown prerequisite can never be verified; the edge itself has to change.
+  const dead = unverified.filter((id) => (states.get(id)?.state ?? 'disposed') === 'disposed');
+  throw new KyroCoreError(
+    'DEPENDENCY_NOT_VERIFIED',
+    `Cannot pass task ${task.id}: depends_on task(s) not verified: ${unverified.map((id) => `${id} (${states.get(id)?.state ?? 'missing'})`).join(', ')}.`,
+    dead.length > 0
+      ? `Remove the dependency edge to ${dead.join(', ')} with kyro plan --update-active --kyro-scope ${scope} --from <file> --dry-run, or fail ${task.id} with kyro review and dispose it with kyro record-evidence --disposition.`
+      : `Verify the prerequisite task(s) first, following the routed review_task order: ${unverified.join(', ')}. Then re-run kyro review ${task.id}.`,
+  );
 }
 
 function nextReviewedAt(previous: string | undefined): string {
@@ -358,6 +384,8 @@ function reviewResult(
     affectedFiles: phase === 'applied' ? [sprintJsonPath(scope)] : [],
     requiresConfirmation,
     nextAction: prepared.sprint.handoff.nextAction,
+    nextTaskId: prepared.sprint.handoff.nextTaskId ?? null,
+    ...(args.verdict === 'fail' ? { advisoryDownstreamTaskIds: executedDownstreamTaskIds(prepared.sprint, args.taskId) } : {}),
   };
 }
 
@@ -402,23 +430,16 @@ function withReviewedTask(sprint: SprintFile, located: LocatedTask, verdict: Tas
   if (verdict.result === 'fail') task.status = 'pending';
 
   const candidate = { ...sprint, activeSprint: nextActive };
-  const execution = new Map(taskExecutionInfo(candidate).map((info) => [info.taskId, info]));
+  const execution = executionByTaskId(candidate);
   // Keep phase.status coherent at the gate that moves task state. Emergent tasks have no phase.
-  if (located.kind === 'phase') {
-    const phase = nextActive.phases[located.phaseIndex!];
-    phase.status = derivePhaseStatus(phase, execution);
-  }
+  for (const phase of nextActive.phases) phase.status = derivePhaseStatus(phase, execution);
   nextActive.status = deriveActiveSprintStatus(nextActive);
 
-  const tasks = nextActive.phases.flatMap((phase) => phase.tasks).concat(nextActive.emergentTasks);
-  const nextExecutable = nextExecutableTaskId(candidate);
-  const allDonePass = tasks.length > 0 && tasks.every((item) => item.status === 'done' && item.verdict?.result === 'pass');
   return {
     ...candidate,
     handoff: {
       ...sprint.handoff,
-      nextAction: allDonePass ? 'qa_or_close' : 'execute_task',
-      nextTaskId: nextExecutable,
+      ...deriveLiveWorkHandoff(candidate, sprint.scope, true),
       note: verdict.result === 'pass' ? `Task ${task.id} passed checker review.` : `Task ${task.id} failed checker review and returned to execution.`,
       lastUpdated: reviewedAt,
     },
@@ -521,5 +542,8 @@ export function checkerErrorCode(findings: AnalysisFinding[]): 'CHECKER_FAILED' 
 function printReviewHelp(): void {
   console.log(`Usage: kyro review <task> [--kyro-scope <scope>] [--verdict pass|fail] [--checked-criterion <text>] [--waive-criterion "<criterion>::<reason>"] [--finding severity:detail] [--by <actor>] [--dry-run] [--yes|--confirm]
 
-Checks deterministic maker/checker coherence, then writes the task verdict through the Kyro tool.`);
+Checks deterministic maker/checker coherence, then writes the task verdict through the Kyro tool.
+A pass requires every depends_on task to be verified (DEPENDENCY_NOT_VERIFIED); review in the routed
+order. A fail is always allowed and lists executed downstream tasks as advisoryDownstreamTaskIds
+without changing them.`);
 }

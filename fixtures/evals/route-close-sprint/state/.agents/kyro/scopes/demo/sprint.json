@@ -28,13 +28,13 @@
     "slug": "demo-sprint",
     "title": "Demo Sprint",
     "objective": "Ship demo sprint.",
-    "status": "planned",
+    "status": "complete",
     "phases": [
       {
         "id": "P1",
         "title": "Demo Phase",
         "objective": "Complete demo work.",
-        "status": "pending",
+        "status": "done",
         "tasks": [
           {
             "id": "T1.1",
@@ -48,9 +48,25 @@
               "Validation passes."
             ],
             "depends_on": [],
-            "status": "pending",
-            "evidence": null,
-            "verdict": null
+            "status": "done",
+            "evidence": {
+              "summary": "Implemented demo.",
+              "validation": "npm test -- demo",
+              "files_changed": [
+                "src/demo.ts"
+              ],
+              "by": "maker",
+              "recordedAt": "2026-07-02T00:00:00.000Z"
+            },
+            "verdict": {
+              "result": "pass",
+              "checked_criteria": [
+                "Validation passes."
+              ],
+              "findings": [],
+              "by": "checker",
+              "reviewedAt": "2026-07-02T00:01:00.000Z"
+            }
           }
         ]
       }
@@ -58,7 +74,16 @@
     "emergentTasks": [],
     "definitionOfDone": [
       "All tasks done."
-    ]
+    ],
+    "qa": {
+      "schemaVersion": 1,
+      "verdict": "approved",
+      "by": "qa",
+      "recordedAt": "2026-08-11T00:00:00.000Z",
+      "sprintDigest": "6ab57ba05de599a88bcd63d51cfae6dde3ce4ab777b90c62d218ee861fffbf02",
+      "treeDigest": null,
+      "note": null
+    }
   },
   "debt": [],
   "handoff": {

@@ -127,6 +127,7 @@ Beyond command-skill routing, Kyro ships tool-owned CLI verbs that mutate scope 
 - `kyro plan --from <file> [--kyro-scope <scope>]` — bootstrap a scope's `sprint.json` (init mode) or materialize the next `activeSprint` (sprint mode)
 - `kyro record-evidence <task> --kyro-scope <scope> ...` — record maker evidence on a task
 - `kyro review <task> --kyro-scope <scope> --verdict pass|fail ...` — record a checker verdict
+- `kyro record-qa --kyro-scope <scope> --verdict <verdict> --target <digest> --by <actor>` — record the sprint QA verdict (7.1.0+; after upgrading run `kyro update` so projected skills and the runtime match, and set `team.minPackageVersion` to `7.1.0` for shared scopes, since older runtimes ignore the record)
 - `kyro debt add|start|resolve|defer|escalate` — mutate `sprint.json.debt[]`
 - `kyro add-emergent --title <t> --description <d> --acceptance <a> ...` — append a task discovered mid-sprint
 - `kyro scope complete --kyro-scope <scope> [--summary "..."] --yes` — explicit finished-scope completion, routed by Forge; not retirement

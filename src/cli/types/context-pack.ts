@@ -8,6 +8,7 @@ import type {
   SpecRequirement,
   SpecScenario,
   HandoffBlocker,
+  QaEvaluation,
 } from './sprint-model';
 import type { ContextPackMode, PackVerbosity, BudgetClassId, ReasoningTier } from './cli-runtime';
 
@@ -188,6 +189,8 @@ export interface ContextPackOutput {
   adrs: ContextPackAdr[];
   /** Copy-paste CLI argv for the current nextAction (+ common preflight). */
   cliRecipes: ContextPackCliRecipe[];
+  /** Live sprint QA state. Scope packs only, once the sprint is closable or a verdict is recorded. */
+  qa?: QaEvaluation;
   /** Focused task validation and once-per-sprint close validation. */
   validation: ContextPackValidation;
   warnings: string[];

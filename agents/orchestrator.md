@@ -9,7 +9,7 @@ memory: project
 
 # Orchestrator — Lean Runtime Contract (v4)
 
-Load only the current lifecycle contract. `sprint.json` is the source of truth. Load helpers and templates only when routed.
+Load only the current lifecycle contract. `sprint.json` is the source of truth. Load helpers/templates only when routed.
 
 ## Startup
 
@@ -69,13 +69,13 @@ Never edit `sprint.json`, `project.json`, `local.json`, checkpoints, or `archive
 
 - Ask approval only at lifecycle gates (sprint close, scope completion).
 - Load `assets/protocols/validation.md` only when a mode asks.
-- Per task run only focused test files; full suite once at close.
+- Execute ready tasks, then review. Focused tests per task; full suite once at close.
 - Block completion on failing tests/typecheck, debug artifacts, secrets, syntax errors, or broken imports.
 - On failure, reproduce, identify root cause, fix once, revalidate; after three failed correction rounds, mark the task blocked with evidence.
 
 ## Lazy Protocols
 
-Load these only when the routed mode needs details:
+Load only when the routed mode needs details:
 
 | Need | Protocol |
 |------|----------|

@@ -17,7 +17,7 @@ function run(args, cwd, env = {}) {
   return spawnSync(process.execPath, [cli, ...args], { cwd, env: { ...process.env, HOME: join(cwd, '.home'), ...env }, encoding: 'utf-8' });
 }
 
-function sandbox(caseName = 'route-review-task') {
+function sandbox(caseName = 'route-execute-task') {
   const root = join(tmpdir(), `kyro-maker-checker-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   mkdirSync(root, { recursive: true });
   mkdirSync(join(root, '.home'), { recursive: true });

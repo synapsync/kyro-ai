@@ -46,7 +46,7 @@ function walk(dir) {
   const pkg = JSON.parse(readFileSync(resolve(repo, 'package.json'), 'utf-8'));
   assert(payload.version === pkg.version, `payload version ${payload.version} should match package.json ${pkg.version}`);
   assert(Array.isArray(payload.capabilities), 'capabilities should be an array');
-  for (const verb of ['record-evidence', 'review', 'close-sprint', 'context-pack', 'status']) {
+  for (const verb of ['record-evidence', 'review', 'record-qa', 'close-sprint', 'context-pack', 'status']) {
     assert(payload.capabilities.includes(verb), `capabilities must list ${verb}`);
   }
 }

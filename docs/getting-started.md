@@ -139,7 +139,7 @@ Kyro routes progressively:
 2. resolve or create scope
 3. read the scope's lean pack / `sprint.json` if present
 4. route on `sprint.json.handoff.nextAction` and load only the required mode: INIT, clarify, plan, execute, review, close, done, or recover
-5. record task evidence and status through **tool-owned CLI verbs** during execution (`record-evidence`, then `review` for the checker verdict — **no hand-editing** of `sprint.json`), then close via `close-sprint`
+5. record task evidence and status through **tool-owned CLI verbs** (`record-evidence` for every ready task first, then `review` in dependency order for the checker verdicts — **no hand-editing** of `sprint.json`), then close via `close-sprint`
 
 ## Delegated execution (optional)
 
@@ -239,7 +239,8 @@ Execute T1.1 with delegate implementer.
 1. context-pack --task T1.1
 2. Spawn delegate per delegates/implementer.md (one task, one delegate)
 3. Delegate returns status JSON only
-4. You: record-evidence T1.1 (no --yes), then review T1.1 --verdict pass|fail --yes
+4. You: record-evidence T1.1 (no --yes), then follow the new route. Review starts once no task is
+   ready: review <task> --verdict pass|fail --yes, in dependency order
 ```
 
 CLI reminder: `record-evidence` never takes `--yes`; `review` does. Mixing them is a common orchestrator slip.

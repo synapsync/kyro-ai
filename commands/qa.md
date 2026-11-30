@@ -26,12 +26,12 @@ Check `validation.closeStamp` before running any test:
 
 ## Output
 
-One verdict — **APPROVED**, **APPROVED WITH NOTES**, **CHANGES REQUIRED** or **REJECTED** — plus the skill's report sections. Verdicts are QA report conclusions, never written into `sprint.json`, and do not replace the binary `pass`/`fail` task verdicts of `/kyro:forge`.
+One verdict — **APPROVED**, **APPROVED WITH NOTES**, **CHANGES REQUIRED** or **REJECTED** — plus the skill's report sections. Only `record-qa` persists it; it never replaces the binary `pass`/`fail` task verdicts of `/kyro:forge`.
 
-Always emit the complete `# QA Certification: <scope>` report first. When `/kyro:qa` was invoked from an active `/kyro:forge` session (`qa_or_close`), do NOT stop after printing that report: immediately continue `qa-or-close.md` (on APPROVED or APPROVED WITH NOTES, load `close-sprint.md` and close the sprint; on CHANGES REQUIRED or REJECTED, materialize corrective tasks).
+Always emit the complete `# QA Certification: <scope>` report first. When `/kyro:qa` was invoked from an active `/kyro:forge` session (`qa_or_close`), do NOT stop after printing that report: immediately continue `qa-or-close.md` — record the verdict with `record-qa` first, then on APPROVED or APPROVED WITH NOTES ask the user to confirm before closing via `close-sprint.md`; on CHANGES REQUIRED or REJECTED, materialize corrective tasks. Standalone, print the record command and ask before running it.
 
 ## Rules
 
-- `/kyro:qa` is strictly read-only against ALL repository and Kyro files: never edit source or test files, `sprint.json`, project state, or scope artifacts during QA; report `CHANGES REQUIRED` instead. The review is a markdown report only, per `skills/qa-review/SKILL.md`'s output format.
+- `/kyro:qa` is strictly read-only against ALL repository and Kyro files: never edit source or test files, `sprint.json`, project state, or scope artifacts during QA (`record-qa`, after the report and with consent, is the only write); report `CHANGES REQUIRED` instead.
 - `/kyro:qa` never loads `agents/orchestrator.md` — it loads `skills/qa-review/SKILL.md` directly and stands outside the forge gate lifecycle.
 - Spec contradiction, stale planning artifacts, or missing required tests block approval (CHANGES REQUIRED or REJECTED).
