@@ -1,7 +1,7 @@
 import { applyPlan, printPlan } from '../fs';
 import { sprintJsonPath } from '../artifacts/paths';
 import { loadScopeSprint, verifyWrittenSprint } from '../artifacts/load-sprint';
-import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, taskExecutionInfo } from '../core/status';
+import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, executionByTaskId } from '../core/status';
 import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import { setCliMachineResult } from '../core/cli-envelope';
@@ -269,27 +269,22 @@ function withRecordedEvidence(
   // evidence never touches task.verdict.
 
   const candidate = { ...sprint, activeSprint: nextActive };
-  const execution = new Map(taskExecutionInfo(candidate).map((info) => [info.taskId, info]));
+  const execution = executionByTaskId(candidate);
   // Keep derived phase/sprint fields coherent while allowing independent ready work to continue.
-  if (located.kind === 'phase') {
-    const phase = nextActive.phases[located.phaseIndex!];
-    phase.status = derivePhaseStatus(phase, execution);
-  }
+  for (const phase of nextActive.phases) phase.status = derivePhaseStatus(phase, execution);
   nextActive.status = deriveActiveSprintStatus(nextActive);
 
   const temporaryBlock = !disposition && status === 'blocked';
-  const liveRoute = deriveLiveWorkHandoff(candidate, sprint.scope, Boolean(disposition) || temporaryBlock);
-  const nextAction = disposition || temporaryBlock ? liveRoute.nextAction : 'review_task';
-  const nextTaskId = disposition || temporaryBlock ? liveRoute.nextTaskId : task.id;
+  const liveRoute = deriveLiveWorkHandoff(candidate, sprint.scope, true);
   const note = disposition
     ? `Task ${task.id} disposed as ${disposition.kind}; evidence recorded. Scope remains open.`
     : temporaryBlock
       ? `Task ${task.id} is temporarily blocked; independent ready work continues when available.`
-      : `Task ${task.id} executed and marked ${status}; evidence recorded. Ready for checker review.`;
+      : `Task ${task.id} executed and marked ${status}; evidence recorded. Awaiting checker review.`;
 
   return {
     ...candidate,
-    handoff: { ...sprint.handoff, nextAction, nextTaskId, blockers: disposition || temporaryBlock ? liveRoute.blockers : [], note, lastUpdated: recordedAt },
+    handoff: { ...sprint.handoff, ...liveRoute, note, lastUpdated: recordedAt },
   };
 }
 
@@ -364,10 +359,12 @@ function printRecordEvidenceHelp(): void {
   console.log(`Usage: kyro record-evidence <task> [--kyro-scope <scope>] --summary <text> --validation <text> [--validation <text> ...] [--file <path> ...] [--notes <text>] [--by <actor>] [--status done|blocked] [--disposition deferred|blocked|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]
 
 Writes task.evidence and sets task.status through the Kyro tool (no hand-edit of sprint.json).
-Without --disposition, status is done (default) or blocked and the handoff routes to review_task.
-With --disposition, unfinished work is recorded as deferred, blocked, superseded, or cancelled
-(never done/pass), and the handoff stays on execute_task. The checker verdict stays owned by kyro review.
+Status is done (default) or blocked. The handoff then routes to the next ready task (execute_task);
+once none is ready, to review_task in dependency order, then qa_or_close. A done task awaiting review
+already satisfies depends_on for execution. With --disposition, unfinished work is recorded as
+deferred, superseded, or cancelled (never done/pass). The checker verdict stays owned by kyro review.
 With --review (solo work; --status done, no --disposition), the same deterministic checker runs and
 evidence plus pass verdict are written in one transaction. Refused, writing nothing, when policy
-requires a separate checker or confirmation for review_task, or when the checker vetoes the pass.`);
+requires a separate checker or confirmation for review_task, when a depends_on task is not verified
+(DEPENDENCY_NOT_VERIFIED), or when the checker vetoes the pass.`);
 }

@@ -301,7 +301,7 @@ check('status checks are lock-free; writes take the writer lock', () => {
 });
 
 check('qa_or_close advertises the record recipe without naming a qa verb', () => {
-  const ws = workspace({ fixture: 'route-review-task' });
+  const ws = workspace({ fixture: 'route-execute-task' });
   ws.ok(['record-evidence', 'T1.1', '--kyro-scope', 'demo', '--summary', 'Done.', '--validation', COMMAND]);
   ws.ok(['review', 'T1.1', '--kyro-scope', 'demo', '--verdict', 'pass']);
   const pack = ws.data(['context-pack', '--kyro-scope', 'demo']);

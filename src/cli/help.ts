@@ -26,6 +26,7 @@ Usage:
   kyro record-evidence <task>  Tool-owned maker evidence or disposition write
   kyro plan --from <file>      Bootstrap, next sprint, or explicit --update-active definition changes
   kyro review <task> [options] Tool-owned maker/checker verdict write
+  kyro record-qa [options]     Tool-owned sprint QA verdict write (gates close-sprint)
   kyro debt <subcommand>       Tool-owned debt mutation: add, start, resolve, defer, escalate
   kyro add-emergent [options]  Tool-owned append to activeSprint.emergentTasks[]
   kyro scenario <subcommand>   Tool-owned scenario add / task link (no hand-edit)
@@ -88,6 +89,7 @@ Examples:
   kyro plan --from lean-plan.json --kyro-scope auth-refactor --dry-run
   kyro clarify --from clarifications.json --kyro-scope auth-refactor --dry-run
   kyro review T1.1 --kyro-scope auth-refactor --verdict pass --yes
+  kyro record-qa --verdict approved --target <digest> --by qa --kyro-scope auth-refactor
   kyro debt add --title "Missing test" --priority high --kyro-scope auth-refactor
   kyro add-emergent --title "Add missing migration" --description "..." --acceptance "Migration runs clean." --kyro-scope auth-refactor
   kyro scenario add --id S10 --requirement R1 --given "..." --when "..." --then "..." --kyro-scope auth-refactor
@@ -114,6 +116,11 @@ const COMMAND_HELP = new Map<string, () => string[]>([
   ['record-evidence', () => ['Usage: kyro record-evidence <task> [--kyro-scope <scope>] --summary <text> --validation <text> [--validation <text> ...] [--file <path> ...] [--notes <text>] [--by <actor>] [--status done|blocked] [--disposition deferred|blocked|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]']],
   ['plan', () => ['Usage: kyro plan --from <file> [--kyro-scope <scope>] [--dry-run] | plan --update-active --from <file> --kyro-scope <scope> (--dry-run | --digest <sha256> --yes). Run kyro plan --help for input shapes.']],
   ['review', () => ['Usage: kyro review <task> [--kyro-scope <scope>] [--verdict pass|fail] [--checked-criterion <text>] [--finding severity:detail] [--by <actor>] [--dry-run] [--yes]']],
+  ['record-qa', () => [`Usage:
+  kyro record-qa --verdict approved|approved_with_notes|changes_required|rejected --target <digest> --by <actor> [--note <short>] [--kyro-scope <scope>] [--dry-run] [--json]
+  kyro record-qa --clear --reason <text> --yes [--kyro-scope <scope>] [--dry-run] [--json]
+--target is qa.auditTarget from the context-pack read before the audit; it fails with QA_TARGET_DIVERGED once the contract or code changes.
+A recorded failing verdict blocks close-sprint until a new passing verdict replaces it, and cannot be cleared. A passing one blocks close once stale.`]],
   ['debt', () => [`Usage:
   kyro debt add --title <text> --priority <critical|high|medium|low> [--target <n>] [--note <text>] [--kyro-scope <scope>] [--dry-run]
   kyro debt start <id> [--kyro-scope <scope>] [--dry-run]

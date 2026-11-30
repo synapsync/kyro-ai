@@ -350,7 +350,7 @@ kyro status full --kyro-scope auth-refactor
 kyro status debt --kyro-scope auth-refactor --json
 ```
 
-The command reads `.agents/kyro/scopes/<scope>/sprint.json` directly and derives display status from task state. It does not call `context-pack`, so it does not emit trace events. Brief JSON includes stable fields for scope, status, objective, active sprint, next action, next task, blockers, open debt count, and pending review count. Full mode adds phase/task summaries, review debt, ADR status counts, and recent ADRs. Debt mode groups debt by status and priority.
+The command reads `.agents/kyro/scopes/<scope>/sprint.json` directly and derives display status from task state. It does not call `context-pack`, so it does not emit trace events. Brief JSON includes stable fields for scope, status, objective, active sprint, next action, next task, blockers, open debt count, pending review count, and `qa` (the live [sprint QA record](#sprint-qa-record-kyro-record-qa) state, `null` until the sprint is closable or a verdict is recorded). Text output adds a `QA:` line in the same cases. Full mode adds phase/task summaries, review debt, ADR status counts, and recent ADRs. Debt mode groups debt by status and priority.
 
 `kyro status` is not a mutation surface: `debt-add`, `debt-resolve`, and `debt-escalate` fail with `INVALID_INPUT`. Update debt through the workflow artifacts/gates, then re-run status to inspect it.
 
@@ -376,6 +376,8 @@ The command reads the scope's structured artifact first:
 It emits scope status, next action, roadmap and sprint summaries, next task, artifact paths, compact rule summaries, ADRs, warnings, machine-checkable routing (`routing.modes`), budget routing (`budgetClass`, `reasoningTier`, `maxContextTokens`, `budgetGuidance`), and an estimated token total. Missing summaries produce warnings but still return a partial pack when possible. Unknown scopes fail with an actionable error.
 
 Prefer `context-pack` over manual file selection at session start, after compaction, or when resuming a scope through summary-first routing.
+
+Scope packs also include `qa` (`status`, `verdict`, `by`, `recordedAt`, `staleBecause`, `tree`, `closeBlockedBy`, `auditTarget`) once the sprint is closable or a [QA verdict](#sprint-qa-record-kyro-record-qa) is recorded.
 
 JSON packs include `delegationEnabled` (boolean) from `local.json` `execution.delegationEnabled` — `false` when unset. When `true`, execute/review modes load delegate role helpers from `skills/sprint-forge/assets/delegates/`. See [Architecture — Delegated execution](architecture.md#delegated-execution-protocol-opt-in) and [Teams](teams.md).
 
@@ -517,7 +519,7 @@ Kyro evaluates dangerous operations through a shared policy core. `scope set-act
 
 ## Maker/checker review
 
-`kyro review <task> [--kyro-scope <scope>] [--verdict pass|fail] [--finding severity:detail] [--by <actor>] --yes` writes task verdicts through the tool-owned checker boundary. `--dry-run` and `--yes` are mutually exclusive (preview or confirm, not both) — the same applies to `kyro close-sprint`. A resumable review is two-phase: run `kyro review <task> --dry-run --json`, retain `data.requestDigest`, then run `kyro review <task> --digest <sha256> --yes`. The digest binds the task, evidence, criteria, waivers, findings, actor, and verdict. An exact retry is `noop` without changing the verdict timestamp or trace; changed reviewed material fails with `REVIEW_REQUEST_DIVERGED` and needs a new preview. See [maker-checker.md](maker-checker.md).
+`kyro review <task> [--kyro-scope <scope>] [--verdict pass|fail] [--finding severity:detail] [--by <actor>] --yes` writes task verdicts through the tool-owned checker boundary. `--dry-run` and `--yes` are mutually exclusive (preview or confirm, not both) — the same applies to `kyro close-sprint`. A pass requires every `depends_on` task to be verified: otherwise `DEPENDENCY_NOT_VERIFIED` is raised and nothing is written (verify the prerequisites first; if one is disposed, remove the edge with `plan --update-active`, or fail and dispose this task). An exact retry of an already applied pass stays a `noop`. A fail is always allowed. It lists the transitive downstream tasks that are verified or awaiting review as `data.advisoryDownstreamTaskIds` (and an `Advisory:` line) without changing their records. Review `--json` data carries `nextAction` and `nextTaskId`; the MCP `review_task` result carries the same fields. A resumable review is two-phase: run `kyro review <task> --dry-run --json`, retain `data.requestDigest`, then run `kyro review <task> --digest <sha256> --yes`. The digest binds the task, evidence, criteria, waivers, findings, actor, and verdict. An exact retry is `noop` without changing the verdict timestamp or trace; changed reviewed material fails with `REVIEW_REQUEST_DIVERGED` and needs a new preview. See [maker-checker.md](maker-checker.md).
 
 `kyro close-sprint` is the only verb that confirms interactively. Outside a TTY (agent harness, CI, piped shell) it fails immediately with `CONFIRMATION_REQUIRED` instead of prompting for input that can never arrive — pass `--yes` to complete the gate non-interactively, or `--dry-run` to preview it.
 
@@ -544,6 +546,37 @@ undisposed task, preview and confirm `close-sprint --outcome abandoned`, then pr
 again with its new digest. `abandoned` records an intentional whole-sprint discard; do not describe
 such work as `shipped` or `completed`. Each cancellation, close, and irreversible retirement has its
 own human gate.
+
+## Sprint QA record (`kyro record-qa`)
+
+```text
+kyro record-qa --verdict approved|approved_with_notes|changes_required|rejected --target <digest> --by <actor> [--note <short>] [--kyro-scope <scope>] [--dry-run] [--json]
+kyro record-qa --clear --reason <text> --yes [--kyro-scope <scope>] [--dry-run] [--json]
+```
+
+`record-qa` is the only writer of `activeSprint.qa`: `{ schemaVersion: 1, verdict, by, recordedAt, sprintDigest, treeDigest, note }`. Kyro stores the verdict you report; it never runs QA. QA stays optional: a sprint with no record closes as before.
+
+**Audit target.** Read `qa.auditTarget` from `kyro context-pack --json` (or `status --json`) *before* auditing and pass it as `--target`. It combines two digests:
+
+- the **sprint digest**: scope, sprint number, slug, objective, definition of done, `spec`, and each task's definition, status, evidence, disposition, verdict result and waived criteria. `activeSprint.qa`, the handoff, debt and conventions are excluded, so close-mode debt and rule writes do not stale a verdict;
+- the **content tree digest**: every file as it would be committed (HEAD's tree overlaid with uncommitted and untracked non-ignored paths, git filters applied), excluding the workspace's `.agents/kyro/` and the writer lock. It does not include the HEAD commit, so committing audited work or Kyro state keeps the verdict fresh. Symlinks count by their link target, executable bits follow `core.filemode`, and submodules and nested repositories count by their commit, plus their own content while dirty.
+
+The tree digest is `null` outside git, before the first commit, or when a changed path cannot be read (for example a nested repository without a commit). Kyro then reports `tree: "unverifiable"`. A verdict recorded with a `null` tree digest never becomes stale because of the tree. A passing verdict recorded with a digest fails closed when the live tree can no longer be captured: it is `stale` (`staleBecause` includes `tree`) until the tree is readable and unchanged again, QA is re-recorded, or the record is cleared. Paths marked `assume-unchanged` are not re-read. In a repository that stores CRLF files while `text=auto` applies (a pending renormalization), an uncommitted edit to such a file can stale the verdict once committed.
+
+**Preconditions.** An active sprint (`NO_ACTIVE_SPRINT`); for recording, every task verified or disposed with at least one verified (`QA_PRECONDITION`), a `--target` equal to the live audit target (`QA_TARGET_DIVERGED`), and a non-empty `--by`. A passing verdict routes the handoff to `close_sprint`; a failing one to `qa_or_close`. An open `clarify` route is kept. `--clear` needs `--reason` and `--yes` (or `--dry-run`), removes only a passing record, and is refused for a failing one (`QA_REMEDIATION_REQUIRED`); with no record it is a `noop`.
+
+**Live state** (`status`, and scope `context-pack` as `qa`, once the sprint is closable or a record exists):
+
+| `qa.status` | Meaning | `close-sprint` |
+| --- | --- | --- |
+| `not_run` | No record | allowed |
+| `approved`, `approved_with_notes` | Passing and digests match (or it was recorded without a tree digest) | allowed |
+| `stale` | Passing, but `staleBecause` lists `sprint` and/or `tree` (changed, or no longer verifiable) | `STALE_QA_VERDICT` |
+| `changes_required`, `rejected` | Failing; outranks staleness, so remediation edits do not clear it | `QA_REMEDIATION_REQUIRED` |
+
+Read commands route a closable sprint to `close_sprint` only on a fresh passing verdict, otherwise to `qa_or_close`. The `close_sprint` recipe is a `--dry-run` preview. The close gate applies to new CLI and MCP closes; `--outcome abandoned` and retries of an existing checkpoint bypass it. The record is preserved in the checkpoint's `beforeClose.activeSprint.qa` and is not copied to the ledger.
+
+Runtimes older than 7.1.0 ignore `activeSprint.qa` and can close past a failing verdict. Teams sharing scopes should set `team.minPackageVersion` to `7.1.0`; `record-qa` prints this advisory until they do. There is no MCP tool for recording in this release.
 
 ## Close-validation stamp (`kyro close-validation`)
 
@@ -679,16 +712,16 @@ Each target is either an exact `open_question` or a clarification `marker`. The 
 
 `kyro record-evidence <task> --summary <text> --validation <text> [--file <path> ...] [--status done|blocked] [--disposition deferred|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]` is the single maker write onto a located task. It never hand-edits `sprint.json`.
 
-- Default `--status done` records evidence and routes to `review_task`. The checker verdict stays on `kyro review`.
+- Default `--status done` records evidence and routes to the next ready task (`execute_task`). Once no task is ready it routes to `review_task` in dependency order, and once every task is verified or disposed (at least one verified) to `qa_or_close`. The checker verdict stays on `kyro review`.
 - `--status blocked` is a **temporary** in-sprint block: it records why work stopped, skips checker review, and routes the first dependency-satisfied independent task. A blocked task resumes when fresh `done` evidence is recorded, followed by its ordinary review.
-- The scheduler executes only tasks whose dependencies have fresh `done + pass` verdicts. Dependents of a blocked/terminal prerequisite stay pending on disk but are reported as derived blocked; unrelated ready tasks continue. `status` and `context-pack` expose ready, waiting, review-pending and blocked task lists with blocker IDs.
+- A dependency is satisfied for **execution** when it has a fresh `done + pass` verdict, or when it is `done` with evidence awaiting review and its own dependencies are satisfied the same way (an older fail verdict does not matter once it is re-executed). A task is routed for **review** only when all its dependencies are verified. Read commands recompute stored `execute_task`, `review_task`, `qa_or_close` and `close_sprint` routes from task and QA state (a closable sprint routes to `close_sprint` only on a fresh passing [QA record](#sprint-qa-record-kyro-record-qa)) and never override `clarify`. Dependents of a blocked/terminal prerequisite stay pending on disk but are reported as derived blocked; unrelated ready tasks continue. `status` and `context-pack` expose ready, waiting, review-pending and blocked task lists with blocker IDs.
 - `--disposition` records a typed terminal explanation for unfinished work. It requires a non-empty `--reason`. `deferred` and `superseded` also require `--target` (`debt:<id>` must exist in `debt[]`; `task:<id>` must be a different task in the sprint; `sprint:<n>` is a positive integer and may name a future sprint). New `--disposition blocked` writes are rejected; legacy blocked dispositions remain readable. Unknown kinds, blank reasons, `--status done`, and invalid targets fail with no write.
 - A disposition is not `done` and not `pass`. Historical tasks omit the field.
-- `--review` is the solo fast path: it runs the same deterministic checker as `kyro review --verdict pass` (all acceptance criteria checked, actor `checker`) and writes evidence, verdict and handoff in one write to `sprint.json`. It is refused with no change to `sprint.json` when combined with `--disposition` or `--status blocked` (`INVALID_INPUT`), when `policy.json` sets `maker_checker.requireSeparateChecker` (`SELF_REVIEW_BLOCKED`), when `review_task` is `confirm` (`CONFIRMATION_REQUIRED`) or `blocked` (`POLICY_BLOCKED`), or when the checker vetoes the pass (`CHECKER_FAILED`). Delegated or maker/checker work keeps the two commands.
+- `--review` is the solo fast path: it runs the same deterministic checker as `kyro review --verdict pass` (all acceptance criteria checked, actor `checker`) and writes evidence, verdict and handoff in one write to `sprint.json`. It is refused with no change to `sprint.json` when combined with `--disposition` or `--status blocked` (`INVALID_INPUT`), when `policy.json` sets `maker_checker.requireSeparateChecker` (`SELF_REVIEW_BLOCKED`), when `review_task` is `confirm` (`CONFIRMATION_REQUIRED`) or `blocked` (`POLICY_BLOCKED`), when a `depends_on` task is not verified (`DEPENDENCY_NOT_VERIFIED`), or when the checker vetoes the pass (`CHECKER_FAILED`). Delegated or maker/checker work keeps the two commands.
 
 ### Next-task brief
 
-When `record-evidence`, or an applied `review --verdict pass`, leaves the handoff on `execute_task` with a next task, the command prints `Next task (<id>: <title>):` with its validation policy and focused task validation first, then the description, files, context (when present), acceptance criteria and scenarios (when linked). With `--json`, `data.nextTask` carries the same structured fields plus `uncoveredFiles`; it is `null` when no task is next. A `record-evidence --dry-run` reports the projected `nextTask`. Use `context-pack --task` only when you need scope-wide conventions, requirements or ADRs.
+When `record-evidence`, or an applied `review` (pass or fail), leaves the handoff on `execute_task` with a next task, the command prints `Next task (<id>: <title>):` with its validation policy and focused task validation first, then the description, files, context (when present), acceptance criteria and scenarios (when linked). With `--json`, `data.nextTask` carries the same structured fields plus `uncoveredFiles`; it is `null` when no task is next. A `record-evidence --dry-run` reports the projected `nextTask`. Use `context-pack --task` only when you need scope-wide conventions, requirements or ADRs.
 
 See [adr-adaptive-sprint-lifecycle.md](plans/adr-adaptive-sprint-lifecycle.md) and [status-coherence.md](status-coherence.md).
 
@@ -725,7 +758,7 @@ Reconciliation accepts only debt evolution: it cannot delete/reorder debt, chang
 
 ## Tool-owned emergent-task append (`kyro add-emergent`)
 
-`kyro add-emergent --title <t> --description <d> --acceptance <a> [--acceptance <a> ...] [--file <p> ...] [--context <c>] [--depends-on <id> ...] [--kyro-scope <scope>] [--dry-run]` appends a task to `activeSprint.emergentTasks[]` deterministically, so the agent never hand-edits `sprint.json` for required work discovered mid-sprint. `--title`, `--description`, and at least one `--acceptance` are required. The new task gets a fresh, never-reused `E<N>` id, `status: pending`, `evidence: null`, `verdict: null`; the handoff returns to `execute_task` and selects the next executable task. `kyro record-evidence` and `kyro review` then operate on it exactly like a phase task. Each `--depends-on` must reference an existing task id (phase or emergent) already in the sprint, or the command refuses with `TASK_NOT_FOUND`; with no active sprint it refuses with `NO_ACTIVE_SPRINT`. Nothing is written on refusal.
+`kyro add-emergent --title <t> --description <d> --acceptance <a> [--acceptance <a> ...] [--file <p> ...] [--context <c>] [--depends-on <id> ...] [--kyro-scope <scope>] [--dry-run]` appends a task to `activeSprint.emergentTasks[]` deterministically, so the agent never hand-edits `sprint.json` for required work discovered mid-sprint. `--title`, `--description`, and at least one `--acceptance` are required. The new task gets a fresh, never-reused `E<N>` id, `status: pending`, `evidence: null`, `verdict: null`; the handoff is recomputed from task state (normally `execute_task` with the first ready task). `kyro record-evidence` and `kyro review` then operate on it exactly like a phase task. Each `--depends-on` must reference an existing task id (phase or emergent) already in the sprint, or the command refuses with `TASK_NOT_FOUND`; with no active sprint it refuses with `NO_ACTIVE_SPRINT`. Nothing is written on refusal.
 
 ## Tool-owned scenario graph (`kyro scenario`)
 
@@ -878,6 +911,9 @@ kyro plan --update-active --from active-update.json --kyro-scope auth-refactor -
   It conservatively invalidates affected task verdicts and transitive dependents, returning affected
   `done` tasks to `pending`. Pending/in-progress statuses and unaffected tasks are preserved. A
   disposition is never removed or silently reactivated. Old evidence remains reference material.
+  Unaffected `done` tasks still awaiting review do not block the update (they still block `analyze` and
+  `close-sprint`), and the route is recomputed so a stored `qa_or_close` or `close_sprint` cannot
+  outlive an invalidated approval.
 - Contract changes and invalidation are one durable atomic replacement of `sprint.json`; project
   state and historical files are untouched. Diagnostics are best-effort trace, not a transactional
   audit log. Active evidence/verdicts remain latest-value records, not a version history.
@@ -950,6 +986,7 @@ that leaves an immutable record of itself.
 | **6.6.1** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; `kyro update` no longer reports an npm-owned install behind a version manager's symlinked bin directory as foreign. |
 | **7.0.0** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; removes Kyro Work (the `work` verb and the `/kyro-work` command) and prunes provably owned retired projections; adds `kyro close-validation`, `record-evidence --review`, inline next-task briefs, unscoped runner detection, and `qa-review` token budgets. |
 | **7.0.1** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; ignores local `/trace/` in `.agents/kyro/.gitignore` without shadowing a scope named `trace`, reports `data.scope` on init/sprint `kyro plan --json` envelopes, and removes stale `project.json` `scopes[]` guidance from `INIT` and `sprint-forge`. |
+| **7.1.0** | retains protocol v3/v5 remediation | Preserves `debt.canonicalize` and post-close debt transitions; executes every ready task before dependency-ordered review, and adds `kyro record-qa`, which persists the sprint QA verdict and blocks close on a failing or stale one. |
 
 **Kyro 4.43.5 is origin-only and cannot repair a record-level legacy shape.** If a debt carries a
 string `origin` *and* legacy-only keys *and* missing canonical fields — the shape real pre-contract

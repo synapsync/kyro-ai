@@ -15,7 +15,7 @@ function assert(condition, message) { if (!condition) throw new Error(message); 
 function sandbox() {
   const root = join(tmpdir(), `kyro-clarify-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   mkdirSync(join(root, '.home'), { recursive: true });
-  cpSync(resolve(repo, 'fixtures/evals/route-review-task/state'), root, { recursive: true });
+  cpSync(resolve(repo, 'fixtures/evals/route-execute-task/state'), root, { recursive: true });
   return root;
 }
 
@@ -102,6 +102,32 @@ function prepareClarifyScope(root, { openQuestions = ['Which locale?', 'Where is
     const result = run(['clarify', '--from', input, '--kyro-scope', 'demo'], root);
     assert(result.status !== 0, `duplicate target must fail: ${result.stdout}${result.stderr}`);
     assert(readFileSync(sprintPath(root), 'utf-8') === before, 'failed clarification input must not write sprint.json');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
+
+// 5) Resolving a clarification when only review or QA remains writes the live route, not execute_task.
+for (const [verified, expected] of [[false, 'review_task'], [true, 'qa_or_close']]) {
+  const root = sandbox();
+  try {
+    const kyro = (args) => {
+      const result = run([...args, '--kyro-scope', 'demo'], root);
+      assert(result.status === 0, `${args.join(' ')} should succeed: ${result.stdout}${result.stderr}`);
+      return result;
+    };
+    const taskId = readSprint(root).handoff.nextTaskId;
+    kyro(['record-evidence', taskId, '--summary', 'Done.', '--validation', 'fixture check']);
+    if (verified) kyro(['review', taskId, '--verdict', 'pass', '--yes']);
+    const sprint = readSprint(root);
+    sprint.spec = { requirements: [], scenarios: [], nonGoals: [], openQuestions: ['Which locale?'] };
+    sprint.handoff = { ...sprint.handoff, nextAction: 'clarify', nextTaskId: null };
+    writeJson(sprintPath(root), sprint);
+    const input = join(root, 'resume.json');
+    writeJson(input, { resolutions: [{ target: { kind: 'open_question', text: 'Which locale?' }, answer: 'es', requirements: [] }] });
+    const result = kyro(['clarify', '--from', input]);
+    const { handoff } = readSprint(root);
+    assert(handoff.nextAction === expected, `resumed route should be ${expected}, got ${handoff.nextAction}`);
+    assert(handoff.nextTaskId === (verified ? null : taskId), `resumed task id for ${expected}: ${handoff.nextTaskId}`);
+    assert(result.stdout.includes(`Next action: ${expected}.`), `output should print ${expected}: ${result.stdout}`);
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
 

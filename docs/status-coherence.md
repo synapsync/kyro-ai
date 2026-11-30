@@ -12,8 +12,10 @@ enforced by `check:status`.
 
 | Function | Rule |
 |---|---|
-| `taskExecutionInfo(sprint)` | derives `ready`, `awaiting_review`, `waiting_on_dependency`, `blocked`, `disposed` and `verified` from task state plus fresh dependency passes; it never rewrites dependent tasks. |
-| `derivePhaseStatus(phase)` | with execution info: `active` when a task is ready/reviewable; `blocked` only when no route remains; fallback preserves legacy leaf-only derivation. |
+| `taskExecutionInfo(sprint)` | derives `ready`, `awaiting_review`, `waiting_on_dependency`, `blocked`, `disposed` and `verified` from task state and dependencies; a dependency is satisfied when verified, or awaiting review with its own dependencies satisfied. It never rewrites dependent tasks. |
+| `reviewableTaskIds(sprint)` | `awaiting_review` tasks whose dependencies are all `verified`, in phase/emergent order. |
+| `deriveLiveWorkHandoff(sprint, scope, recompute, qaStatus)` | first ready task → `execute_task`; else first reviewable → `review_task`; else all verified or disposed (≥1 verified) → with a live QA status, `close_sprint` only for `approved`/`approved_with_notes` and `qa_or_close` otherwise; without one (task writers), `qa_or_close` (a stored `close_sprint` is kept); else `await_scope_completion` with a `no_ready_work` blocker. `clarify` is never overridden. The function does no I/O: `core/qa-state.ts` evaluates QA freshness and callers pass the result in. |
+| `derivePhaseStatus(phase, execution)` | no tasks → `pending`; every task `verified` or `disposed` → `done`; a blocked task and nothing ready/reviewable → `blocked`; any task started or disposed → `active`; else `pending`. |
 | `deriveActiveSprintStatus(active)` | no tasks → `planned`; all tasks still `pending` → `planned`; all `done` → `complete`; else `executing` |
 | `deriveScopeStatus(sprint, hasActiveSprint)` | `retirement` → `retired`; explicit `handoff.blockers` → `blocked`; otherwise `active` while any task is ready or awaiting review, and `blocked` only when unfinished undisposed work has no route; completion/legacy `done` → `completed`; else `planning`. |
 
@@ -77,9 +79,9 @@ authentication. The detail carries the assurance boundary; the ordering does not
 
 ## Who maintains it
 
-- **`kyro review`** recomputes the reviewed task's `phase.status` and the enclosing
-  `activeSprint.status` on every verdict write, so status stops being an orphan field the instruction
-  layer forgot to update.
+- **Writers** (`record-evidence`, `review`, `add-emergent`, `plan`) recompute every `phase.status`
+  and the enclosing `activeSprint.status` on each write, so status stops being an orphan field the
+  instruction layer forgot to update.
 - **`kyro repair`** parses leniently, sets each `phase.status` and `activeSprint.status` to its derived
   value, reconciles the project-state scope-status cache (including legacy values), then validates the
   result. Use it to migrate a scope whose status drifted.
@@ -101,7 +103,8 @@ tool-owned for writing its verdict. To stop review debt from accumulating unseen
 
 The review gate blocks only on checker findings **scoped to the task under review**, not the global
 set. This makes accumulated review debt payable one task at a time: if `T1.1`, `T1.2`, `T2.1` are all
-`done` without verdicts, you can `kyro review T1.1`, then `T1.2`, and so on. `kyro analyze` keeps the
+`done` without verdicts, you can `kyro review T1.1`, then `T1.2`, and so on, prerequisites first (a
+pass needs verified `depends_on` tasks). `kyro analyze` keeps the
 global view and `close-sprint` still blocks on it, so nothing ships un-reviewed.
 
 ## Waiving an obsoleted criterion

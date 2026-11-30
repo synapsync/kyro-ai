@@ -84,7 +84,7 @@ already terminal -> stop (done)
 inconsistent     -> recover.md
 ```
 
-`review_task` validates one task's evidence and acceptance criteria; it is the route for a task-level QA request. `qa_or_close` appears only after every task has passed review and offers optional independent `kyro qa <scope>` certification for the complete scope. QA is resolved by the host command/skill, not as a `{{KYRO_CLI}} qa` subcommand. Whether QA is approved or the user chooses to skip it, the agent must still obtain explicit human approval before invoking `close-sprint`.
+`review_task` validates one task's evidence and acceptance criteria; it is the route for a task-level QA request. Execution runs first: `review_task` is routed once no task is ready, in dependency order. `qa_or_close` appears only after every task has passed review or carries a disposition (at least one passed) and offers optional independent `kyro qa <scope>` certification for the complete scope; `kyro record-qa` persists its verdict, and a fresh passing one routes on to `close_sprint`. QA is resolved by the host command/skill, not as a `{{KYRO_CLI}} qa` subcommand. Whether QA is approved or the user chooses to skip it, the agent must still obtain explicit human approval before invoking `close-sprint`.
 
 Gates still apply at orchestrator-defined checkpoints, but the command file does not duplicate the full lifecycle.
 
@@ -254,7 +254,7 @@ Optional scope name. If omitted, the active scope from `local.json.activeScope` 
 
 ### What it does
 
-Runs a strictly read-only audit against the scope's specification. It reuses a `valid` close-validation stamp (`validation.closeStamp`) instead of re-running the full suite, and flags edits made after a `stale` one. The review covers:
+Runs a strictly read-only audit against the scope's specification (recording the verdict with your consent is its only write). It reuses a `valid` close-validation stamp (`validation.closeStamp`) instead of re-running the full suite, and flags edits made after a `stale` one. The review covers:
 
 - Spec and behavioral truth (requirements, scenarios, acceptance criteria, limits, error and exit codes)
 - Repository conventions and docs sync (error codes, field/status names, flags, config keys, `README.md`/`docs/`)
@@ -275,7 +275,7 @@ The review produces one of four verdicts:
 | `CHANGES REQUIRED` | Close but needs fixes before approval |
 | `REJECTED` | Does not meet standards; requires redesign |
 
-**Important:** These are QA report conclusions. They do not get written into `sprint.json` task verdicts (which use a binary `pass`/`fail` schema for `/kyro:forge`'s gate system). The QA verdict is independent and complementary.
+**Important:** These are sprint-level conclusions. They never become `sprint.json` task verdicts (which use a binary `pass`/`fail` schema for `/kyro:forge`'s gate system). The report prints the audit target and the `kyro record-qa` command that persists the verdict in `activeSprint.qa`: inside Forge it is recorded first, then closing still needs your approval; standalone `/kyro:qa` asks before running it. See [cli.md](cli.md#sprint-qa-record-kyro-record-qa).
 
 ### Routing
 

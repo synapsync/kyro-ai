@@ -6,12 +6,13 @@ import { resolveRoute } from '../routing';
 import { resolveManagedPath } from '../fs';
 import { listScopeNames } from '../artifacts/scopes';
 import { resolveScope as resolveKyroScope } from '../core/scope-resolution';
-import { deriveLiveWorkHandoff, deriveScopeStatus, taskExecutionInfo } from '../core/status';
+import { deriveLiveWorkHandoff, deriveScopeStatus, taskExecutionInfo, unverifiedDependencyIds } from '../core/status';
 import { emitTraceEvent } from '../core/trace';
 import { KyroCoreError } from '../core/errors';
 import { collectCheckerFindings } from '../core/analysis';
 import { resolveSprintValidation, resolveValidation } from '../core/validation';
 import { hasStaleReview } from '../core/review-material';
+import { describeQaState, inspectSprintQa } from '../core/qa-state';
 import { inspectCloseValidationStamp, summarizeCloseStamp } from '../core/close-validation';
 import { getPersistedKyroInvocation } from '../invocation';
 import { scopeFindingsToTask, soloReviewAllowed } from './review';
@@ -21,6 +22,7 @@ import type {
   ActiveSprint,
   AdrRecord,
   CliOptions,
+  Handoff,
   ContextPackCliRecipe,
   ContextPackMode,
   ContextPackOutput,
@@ -50,10 +52,11 @@ export function buildContextPack(scope: string, taskOption: string | null = null
   const warnings: string[] = [];
   const sprint = loadScopeSprint(scope);
 
-  const packMode: ContextPackMode = resolvePackMode(taskOption, sprint, warnings);
-  const task = packMode === 'task' ? resolveTask(sprint, taskOption, warnings) : null;
+  const qa = inspectSprintQa(scope, sprint);
+  const effectiveHandoff = sprint.activeSprint ? { ...sprint.handoff, ...deriveLiveWorkHandoff(sprint, scope, false, qa?.status) } : sprint.handoff;
+  const packMode: ContextPackMode = resolvePackMode(taskOption, sprint, effectiveHandoff.nextTaskId, warnings);
+  const task = packMode === 'task' ? resolveTask(sprint, taskOption || effectiveHandoff.nextTaskId, warnings) : null;
 
-  const effectiveHandoff = sprint.activeSprint ? { ...sprint.handoff, ...deriveLiveWorkHandoff(sprint, scope) } : sprint.handoff;
   const routing = resolveRoute(effectiveHandoff.nextAction, packMode);
   emitTraceEvent({
     v: 1,
@@ -111,7 +114,8 @@ export function buildContextPack(scope: string, taskOption: string | null = null
     activeSprintSlug: sprint.activeSprint?.slug ?? null,
     // Kept near the top on purpose: truncated reads (`| head -c 800`) must still carry the test policy and recipes.
     validation,
-    cliRecipes: buildCliRecipes(scope, sprint, task),
+    cliRecipes: buildCliRecipes(scope, sprint, task, effectiveHandoff),
+    ...(packMode === 'scope' && qa ? { qa } : {}),
     objective: sprint.objective,
     retirement: sprint.retirement ?? null,
     completion: sprint.completion ?? null,
@@ -157,7 +161,7 @@ export function buildContextPack(scope: string, taskOption: string | null = null
  * (post-mortem #2 F1 / R6). Keeps progressive disclosure thin: recipes live on the pack,
  * not in re-inflated skill stubs.
  */
-export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | null): ContextPackCliRecipe[] {
+export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | null, effectiveHandoff: Handoff): ContextPackCliRecipe[] {
   const cli = getPersistedKyroInvocation();
   const scopeFlag = `--kyro-scope ${shellQuote(scope)}`;
   const recipes: ContextPackCliRecipe[] = [
@@ -173,13 +177,15 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
     },
   ];
 
-  const effectiveHandoff = sprint.activeSprint ? { ...sprint.handoff, ...deriveLiveWorkHandoff(sprint, scope) } : sprint.handoff;
   const nextAction = effectiveHandoff.nextAction;
   const taskId = task?.id ?? effectiveHandoff.nextTaskId;
 
   switch (nextAction) {
     case 'execute_task': {
-      const solo = !resolveDelegationEnabled() && soloReviewAllowed(scope);
+      // --review cannot pass a task whose prerequisites still await review.
+      const recordTarget = taskId ? findTask(sprint.activeSprint, taskId) : null;
+      const solo = !resolveDelegationEnabled() && soloReviewAllowed(scope)
+        && (!recordTarget || unverifiedDependencyIds(sprint, recordTarget).length === 0);
       recipes.push({
         id: 'context-pack-task',
         purpose: 'Load lean task pack for the next execute_task',
@@ -222,8 +228,8 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
     case 'close_sprint':
       recipes.push({
         id: 'close-sprint',
-        purpose: 'Lossless close of the active sprint',
-        command: `${cli} close-sprint ${scopeFlag} --outcome shipped --yes`,
+        purpose: 'Preview the lossless close; ask the user to confirm and choose the outcome before --yes',
+        command: `${cli} close-sprint ${scopeFlag} --dry-run`,
       });
       break;
     case 'plan_sprint':
@@ -282,18 +288,18 @@ function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-function resolvePackMode(taskOption: string | null, sprint: SprintFile, warnings: string[]): ContextPackMode {
+/** `nextTaskId` is the live derived route, which may be newer than the stored handoff. */
+function resolvePackMode(taskOption: string | null, sprint: SprintFile, nextTaskId: string | null, warnings: string[]): ContextPackMode {
   if (taskOption === null) return 'scope';
   if (taskOption === '') {
     if (!sprint.activeSprint) throw new KyroCoreError('NO_ACTIVE_SPRINT', 'No active sprint.', 'Pass --task <id> explicitly or plan a sprint first.');
-    if (!sprint.handoff.nextTaskId) throw new KyroCoreError('INVALID_INPUT', 'No next task in handoff.', 'Pass --task <id> explicitly.');
-    warnings.push(`task id defaulted to handoff.nextTaskId: ${sprint.handoff.nextTaskId}`);
+    if (!nextTaskId) throw new KyroCoreError('INVALID_INPUT', 'No next task in handoff.', 'Pass --task <id> explicitly.');
+    warnings.push(`task id defaulted to handoff.nextTaskId: ${nextTaskId}`);
   }
   return 'task';
 }
 
-function resolveTask(sprint: SprintFile, taskOption: string | null, warnings: string[]): Task | null {
-  const taskId = taskOption === '' || taskOption === null ? sprint.handoff.nextTaskId : taskOption;
+function resolveTask(sprint: SprintFile, taskId: string | null, warnings: string[]): Task | null {
   if (!taskId) throw new KyroCoreError('INVALID_INPUT', 'Task id is required for task packs.', 'Use --task <id>.');
   const task = findTask(sprint.activeSprint, taskId);
   if (!task) {
@@ -430,6 +436,7 @@ function printContextPackText(pack: ContextPackOutput): void {
   console.log(`Objective: ${pack.objective ?? '—'}`);
   console.log(`Next action: ${pack.nextAction ?? '—'}  Next task: ${pack.nextTaskId ?? '—'}`);
   console.log(`Delegation: ${pack.delegationEnabled ? 'enabled' : 'disabled'}`);
+  if (pack.qa) console.log(`QA: ${describeQaState(pack.qa)} (audit target ${pack.qa.auditTarget})`);
   if (pack.activeSprintSlug) console.log(`Active sprint: ${pack.activeSprintSlug} — ${pack.activeSprintObjective ?? ''}`);
   console.log(`Validation policy: ${pack.validation.policy}`);
   if (pack.validation.task.length) console.log(`Task validation (focused${pack.validation.matchedRules.length ? `: ${pack.validation.matchedRules.join(', ')}` : ', fallback'}): ${pack.validation.task.join(' && ')}`);

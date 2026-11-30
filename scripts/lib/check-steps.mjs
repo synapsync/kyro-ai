@@ -74,6 +74,8 @@ export const STEPS = [
   { name: 'check:close-handoff', est: 1 },
   { name: 'check:close-validation-stamp', est: 11 },
   { name: 'check:record-evidence', est: 7 },
+  { name: 'check:batch-routing', est: 12 },
+  { name: 'check:record-qa', est: 30 },
   { name: 'check:debt', est: 6 },
   { name: 'check:scope-debt-closure', est: 20 },
   { name: 'check:debt-contract-fixture', est: 0 },

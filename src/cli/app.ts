@@ -64,6 +64,11 @@ export async function runCli(): Promise<void> {
     return;
   }
 
+  if (command === 'record-qa') {
+    (require('./commands/record-qa') as typeof import('./commands/record-qa')).runRecordQaCommand(args);
+    return;
+  }
+
   if (command === 'plan') {
     (require('./commands/plan') as typeof import('./commands/plan')).runPlanCommand(args);
     return;
@@ -192,7 +197,7 @@ function isMutatingInvocation(command: string, args: string[]): boolean {
   if (args.includes('--dry-run')) return false;
   // close-sprint owns its lock after interactive confirmation so prompts never block writers.
   // install owns a post-prompt lock and rebuilds its plan from fresh state.
-  if (['sync', 'uninstall', 'repair', 'remediate', 'recertify', 'review', 'record-evidence', 'plan', 'debt', 'add-emergent', 'scenario', 'clarify', 'adr', 'rule'].includes(command)) return true;
+  if (['sync', 'uninstall', 'repair', 'remediate', 'recertify', 'review', 'record-evidence', 'record-qa', 'plan', 'debt', 'add-emergent', 'scenario', 'clarify', 'adr', 'rule'].includes(command)) return true;
   // A plain close-validation status check stays lock-free.
   if (command === 'close-validation') return args.includes('--record') || args.includes('--clear');
   if (command === 'scope' && args[0] === 'set-active') return true;

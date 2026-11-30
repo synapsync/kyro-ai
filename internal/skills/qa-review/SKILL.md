@@ -14,19 +14,19 @@ Certify a scope or change against its contract, strictly and pragmatically. Neve
 
 ## 1. Strict read-only rule (non-negotiable)
 
-`/kyro:qa` and `qa-review` are strictly read-only against ALL workspace files: source, tests, docs, `sprint.json`, `project.json`, `local.json`, and `archive/`. Never run commands that mutate them (`review`, `record-evidence`, `repair ... apply`, `close-validation --record`, formatters, snapshot updates). Defects mean `CHANGES REQUIRED` (or `REJECTED`). NEVER self-patch code or tests during QA.
+`/kyro:qa` and `qa-review` are strictly read-only against ALL workspace files: source, tests, docs, `sprint.json`, `project.json`, `local.json`, and `archive/`. Never run commands that mutate them (`review`, `record-evidence`, `repair ... apply`, `close-validation --record`, formatters, snapshot updates). Sole exception: `record-qa`, with user consent (choosing QA in Forge grants it). Defects mean `CHANGES REQUIRED` (or `REJECTED`). NEVER self-patch code or tests during QA.
 
 ## 2. Preflight and validation reuse
 
 Resolve `{{KYRO_CLI}}` if it remains literal: if `kyro --version` works, use `kyro`; else use `node ~/.agents/kyro/current/dist/cli.js` if present; else stop and advise `npm install -g kyro-ai`.
 
-Unless already run in this session, run one read-only preflight:
+Unless already run for this audit, run one read-only preflight:
 
 ```bash
 {{KYRO_CLI}} context-pack --kyro-scope <scope> --json && {{KYRO_CLI}} doctor --artifacts --kyro-scope <scope>
 ```
 
-A failing doctor check is a finding. Then inspect `validation.closeStamp.status` before running any test:
+Keep its `qa.auditTarget`; never refresh it after auditing. A failing doctor check is a finding. Then inspect `validation.closeStamp.status` before running any test:
 
 - `"valid"`: **NEVER re-run the aggregate/full test suite** — the git working tree outside `.agents/kyro/` is cryptographically identical to the validated tree. Reuse `closeStamp.commands`, judge their coverage (they prove only what they ran), and note `integrationStatus`. At most 1–2 targeted single-file probes for a concrete suspected edge case.
 - `"stale"`: flag the unvalidated post-stamp edits (`changedFilesSinceStamp`, or `reason` when it is empty). Code or tests changed after validation is an automatic `CHANGES REQUIRED`.
@@ -48,7 +48,7 @@ Read the contract (`spec`, task acceptance criteria, definition of done, convent
 - `MAJOR`: missing required test, weak error handling, convention or docs drift, stale planning artifacts.
 - `MINOR`: non-blocking improvement.
 
-Verdicts are report conclusions only, never written to `sprint.json`:
+Verdicts reach `sprint.json` only through `record-qa`:
 
 - `APPROVED`: no findings; safe to ship.
 - `APPROVED WITH NOTES`: only `MINOR` findings.
@@ -75,6 +75,8 @@ Each finding: `file:line`, impact, concrete fix. Write "None." under an empty se
 ## Artifact & Debt Check
 ## Certification Verdict
 One verdict, one-line justification, and explicit blockers when not approved.
+Audit target: <qa.auditTarget>
+Record: `{{KYRO_CLI}} record-qa --kyro-scope <scope> --verdict <approved|approved_with_notes|changes_required|rejected> --target <qa.auditTarget> --by <actor>`
 ```
 
-Always print this full report first. Standalone `/kyro:qa` stops there; inside `/kyro:forge` (`qa_or_close`), continue immediately to `qa-or-close.md` (APPROVED / APPROVED WITH NOTES → `close-sprint.md`; CHANGES REQUIRED / REJECTED → corrective tasks).
+Omit both lines when the pack has no `qa`. Always print this full report first. Standalone `/kyro:qa` then asks before running the record command; inside `/kyro:forge` (`qa_or_close`), continue immediately to `qa-or-close.md`.

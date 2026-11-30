@@ -49,7 +49,7 @@ Built from `{{KYRO_CLI}} context-pack --kyro-scope {scope} --task <id> --json` �
 |-------------------|---------------------|
 | `in_progress` | Log only; do not mark task done |
 | `blocked` | `record-evidence … --status blocked` |
-| `done` + `validation.ok` | Orchestrator verifies, then `record-evidence` → `review_task` |
+| `done` + `validation.ok` | Orchestrator verifies, then `record-evidence` → next route |
 | `done` weak | Reject; re-brief or fix — do not invent evidence |
 
 The orchestrator (not the delegate) invokes `{{KYRO_CLI}} record-evidence` and advances handoff.

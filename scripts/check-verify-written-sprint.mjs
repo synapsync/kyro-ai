@@ -28,7 +28,7 @@ function expectError(fn, code, includes, remedy) {
 const root = mkdtempSync(join(tmpdir(), 'kyro-verify-written-'));
 const previous = process.cwd();
 try {
-  cpSync(resolve(repo, 'fixtures/evals/route-review-task/state'), root, { recursive: true });
+  cpSync(resolve(repo, 'fixtures/evals/route-execute-task/state'), root, { recursive: true });
   process.chdir(root); // WORKSPACE_ROOT is fixed at module load, so require after chdir
   const { verifyWrittenSprint } = require(resolve(repo, 'dist/cli/artifacts/load-sprint.js'));
   const path = '.agents/kyro/scopes/demo/sprint.json';

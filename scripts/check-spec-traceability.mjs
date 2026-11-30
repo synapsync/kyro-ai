@@ -97,7 +97,7 @@ function assertDanglingRequirementBlocksCloseZeroWrite() {
 }
 
 function assertContextPackAndDoctor() {
-  const { root, cleanup } = withSprint((sprint) => addSpec(sprint), 'route-review-task');
+  const { root, cleanup } = withSprint((sprint) => addSpec(sprint), 'route-execute-task');
   try {
     const scopePack = run(['context-pack', '--kyro-scope', 'demo', '--json'], root);
     assert(scopePack.status === 0, `scope context-pack should pass: ${scopePack.stdout}${scopePack.stderr}`);
@@ -149,7 +149,7 @@ function assertTaskPackRequirementSelection() {
   };
   const ids = (requirements) => requirements.map((requirement) => requirement.id).join(',');
 
-  const traced = withSprint((sprint) => twoRequirements(sprint, ['S1']), 'route-review-task');
+  const traced = withSprint((sprint) => twoRequirements(sprint, ['S1']), 'route-execute-task');
   try {
     const scope = packData(traced.root, []);
     assert(ids(scope.specRequirements) === 'R1,R2' && scope.omittedRequirementIds.length === 0, `scope pack keeps every requirement: ${JSON.stringify(scope.specRequirements)}`);
@@ -162,7 +162,7 @@ function assertTaskPackRequirementSelection() {
     traced.cleanup();
   }
 
-  const untraced = withSprint((sprint) => twoRequirements(sprint, []), 'route-review-task');
+  const untraced = withSprint((sprint) => twoRequirements(sprint, []), 'route-execute-task');
   try {
     const task = packData(untraced.root, ['--task', 'T1.1']);
     assert(ids(task.specRequirements) === 'R1,R2' && task.omittedRequirementIds.length === 0, `untraced task keeps the full requirement list: ${JSON.stringify(task)}`);
@@ -171,8 +171,8 @@ function assertTaskPackRequirementSelection() {
   }
 
   // Same task, same spec: the only difference is the trace, so the estimate must shrink with it.
-  const tracedTask = withSprint((sprint) => twoRequirements(sprint, ['S1']), 'route-review-task');
-  const untracedTask = withSprint((sprint) => twoRequirements(sprint, []), 'route-review-task');
+  const tracedTask = withSprint((sprint) => twoRequirements(sprint, ['S1']), 'route-execute-task');
+  const untracedTask = withSprint((sprint) => twoRequirements(sprint, []), 'route-execute-task');
   try {
     const filtered = packData(tracedTask.root, ['--task', 'T1.1']);
     const full = packData(untracedTask.root, ['--task', 'T1.1']);
