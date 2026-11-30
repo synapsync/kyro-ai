@@ -57,6 +57,7 @@ const PARSERS = {
   recertify: ['commands/recertify.js', 'parseArgs', (f, a) => f(a, 'preview')],
   'repair-integrity': ['commands/repair.js', 'parseIntegrityArgs', (f, a) => f(a)],
   clarify: ['commands/clarify.js', 'parseClarifyArgs', (f, a) => f(a)],
+  'record-qa': ['commands/record-qa.js', 'parseRecordQaArgs', (f, a) => f(a)],
   'scope-set-active': ['commands/scope.js', 'parseSetActiveArgs', (f, a) => f(a)],
   'scope-discard': ['commands/scope.js', 'parseDiscardArgs', (f, a) => f(a)],
   'scope-retire': ['commands/scope.js', 'parseRetireArgs', (f, a) => f(a)],

@@ -2,7 +2,7 @@
   "name": "kyro-sprint-executor",
   "type": "skill",
   "version": "2.0.0",
-  "description": "Strict end-to-end Kyro sprint execution: capability handshake, per-task context-pack -> implement -> validate -> record-evidence -> review, fail-closed on missing CLI verbs, user-approved sprint close",
+  "description": "Strict end-to-end Kyro sprint execution: capability handshake, execute every ready task (context-pack -> implement -> validate -> record-evidence) then review in dependency order, fail-closed on missing CLI verbs, user-approved sprint close",
   "author": {
     "name": "SynapSync",
     "url": "https://github.com/synapsync",

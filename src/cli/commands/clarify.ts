@@ -4,6 +4,7 @@ import { sprintJsonPath } from '../artifacts/paths';
 import { loadScopeSprint, verifyWrittenSprint } from '../artifacts/load-sprint';
 import { validateSprintFile } from '../artifacts/schema';
 import { countClarificationMarkers } from '../core/analysis';
+import { deriveLiveWorkHandoff } from '../core/status';
 import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import { resolveScope } from '../core/scope-resolution';
@@ -103,10 +104,12 @@ export function buildClarifyPlan(
   const unresolvedQuestions = next.spec?.openQuestions.length ?? 0;
   const unresolvedMarkers = countClarificationMarkers(next);
   const isClear = unresolvedQuestions === 0 && unresolvedMarkers === 0;
+  // With a live sprint the resolved route is whatever task state says: execute, review, or QA-or-close.
+  const route = isClear && next.activeSprint
+    ? deriveLiveWorkHandoff({ ...next, handoff: { ...next.handoff, nextAction: 'execute_task' } }, scope, true)
+    : { nextAction: isClear ? 'plan_sprint' as const : 'clarify' as const, nextTaskId: null, blockers: [] };
   next.handoff = {
-    nextAction: isClear ? (next.activeSprint ? 'execute_task' : 'plan_sprint') : 'clarify',
-    nextTaskId: isClear && next.activeSprint ? (sprint.handoff.nextTaskId ?? firstTaskId(next)) : null,
-    blockers: [],
+    ...route,
     note: isClear
       ? `All clarifications are resolved. ${next.activeSprint ? 'Resume the active sprint.' : 'Plan the next sprint from the clarified specification.'}`
       : `${unresolvedQuestions} open question(s) and ${unresolvedMarkers} clarification marker(s) remain. Continue clarify before planning or executing.`,
@@ -176,13 +179,6 @@ function replaceMarker(value: SprintFile, marker: string, answer: string): Sprin
     return current;
   };
   return visit(value) as SprintFile;
-}
-
-function firstTaskId(sprint: SprintFile): string | null {
-  for (const phase of sprint.activeSprint?.phases ?? []) {
-    if (phase.tasks[0]) return phase.tasks[0].id;
-  }
-  return sprint.activeSprint?.emergentTasks?.[0]?.id ?? null;
 }
 
 function loadValidSprint(scope: string): SprintFile {

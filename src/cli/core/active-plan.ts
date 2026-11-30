@@ -13,7 +13,7 @@ import { activeGraphIssues } from './task-graph';
 import { canonicalJson, sha256 } from './digest';
 import { KyroCoreError } from './errors';
 import { policyIssues, loadPolicy } from './policy';
-import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus } from './status';
+import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, executionByTaskId } from './status';
 import { emitToolCommandRun } from './trace';
 import type { ActiveSprint, SpecRequirement, SpecScenario, SprintFile, Task } from '../types';
 
@@ -245,16 +245,17 @@ export function prepareActivePlan(scope: string, input: ActivePlanInput): Active
     if (task.status === 'done') { change(task.id, 'status', 'done', 'pending'); task.status = 'pending'; }
   }
   if (changes.length) {
+    const execution = executionByTaskId(next);
     for (const phase of next.activeSprint!.phases) {
-      const status = derivePhaseStatus(phase);
+      const status = derivePhaseStatus(phase, execution);
       change(`phase:${phase.id}`, 'status', phase.status, status);
       phase.status = status;
     }
     const sprintStatus = deriveActiveSprintStatus(next.activeSprint!);
     change('activeSprint', 'status', next.activeSprint!.status, sprintStatus);
     next.activeSprint!.status = sprintStatus;
-    // Keep the normal route; an affected task may still depend on an earlier pending task.
-    const liveRoute = deriveLiveWorkHandoff(next, scope);
+    // Recompute: invalidated approvals must not leave a stored qa_or_close/close_sprint behind.
+    const liveRoute = deriveLiveWorkHandoff(next, scope, true);
     next.handoff = { ...next.handoff, ...liveRoute,
       note: `Active plan updated: ${input.reason}. Revalidate affected tasks: ${[...affected].sort().join(', ') || 'none'}. Previous evidence is retained for reference, not renewed approval.`,
     };
@@ -263,7 +264,9 @@ export function prepareActivePlan(scope: string, input: ActivePlanInput): Active
   const graphIssues = activeGraphIssues(next);
   const shapeIssues = validateSprintFile(next, path);
   const policyErrors = policyIssues();
-  const blockers = collectFindings(next, project?.principles ?? []).filter((f) => f.severity === 'CRITICAL' || f.severity === 'HIGH');
+  // Executed work awaiting review is normal mid-sprint; it still blocks close and analyze.
+  const blockers = collectFindings(next, project?.principles ?? [])
+    .filter((f) => (f.severity === 'CRITICAL' || f.severity === 'HIGH') && f.code !== 'AWAITING_REVIEW');
   if (graphIssues.length || shapeIssues.length || policyErrors.length || blockers.length) {
     throw new KyroCoreError('BLOCKING_FINDINGS', [...graphIssues, ...shapeIssues.map((i) => `${i.field}: ${i.message}`),
       ...policyErrors.map((i) => `${i.field}: ${i.message}`), ...blockers.map((f) => f.detail)].join('; '), 'Correct the input or resolve unrelated blockers; no plan update was written.');

@@ -18,7 +18,7 @@ function assert(condition, message) {
 function sandbox() {
   const root = join(tmpdir(), `kyro-record-evidence-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   mkdirSync(join(root, '.home'), { recursive: true });
-  cpSync(resolve(repo, 'fixtures/evals/route-review-task/state'), root, { recursive: true });
+  cpSync(resolve(repo, 'fixtures/evals/route-execute-task/state'), root, { recursive: true });
   return root;
 }
 
@@ -401,8 +401,8 @@ function addDebtAndReplacement(root) {
 }
 
 // 14) A disposed task is not executable: dispose T1.1 deferred, execute + approve T1.2, and the
-//     handoff must never route back to T1.1. After the replacement passes, only disposed work
-//     remains, so handoff stays on execute_task with nextTaskId null (close semantics are T1.3's).
+//     handoff must never route back to T1.1. After the replacement passes, only verified and
+//     disposed work remains, so the handoff routes to qa_or_close with no next task.
 {
   const root = sandbox();
   try {
@@ -429,7 +429,7 @@ function addDebtAndReplacement(root) {
     const handoff = readSprint(root).handoff;
     assert(handoff.nextTaskId !== 'T1.1', `disposed T1.1 must not reappear as next task, got ${handoff.nextTaskId}`);
     assert(handoff.nextTaskId === null, `no executable tasks left, nextTaskId should be null, got ${handoff.nextTaskId}`);
-    assert(handoff.nextAction === 'execute_task', `no executable tasks left, handoff stays execute_task, got ${handoff.nextAction}`);
+    assert(handoff.nextAction === 'qa_or_close', `verified + disposed sprint routes to qa_or_close, got ${handoff.nextAction}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -464,7 +464,7 @@ for (const kind of ['superseded', 'cancelled']) {
       const handoff = readSprint(root).handoff;
       assert(handoff.nextTaskId !== 'T1.1', `${kind}: disposed T1.1 must not reappear as next task, got ${handoff.nextTaskId}`);
       assert(handoff.nextTaskId === null, `${kind}: no executable tasks left, nextTaskId should be null, got ${handoff.nextTaskId}`);
-      assert(handoff.nextAction === 'execute_task', `${kind}: handoff stays execute_task, got ${handoff.nextAction}`);
+      assert(handoff.nextAction === 'qa_or_close', `${kind}: verified + disposed sprint routes to qa_or_close, got ${handoff.nextAction}`);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -545,9 +545,8 @@ for (const kind of ['superseded', 'cancelled']) {
   }
 }
 
-// 18) Compatibility: a sprint with no dispositions keeps the prior routing — the executed task goes
-//     to review_task and, once reviewed, the next pending task is selected; a blocked task without
-//     disposition still routes to review_task.
+// 18) A sprint with no dispositions executes every ready task before review: recording the first task
+//     routes to the next pending one, and its review leaves that route in place.
 {
   const root = sandbox();
   try {
@@ -569,7 +568,7 @@ for (const kind of ['superseded', 'cancelled']) {
     const rec = run(['record-evidence', 'T1.1', '--kyro-scope', 'demo', '--summary', 'First done.', '--validation', 'tsc'], root);
     assert(rec.status === 0, `record should succeed: ${rec.stdout}${rec.stderr}`);
     let handoff = readSprint(root).handoff;
-    assert(handoff.nextAction === 'review_task' && handoff.nextTaskId === 'T1.1', `no-disposition record routes to review_task for the task, got ${handoff.nextAction}/${handoff.nextTaskId}`);
+    assert(handoff.nextAction === 'execute_task' && handoff.nextTaskId === 'T1.2', `record routes to the next ready task before review, got ${handoff.nextAction}/${handoff.nextTaskId}`);
 
     const review = run(['review', 'T1.1', '--kyro-scope', 'demo', '--verdict', 'pass'], root);
     assert(review.status === 0, `review should pass: ${review.stdout}${review.stderr}`);
@@ -685,7 +684,10 @@ for (const verdict of ['pass', 'fail']) {
     assert(taskPack.taskExecution?.state === 'blocked' && taskPack.taskExecution.blockedByTaskIds.includes('T1.2'), `task pack should expose blocking dependency: ${pack.stdout}`);
 
     const resume = run(['record-evidence', 'T1.2', '--kyro-scope', 'demo', '--summary', 'Access granted and work complete.', '--validation', 'tsc'], root);
-    assert(resume.status === 0 && readSprint(root).handoff.nextAction === 'review_task', `blocked task should resume via ordinary evidence/review: ${resume.stdout}${resume.stderr}`);
+    const resumedRoute = readSprint(root).handoff;
+    assert(resume.status === 0 && resumedRoute.nextAction === 'execute_task' && resumedRoute.nextTaskId === 'T1.3', `blocked task should resume via ordinary evidence while ready work comes first: ${resume.stdout}${resume.stderr}`);
+    const whileAwaiting = JSON.parse(run(['status', '--kyro-scope', 'demo', '--json'], root).stdout).data;
+    assert(whileAwaiting.execution.readyTaskIds.includes('T1.4'), `executed prerequisite should already unblock its dependent for execution: ${JSON.stringify(whileAwaiting.execution)}`);
     const pass = run(['review', 'T1.2', '--kyro-scope', 'demo', '--verdict', 'pass'], root);
     assert(pass.status === 0, `resumed task review should pass: ${pass.stdout}${pass.stderr}`);
     const resumed = JSON.parse(run(['status', '--kyro-scope', 'demo', '--json'], root).stdout).data;

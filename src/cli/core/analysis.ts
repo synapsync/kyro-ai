@@ -18,7 +18,7 @@ import type {
 import { KyroCoreError } from './errors';
 import { makerCheckerPolicy, policyIssues } from './policy';
 import { resolveScope } from './scope-resolution';
-import { deriveActiveSprintStatus, derivePhaseStatus, deriveScopeStatus, normalizeStoredPhaseStatus, taskExecutionInfo } from './status';
+import { deriveActiveSprintStatus, derivePhaseStatus, deriveScopeStatus, executionByTaskId, normalizeStoredPhaseStatus } from './status';
 import { emitBlockedReason, emitTraceEvent } from './trace';
 import { hasStaleReview } from './review-material';
 import { dependencyCycle } from './task-graph';
@@ -100,7 +100,7 @@ export function collectFindings(sprint: SprintFile, principles: Principle[]): An
     if (cycle.length) add('HIGH', 'dependencies', `dependency cycle affects ${cycle.join(', ')}`, 'Remove the cycle from the active plan before executing or closing.');
     const ids = new Set(tasks.map((t) => t.id));
     for (const t of tasks) for (const dep of t.depends_on ?? []) if (!ids.has(dep)) add('HIGH', 'dependencies', `task ${t.id} depends_on "${dep}" which does not exist`, 'Fix the depends_on reference or add the missing task.');
-    const execution = new Map(taskExecutionInfo(sprint).map((info) => [info.taskId, info]));
+    const execution = executionByTaskId(sprint);
     if (sprint.handoff.nextAction === 'execute_task') {
       const routed = sprint.handoff.nextTaskId ? execution.get(sprint.handoff.nextTaskId) : null;
       const ready = [...execution.values()].some((info) => info.state === 'ready');
@@ -120,7 +120,7 @@ export function collectFindings(sprint: SprintFile, principles: Principle[]): An
     // but it never blocks a user-invoked close — status bookkeeping should not wall a destructive gate.
     // Synonyms are normalized so vocabulary drift ("executing" ≈ "active") is not mistaken for real drift.
     for (const phase of active.phases ?? []) {
-      const derived = derivePhaseStatus(phase);
+      const derived = derivePhaseStatus(phase, execution);
       if (typeof phase.status === 'string' && normalizeStoredPhaseStatus(phase.status) !== derived) {
         add('MEDIUM', 'coherence', `phase ${phase.id} status "${phase.status}" contradicts task states (should be "${derived}")`, 'Run kyro review to advance tasks, or kyro repair to normalize phase status.');
       }
@@ -351,9 +351,9 @@ const FUTURE_EVIDENCE_TOLERANCE_MS = 5 * 60 * 1000;
 export function collectCheckerFindings(sprint: SprintFile, principles: Principle[]): AnalysisFinding[] {
   const out: AnalysisFinding[] = [];
   let n = 0;
-  const add = (severity: AnalysisSeverity, detail: string, remedy: string): void => {
+  const add = (severity: AnalysisSeverity, detail: string, remedy: string, code?: AnalysisFinding['code']): void => {
     n += 1;
-    out.push({ id: `CHECKER${String(n).padStart(3, '0')}`, severity, category: 'checker', detail, remedy });
+    out.push({ id: `CHECKER${String(n).padStart(3, '0')}`, severity, category: 'checker', ...(code ? { code } : {}), detail, remedy });
   };
   const active = sprint.activeSprint;
   if (!active) return out;
@@ -380,7 +380,10 @@ export function collectCheckerFindings(sprint: SprintFile, principles: Principle
       add('CRITICAL', detail, 'Record task.evidence with summary, validation, files_changed, by, and recordedAt before review.');
     }
     if (task.status === 'done' && !verdict) {
-      add('CRITICAL', `task ${task.id} is done but has missing or malformed verdict`, 'Run kyro review for the task so the tool owns the verdict write.');
+      // An absent verdict is "not reviewed yet": it blocks close and analyze, not editing the active
+      // plan. A malformed or disposed record stays an ordinary checker fault.
+      add('CRITICAL', `task ${task.id} is done but has missing or malformed verdict`, 'Run kyro review for the task so the tool owns the verdict write.',
+        task.verdict == null && !task.disposition ? 'AWAITING_REVIEW' : undefined);
     }
     // Evidence timestamps must run before the verdict gate below: at kyro review time no verdict
     // exists yet, and these are the findings that must block a pass on hand-forged evidence.

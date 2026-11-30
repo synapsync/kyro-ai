@@ -3,8 +3,8 @@ import { applyPlan, printPlan, resolveManagedPath } from '../fs';
 import { readJsonSafely } from '../artifacts/json';
 import { scopeRoot, sprintJsonPath } from '../artifacts/paths';
 import { validateSprintFile } from '../artifacts/schema';
-import { deriveActiveSprintStatus, derivePhaseStatus } from '../core/status';
-import type { ActiveSprint, CliOptions, OperationPlan, Phase } from '../types';
+import { deriveActiveSprintStatus, derivePhaseStatus, executionByTaskId } from '../core/status';
+import type { ActiveSprint, CliOptions, OperationPlan, Phase, SprintFile } from '../types';
 import { resolveScope } from '../core/scope-resolution';
 import { KyroCoreError } from '../core/errors';
 import { flag, helpFlag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
@@ -91,10 +91,16 @@ function normalizeStatus(value: unknown): unknown {
   const active = clone.activeSprint;
   const phases = active?.phases;
   if (Array.isArray(phases)) {
-    for (const phase of phases) {
-      if (phase && typeof phase === 'object' && Array.isArray((phase as { tasks?: unknown }).tasks)) {
-        (phase as { status?: string }).status = derivePhaseStatus(phase as Phase);
+    try {
+      const execution = executionByTaskId(clone as unknown as SprintFile);
+      for (const phase of phases) {
+        if (phase && typeof phase === 'object' && Array.isArray((phase as { tasks?: unknown }).tasks)) {
+          (phase as { status?: string }).status = derivePhaseStatus(phase as Phase, execution);
+        }
       }
+    } catch {
+      // Task records too malformed to derive from: leave them for the shape validation that follows.
+      return clone;
     }
   }
   if (active && typeof active === 'object' && Array.isArray(active.phases) && Array.isArray(active.emergentTasks)) {

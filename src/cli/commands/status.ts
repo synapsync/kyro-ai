@@ -3,14 +3,15 @@ import { loadScopeSprint } from '../artifacts/load-sprint';
 import { formatScopeAuthor } from '../core/actor';
 import { resolveScope as resolveKyroScope } from '../core/scope-resolution';
 import { unregisteredScopeFolders } from '../core/scopes';
-import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, deriveScopeStatus, isTaskVerifiedComplete, taskExecutionInfo } from '../core/status';
+import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, deriveScopeStatus, executionByTaskId, isTaskVerifiedComplete, taskExecutionInfo } from '../core/status';
 import { hasStaleReview } from '../core/review-material';
+import { describeQaState, inspectSprintQa } from '../core/qa-state';
 import { KyroCoreError } from '../core/errors';
 import { flag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
 import { deriveScopeVerificationState } from '../remediation/plan';
 import { detectProjectStateBootstrapNeed, readProjectState } from '../state';
 import { ADR_STATUS } from '../types';
-import type { ActiveSprint, AdrRecord, AdrStatus, Debt, HandoffBlocker, ScopeAuthor, ScopeRetirement, ScopeVerification, SprintFile, Task, TaskExecutionInfo, TaskStatus } from '../types';
+import type { ActiveSprint, AdrRecord, AdrStatus, Debt, HandoffBlocker, QaEvaluation, ScopeAuthor, ScopeRetirement, ScopeVerification, SprintFile, Task, TaskExecutionInfo, TaskStatus } from '../types';
 
 const STATUS_MODE = {
   BRIEF: 'brief',
@@ -87,6 +88,8 @@ interface BriefStatusReport {
   nextTask: TaskReference | null;
   blockers: Array<string | HandoffBlocker>;
   execution: ExecutionSummary;
+  /** Live sprint QA state; null unless the sprint is closable or a verdict is recorded. */
+  qa: QaEvaluation | null;
   openDebtCount: number;
   pendingReviewCount: number;
   /** Present when project layers/monolito are missing or disk scopes are unregistered (D7a). */
@@ -230,7 +233,8 @@ function readSprint(scope: string): SprintFile {
 function buildBriefStatusReport(scope: string, sprint: SprintFile): BriefStatusReport {
   const activeSprint = sprint.activeSprint;
   const reviewDebt = collectReviewDebt(sprint);
-  const effectiveHandoff = activeSprint ? { ...sprint.handoff, ...deriveLiveWorkHandoff(sprint, scope) } : sprint.handoff;
+  const qa = inspectSprintQa(scope, sprint);
+  const effectiveHandoff = activeSprint ? { ...sprint.handoff, ...deriveLiveWorkHandoff(sprint, scope, false, qa?.status) } : sprint.handoff;
   const executionInfo = taskExecutionInfo(sprint);
   const execution: ExecutionSummary = {
     readyTaskIds: executionInfo.filter((info) => info.state === 'ready').map((info) => info.taskId),
@@ -255,6 +259,7 @@ function buildBriefStatusReport(scope: string, sprint: SprintFile): BriefStatusR
     nextTask: resolveNextTask(activeSprint, effectiveHandoff.nextTaskId),
     blockers: effectiveHandoff.blockers ?? [],
     execution,
+    qa,
     openDebtCount: countOpenDebt(sprint.debt),
     pendingReviewCount: reviewDebt.length,
     bootstrapRemedy: resolveBootstrapRemedy(),
@@ -265,6 +270,7 @@ function buildBriefStatusReport(scope: string, sprint: SprintFile): BriefStatusR
 function buildFullStatusReport(scope: string, sprint: SprintFile): FullStatusReport {
   const brief = buildBriefStatusReport(scope, sprint);
   const activeSprint = sprint.activeSprint;
+  const execution = executionByTaskId(sprint);
   return {
     ...brief,
     author: sprint.author ?? null,
@@ -273,7 +279,7 @@ function buildFullStatusReport(scope: string, sprint: SprintFile): FullStatusRep
       return {
         id: phase.id,
         title: phase.title,
-        status: derivePhaseStatus(phase),
+        status: derivePhaseStatus(phase, execution),
         totalTasks: phase.tasks.length,
         doneTasks: counts.done,
         pendingTasks: counts.pending,
@@ -399,6 +405,7 @@ function printBriefStatus(report: BriefStatusReport): void {
   console.log(`Active sprint: ${formatActiveSprint(report.activeSprint)}`);
   console.log(`Next action: ${report.nextAction}`);
   console.log(`Next task: ${formatTaskReference(report.nextTask)}`);
+  if (report.qa) console.log(`QA: ${describeQaState(report.qa)}`);
   // Gloss: progress status (planned/executing/complete) is derived from task leaves; nextAction is
   // handoff routing. "planned" + execute_task is coherent — the sprint is ready, no task started yet.
   if (report.activeSprint?.status === 'planned' && report.nextAction === 'execute_task') {

@@ -28,13 +28,13 @@
     "slug": "demo-sprint",
     "title": "Demo Sprint",
     "objective": "Ship demo sprint.",
-    "status": "planned",
+    "status": "complete",
     "phases": [
       {
         "id": "P1",
         "title": "Demo Phase",
         "objective": "Complete demo work.",
-        "status": "pending",
+        "status": "active",
         "tasks": [
           {
             "id": "T1.1",
@@ -48,8 +48,16 @@
               "Validation passes."
             ],
             "depends_on": [],
-            "status": "pending",
-            "evidence": null,
+            "status": "done",
+            "evidence": {
+              "summary": "Implemented demo.",
+              "validation": "npm test -- demo",
+              "files_changed": [
+                "src/demo.ts"
+              ],
+              "by": "maker",
+              "recordedAt": "2026-07-02T00:00:00.000Z"
+            },
             "verdict": null
           }
         ]

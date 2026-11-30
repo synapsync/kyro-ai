@@ -34,7 +34,7 @@
         "id": "P1",
         "title": "Demo Phase",
         "objective": "Complete demo work.",
-        "status": "done",
+        "status": "active",
         "tasks": [
           {
             "id": "T1.1",

@@ -16,7 +16,7 @@ function assert(condition, message) {
 function sandbox() {
   const root = join(tmpdir(), `kyro-adr-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   mkdirSync(join(root, '.home'), { recursive: true });
-  cpSync(resolve(repo, 'fixtures/evals/route-review-task/state'), root, { recursive: true });
+  cpSync(resolve(repo, 'fixtures/evals/route-execute-task/state'), root, { recursive: true });
   return root;
 }
 

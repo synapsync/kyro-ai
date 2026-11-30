@@ -96,6 +96,7 @@ Agent commands guide the agent. The CLI makes the deterministic state changes.
 | --- | --- |
 | `kyro status` · `kyro context-pack` | Read-only view of a scope, and the context package an agent starts from |
 | `kyro plan` · `record-evidence` · `review` · `close-sprint` | The sprint write path |
+| `kyro record-qa` | Record the sprint QA verdict; a failing or stale one blocks close |
 | `kyro debt` · `adr` · `rule` · `scenario` · `clarify` | Tracked debt, decisions, conventions and requirements |
 | `kyro doctor [--artifacts] [--adapters] [--tokens]` | Diagnose the install, the artifacts and the prompt budgets |
 | `kyro capabilities --json` | The verbs this installed runtime supports |
@@ -121,7 +122,7 @@ Checkpoints that record a sprint's git range (`close.git`, written since 6.5.0) 
 ## What Kyro guarantees, and what it does not
 
 - **It guarantees the record.** `sprint.json` has a validated schema and transitions, and only CLI verbs write it. A checkpoint commits to its content with SHA-256, so a later edit to a closed sprint is detectable.
-- **It does not prove the work is correct.** A recorded command with a `passed` result is the maker's claim. A passing review is a checker's attestation, not proof that tests ran. `/kyro-qa` is a separate, independent audit, and closing a sprint or completing a scope is its own approval-gated action.
+- **It does not prove the work is correct.** A recorded command with a `passed` result is the maker's claim. A passing review is a checker's attestation, not proof that tests ran. `/kyro-qa` is a separate, independent audit whose verdict `kyro record-qa` binds to the audited contract and code; it is still the auditor's attestation. Closing a sprint or completing a scope is its own approval-gated action.
 - **It recovers without guessing.** An interrupted transaction, such as a sprint close, is either finished by an exact retry or fails closed on conflicting or corrupted state.
 - **Its tamper evidence has a boundary.** Someone who can rewrite both a checkpoint and its entry in the live ledger can replace both. If you need adversarial authenticity, protect history with signed commits as well; see [Sprint checkpoints](docs/sprint-close-checkpoints.md).
 
@@ -133,7 +134,7 @@ Kyro Work, the separate brief-and-task workflow, has been removed. Install, sync
 
 ### Legacy debt remediation
 
-Kyro **4.43.5 is origin-only**: `debt.origin.set` changes `origin` but cannot repair an entire legacy debt record. Kyro **4.44.0 and later**, including the current release **7.0.1**, supports `debt.canonicalize` (remediation protocol v3) for a record with missing canonical fields or legacy-only keys. Protocol v5 also records post-close debt transitions, so an owner can reconcile debt and complete a scope without changing historical checkpoints. Nothing is migrated for you.
+Kyro **4.43.5 is origin-only**: `debt.origin.set` changes `origin` but cannot repair an entire legacy debt record. Kyro **4.44.0 and later**, including the current release **7.1.0**, supports `debt.canonicalize` (remediation protocol v3) for a record with missing canonical fields or legacy-only keys. Protocol v5 also records post-close debt transitions, so an owner can reconcile debt and complete a scope without changing historical checkpoints. Nothing is migrated for you.
 
 The explicit path is doctor → prepare → supply values → preview → apply with confirmation → doctor → recertify. Kyro does not guess `priority` or `targetSprint`; a suggestion is never an authorization. [Kyro Lens](https://github.com/synapsync/kyro-lens) verifies the resulting commitments read-only and does not repair them. See the [CLI remediation guide](docs/cli.md) and the [release checklist](docs/release-checklist.md).
 

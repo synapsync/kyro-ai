@@ -35,7 +35,7 @@ const write = (root, value) => writeFileSync(sprintPath(root), `${JSON.stringify
 
 function sandbox(name) {
   const root = createGuardedProbeRoot(name); roots.push(root);
-  cpSync(join(repo, 'fixtures/evals/route-review-task/state'), root, { recursive: true });
+  cpSync(join(repo, 'fixtures/evals/route-execute-task/state'), root, { recursive: true });
   mkdirSync(join(root, '.home'));
   return root;
 }

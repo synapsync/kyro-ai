@@ -11,6 +11,12 @@ Load **only** when the user opts into delegation or `context-pack` reports `dele
 
 If the host cannot spawn a subagent, fall back to single-agent mode steps — never fail the forge.
 
+## Sprint order
+
+1. Execute every sprint task first, each with its focused checks; `record-evidence` routes to the next ready task.
+2. Then run **one** post-sprint reviewer/QA pass over the awaiting tasks, in dependency order, following `review_task` routing.
+3. **Never** spawn per-task QA mid-sprint. Solo `record-evidence --review` is inline task verification, not independent QA.
+
 ## When to use
 
 - User explicitly requests a worker/subagent for the current task
@@ -41,7 +47,7 @@ Implementer returns status JSON (see `implementer.md`). Orchestrator maps:
 |-----------------|--------|
 | `in_progress` | Log only; do not mark done or advance handoff |
 | `blocked` | `record-evidence … --status blocked`; do not advance |
-| `done` + `validation.ok` | Verify tree, then `record-evidence` → `review_task` |
+| `done` + `validation.ok` | Verify tree, then `record-evidence` → follow the new route |
 | `done` weak / no validation | Reject; re-brief — do **not** invent evidence |
 
 Worker dies mid-run: re-read tree + task state, re-brief (idempotent).
@@ -69,7 +75,7 @@ Same implementer must not be the checker when maker-checker policy applies. Only
 
 ## Phase UX
 
-"Run the phase with delegates" means the **orchestrator loops** ready tasks (`brief → delegate → apply → CLI`). One delegate never owns the phase or sprint.
+"Run the phase with delegates" means the **orchestrator loops** ready tasks (`brief → delegate → apply → CLI`), then starts the single review pass. One implementer delegate never owns the phase or sprint.
 
 ## L2 tmux host (optional)
 

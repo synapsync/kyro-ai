@@ -17,7 +17,7 @@ function assert(condition, message) {
 function sandbox({ layered = true, secondScope = false } = {}) {
   const root = join(tmpdir(), `kyro-rule-${Date.now()}-${Math.random().toString(16).slice(2)}`);
   mkdirSync(join(root, '.home'), { recursive: true });
-  cpSync(resolve(repo, 'fixtures/evals/route-review-task/state'), root, { recursive: true });
+  cpSync(resolve(repo, 'fixtures/evals/route-execute-task/state'), root, { recursive: true });
   const kyroRoot = join(root, '.agents/kyro');
   const monolitoPath = join(kyroRoot, 'kyro.json');
   const monolito = readJson(monolitoPath);

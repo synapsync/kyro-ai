@@ -43,6 +43,8 @@ export type KyroErrorCode =
   | 'REVIEW_REQUEST_DIVERGED'
   /** A task with a disposition is terminal for execution; no checker review path may reopen it. */
   | 'DISPOSED_TASK_NOT_REVIEWABLE'
+  /** A pass verdict needs every depends_on task verified first. */
+  | 'DEPENDENCY_NOT_VERIFIED'
   /** A temporary blocked task must resume through fresh evidence, not a checker verdict. */
   | 'BLOCKED_TASK_NOT_REVIEWABLE'
   /** New terminal blocked dispositions are forbidden; legacy records remain readable. */
@@ -51,6 +53,14 @@ export type KyroErrorCode =
   | 'UNDISPOSED_TASKS'
   /** Close refused because files changed after close validation was stamped. */
   | 'STALE_CLOSE_VALIDATION'
+  /** A QA verdict can only be recorded once every task is verified or disposed (at least one verified). */
+  | 'QA_PRECONDITION'
+  /** The contract or code tree no longer matches the audit target the verdict was formed on. */
+  | 'QA_TARGET_DIVERGED'
+  /** Close refused because the contract or code changed after the passing QA verdict. */
+  | 'STALE_QA_VERDICT'
+  /** A failing QA verdict blocks close and cannot be cleared; only a new passing verdict replaces it. */
+  | 'QA_REMEDIATION_REQUIRED'
   /** An operation that needs a git repository with at least one commit could not capture it. */
   | 'GIT_UNAVAILABLE'
   /** A defined, parseable operation this runtime can prepare or preview but deliberately not apply. */

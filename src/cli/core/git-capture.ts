@@ -17,13 +17,14 @@ export interface GitHead {
 const KYRO_DIR = '.agents/kyro/';
 const GIT_TIMEOUT_MS = 10_000;
 
-/** Bounded, shell-free git call; null on any failure. */
-export function runGit(cwd: string, args: string[]): string | null {
+/** Bounded, shell-free git call; null on any failure. `input` is written to stdin when given. */
+export function runGit(cwd: string, args: string[], input?: string): string | null {
   try {
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'ignore'],
+      ...(input === undefined ? {} : { input }),
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'],
       timeout: GIT_TIMEOUT_MS,
       maxBuffer: 64 * 1024 * 1024,
     });

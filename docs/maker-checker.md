@@ -64,10 +64,11 @@ kyro record-evidence T1.1 --kyro-scope demo \
 No `--yes` / `--confirm` on `record-evidence` (those flags are for `kyro review` and similar confirm
 verbs). Passing `--yes` here fails with `INVALID_INPUT`.
 
-It writes `task.evidence` and sets `task.status`. `done` (default) routes the same task to
-`review_task`; `--status blocked` is a temporary block that skips review and routes an independent,
-dependency-satisfied task when one exists. A blocked task resumes only after fresh `done` evidence,
-then follows normal review. It never writes `task.verdict` — the checker owns that. Multiple
+It writes `task.evidence` and sets `task.status`. Execution runs ahead of review: `done` (default)
+routes to the next dependency-ready task, and only when none is ready to `review_task`. A `done` task
+awaiting review already satisfies `depends_on` for execution. `--status blocked` is a temporary block
+that skips review and routes an independent, dependency-satisfied task when one exists. A blocked task
+resumes only after fresh `done` evidence, then follows normal review. It never writes `task.verdict` — the checker owns that. Multiple
 `--validation`/`--file` flags are accepted; `--by` defaults to `maker`.
 
 A checker review of a temporary blocked task is rejected. `status` and `context-pack` expose derived
@@ -96,7 +97,23 @@ kyro review T1.1 --kyro-scope demo --verdict fail --finding critical:"Missing te
 
 `review_task` defaults to `tool_owned`: the deterministic checker (coverage, evidence, self-review, principle vetoes) is the gate, and per-task review is reversible, so a pass does not need `--yes`. A project that wants a human confirmation on every review can set `review_task` to `confirm` in `policy.json`, after which CLI review needs `--yes` (the flag above is always safe to pass either way).
 
-When every phase and emergent task reaches `done` + `pass`, `kyro review` routes to `qa_or_close`, not directly to close. Forge then asks whether to invoke the existing read-only `kyro qa <scope>` command/skill or close without QA. A failed QA report materializes corrections through `review fail` or `add-emergent`; it does not write a second kind of task verdict.
+### Dependency-ordered review
+
+Review is routed one task at a time, only for tasks whose `depends_on` are all verified. A pass on
+anything else fails with `DEPENDENCY_NOT_VERIFIED`. A fail is always allowed: it returns only that
+task to execution and reports verified or awaiting-review downstream tasks as
+`advisoryDownstreamTaskIds`. Re-check them before passing; their records are not invalidated.
+
+Run the union of the awaiting tasks' focused checks once on the integrated tree. When QA is chosen,
+one post-sprint independent pass verifies task criteria in dependency order and emits the sprint QA
+certification. Do not start a per-task QA mid-sprint. `record-evidence --review` is inline task
+verification, not independent QA.
+
+When every phase and emergent task is verified or disposed (at least one verified), `kyro review` routes to `qa_or_close`, not directly to close. Forge then asks whether to invoke the existing read-only `kyro qa <scope>` command/skill or close without QA.
+
+### Persisted sprint QA verdict
+
+The verdict is recorded with `kyro record-qa`, bound to the audit target read before the audit (the sprint contract plus the code tree). A passing record routes to `close_sprint` while it stays fresh; changed code or contract makes it `stale` (`STALE_QA_VERDICT`). A `changes_required` or `rejected` record blocks close (`QA_REMEDIATION_REQUIRED`) across sessions until a new passing verdict replaces it, and cannot be cleared. Corrections still go through `review fail` or `add-emergent`: the sprint QA record is not a task verdict. See [cli.md](cli.md#sprint-qa-record-kyro-record-qa).
 
 ## Correcting active tasks
 

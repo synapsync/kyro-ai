@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [7.1.0] - 2026-11-30
+
+### Added
+
+- `kyro record-qa` persists the sprint QA verdict (`approved`, `approved_with_notes`, `changes_required`, `rejected`) in `activeSprint.qa`, bound to the audit target that was audited. It refuses an unfinished sprint (`QA_PRECONDITION`) or a target that no longer matches the contract and code (`QA_TARGET_DIVERGED`). `--clear --reason ... --yes` removes a passing record only. There is no MCP recording tool.
+- QA freshness is content-based and commit-independent: a digest of the sprint contract and task outcomes plus a digest of the files as they would be committed, excluding `.agents/kyro/`. Committing audited work or Kyro state keeps a verdict fresh; changing code or the contract makes it `stale`. A verdict recorded without a tree digest (outside git, before the first commit, or with an unreadable changed path) is `unverifiable` and never stales because of the tree. A passing verdict recorded against a tree that can no longer be captured fails closed: `stale`, with `tree: "unverifiable"`.
+- `close-sprint` (CLI and MCP) refuses a failing recorded verdict with `QA_REMEDIATION_REQUIRED`, even after remediation, and a stale passing one with `STALE_QA_VERDICT`. A sprint without a record closes as before; `--outcome abandoned` and checkpoint retries are not gated.
+- `kyro status` prints a `QA:` line and `status --json` and scope `context-pack` carry `qa` (including `auditTarget`) once the sprint is closable or a verdict is recorded.
+- `review` and the MCP `review_task` result carry `nextAction` and `nextTaskId`; a fail also lists executed downstream tasks as `advisoryDownstreamTaskIds` without changing their records.
+
+### Changed
+
+- **Execute first, then review.** `record-evidence` routes to the next dependency-ready task: a `done` task awaiting review satisfies `depends_on` for execution. `review_task` is routed once nothing is ready, in dependency order, and a sprint whose tasks are all verified or disposed (at least one verified) reaches `qa_or_close`. A blocked or disposed prerequisite still blocks every descendant.
+- A pass requires every `depends_on` task to be verified, on every review path including `record-evidence --review` (`DEPENDENCY_NOT_VERIFIED`).
+- Read commands recompute stored `execute_task`, `review_task`, `qa_or_close` and `close_sprint` routes from task and QA state and never override `clarify`. A closable sprint reports `close_sprint` only on a fresh passing QA record.
+- The `close_sprint` context-pack recipe is a `--dry-run` preview instead of `--outcome shipped --yes`.
+- QA state replaces the in-session `qaRemediationPending` flag: Forge records the verdict before corrections or close, asks before closing, and `qa-review` prints the audit target and record command (recording only with consent). Execute, review and delegate guidance now run one post-sprint review/QA pass instead of per-task QA.
+- Phase status is derived from the whole sprint, so writers, `analyze` and `repair` agree.
+- Upgrading teams that share scopes should set `team.minPackageVersion` to `7.1.0`: older runtimes ignore recorded QA verdicts.
+
+### Fixed
+
+- `plan --update-active` no longer refuses a sprint with unaffected `done` tasks awaiting review, and recomputes the route so a stored `qa_or_close` or `close_sprint` cannot outlive an invalidated approval.
+- A task behind a disposed ancestor reports `terminal_dependency` also when the chain passes through work awaiting review.
+- Resolving a clarification with an active sprint writes the live route (`execute_task`, `review_task` or `qa_or_close`) instead of always `execute_task`.
+
 ## [7.0.1] - 2026-11-28
 
 ### Fixed

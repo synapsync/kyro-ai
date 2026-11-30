@@ -37,6 +37,7 @@ import {
 import type { ActiveSprint, OperationPlan, SprintCloseCheckpointV1, SprintCloseInputs, SprintFile, SprintGitEnd, Task } from '../types';
 import { SPRINT_CLOSE_OUTCOME } from '../types';
 import { captureSprintGitEnd, describeMissingGitCapture } from '../core/git-capture';
+import { captureContentTreeDigest, evaluateSprintQa } from '../core/qa-state';
 import { discardCloseValidationStamp, inspectCloseValidationStamp } from '../core/close-validation';
 import { assertSafeManagedPath, assertSafePathSegment, withStateWriterLock } from '../pipeline/state-writer-lock';
 
@@ -380,7 +381,10 @@ export function buildClosePlan(
   }
 
   // Only a new non-abandoned close is gated: a retry replays inputs already frozen in its checkpoint.
-  if (!ABANDONED_CLOSE_OUTCOMES.has(args.outcome)) assertCloseValidationNotStale(scope, active);
+  if (!ABANDONED_CLOSE_OUTCOMES.has(args.outcome)) {
+    assertQaAllowsClose(scope, sprint);
+    assertCloseValidationNotStale(scope, active);
+  }
 
   // End of the sprint's git range: read HEAD before any close write and freeze it in the
   // checkpoint inputs. Retries reuse the frozen value (retryCloseInputs) and never re-read HEAD.
@@ -419,6 +423,29 @@ export function buildClosePlan(
   return closePlanResult(sprint, transaction);
 }
 
+
+/** QA stays optional until recorded. A failing verdict blocks close; a passing one blocks once stale. */
+function assertQaAllowsClose(scope: string, sprint: SprintFile): void {
+  if (!sprint.activeSprint?.qa) return;
+  const qa = evaluateSprintQa(scope, sprint, captureContentTreeDigest());
+  if (qa.closeBlockedBy === 'QA_REMEDIATION_REQUIRED') {
+    throw new KyroCoreError(
+      'QA_REMEDIATION_REQUIRED',
+      `Cannot close ${scope}: the recorded sprint QA verdict is ${qa.verdict} (by ${qa.by}).`,
+      `Resolve the findings through kyro review/add-emergent, re-run QA on the corrected state, and record the new verdict with: kyro record-qa --kyro-scope ${scope} --verdict <verdict> --target <digest> --by <actor>.`,
+    );
+  }
+  if (qa.closeBlockedBy === 'STALE_QA_VERDICT') {
+    const reason = qa.tree === 'unverifiable' && qa.staleBecause.includes('tree')
+      ? `${qa.staleBecause.includes('sprint') ? 'sprint changed and ' : ''}the code tree can no longer be verified`
+      : `${qa.staleBecause.join(' and ')} changed since it was recorded`;
+    throw new KyroCoreError(
+      'STALE_QA_VERDICT',
+      `Cannot close ${scope}: the ${qa.verdict} QA verdict is stale (${reason}).`,
+      `Re-run QA and record the new verdict with kyro record-qa, or, if the user decides to close without it: kyro record-qa --kyro-scope ${scope} --clear --reason "..." --yes.`,
+    );
+  }
+}
 
 /** A recorded stamp must still match the tree; closing without one (or without git) stays allowed. */
 function assertCloseValidationNotStale(scope: string, active: ActiveSprint): void {

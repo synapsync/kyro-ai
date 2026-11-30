@@ -33,7 +33,7 @@ function matrix(r) {
 const row = (m, id) => m.data.scenarios.find((s) => s.id === id);
 function sandbox(scenarioIds, taskRefs) {
   const r = mkdtempSync(join(tmpdir(), 'kyro-matrix-')); roots.push(r);
-  cpSync(join(repo, 'fixtures/evals/route-review-task/state'), r, { recursive: true });
+  cpSync(join(repo, 'fixtures/evals/route-execute-task/state'), r, { recursive: true });
   mkdirSync(join(r, '.home'));
   const s = read(r), first = s.activeSprint.phases[0].tasks[0];
   s.activeSprint.phases[0].tasks = Object.entries(taskRefs).map(([id, refs]) => ({ ...structuredClone(first), id, depends_on: [], scenario_refs: refs }));
@@ -77,7 +77,7 @@ try {
   });
   check('scope without spec: clear message, exit 0, empty matrix', () => {
     const r = mkdtempSync(join(tmpdir(), 'kyro-matrix-')); roots.push(r);
-    cpSync(join(repo, 'fixtures/evals/route-review-task/state'), r, { recursive: true }); mkdirSync(join(r, '.home'));
+    cpSync(join(repo, 'fixtures/evals/route-execute-task/state'), r, { recursive: true }); mkdirSync(join(r, '.home'));
     const m = matrix(r);
     assert.match(m.text, /no spec traceability/); assert.deepEqual(m.data.scenarios, []);
     assert.deepEqual(m.data.summary, { none: 0, linked: 0, evidence: 0, verdict: 0, unknown: 0 }); assert.match(m.data.message, /no spec traceability/);
