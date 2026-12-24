@@ -90,6 +90,13 @@ account included, or roughly 7 points per USD. The full measurement would need a
 five-hour windows. The weekly window went from 60% to 62%, which is too coarse to extrapolate well;
 taken literally, the measurement would use between a third and all of one week. It has to be spread out.
 
+## Known limitation: the sandbox named the benchmark
+
+Found after the pilot. In every run, `none-rule` included, the agent's environment showed
+`HOME=/home/bench` and the Git identity `Kyro Bench`, so an agent that looked could learn it was in a
+benchmark and read the name of the product being compared. The effect on these results is unknown. The
+sandbox now uses neutral names, and `check:bench` fails if they return.
+
 ## Lessons for the twelve tickets
 
 1. Make them harder: a ticket where every arm scores 100% measures only cost. Calibrate against a run

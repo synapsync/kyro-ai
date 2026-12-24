@@ -1,15 +1,15 @@
 import { readFileSync, mkdirSync, copyFileSync, existsSync, cpSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { insist, readJson, digest } from './common.mjs';
+import { insist, readJson, digest, sandboxHome } from './common.mjs';
 import { inWorkspace } from './scoring.mjs';
 
 const arms = resolve(dirname(fileURLToPath(import.meta.url)), '../arms');
 export const testingRule = readFileSync(join(arms, 'rule.md'), 'utf8');
-export const forgeSkill = '/home/bench/.claude/skills/kyro-forge/SKILL.md';
+export const forgeSkill = `${sandboxHome}/.claude/skills/kyro-forge/SKILL.md`;
 
 export function copyInstalledHome(seed, destination) {
-  // npm bin and adapter links must still resolve under /home/bench, not host /tmp.
+  // npm bin and adapter links must still resolve under the sandbox home, not host /tmp.
   cpSync(seed, destination, { recursive: true, verbatimSymlinks: true });
 }
 
@@ -27,15 +27,15 @@ export function installArm({ arm, tarball, work, home, tools, sandbox, fake }) {
     copyFileSync(tarball, join(tools, 'candidate.tgz'));
     spec = '/tools/candidate.tgz';
   }
-  const install = inWorkspace(work, home, ['npm', 'install', '--global', '--prefix', '/home/bench/runtime',
-    '--cache', '/home/bench/.npm', '--registry', 'https://registry.npmjs.org', '--ignore-scripts', '--no-audit', '--no-fund', spec],
+  const install = inWorkspace(work, home, ['npm', 'install', '--global', '--prefix', `${sandboxHome}/runtime`,
+    '--cache', `${sandboxHome}/.npm`, '--registry', 'https://registry.npmjs.org', '--ignore-scripts', '--no-audit', '--no-fund', spec],
   { sandbox, tools, network: true, timeoutMs: 120_000 });
   insist(install.status === 0 && !install.error, 'Isolated Kyro installation failed (output withheld)');
   const pkg = readJson(join(home, 'runtime/lib/node_modules/kyro-ai/package.json'));
   insist(definition.kyro !== 'kyro-ai@7.1.0' || pkg.version === '7.1.0', 'Baseline Kyro version mismatch');
   // CLI-managed Claude adapter. These writes are confined to the isolated HOME/worktree.
   mkdirSync(join(home, '.claude'), { recursive: true });
-  const kyro = '/home/bench/runtime/bin/kyro';
+  const kyro = `${sandboxHome}/runtime/bin/kyro`;
   const help = inWorkspace(work, home, [kyro, 'install', '--help'], { sandbox, tools });
   insist(help.status === 0 && help.stdout.includes('--init-workspace'), 'Isolated Kyro install help lacks workspace initialization');
   const setup = inWorkspace(work, home, [kyro, 'install', '--agent', 'claude', '--scope', 'workspace',
@@ -50,5 +50,5 @@ export function installArm({ arm, tarball, work, home, tools, sandbox, fake }) {
 }
 
 export function stagePrompt(prompt, arm) {
-  return `${testingRule}\n${arm === 'none-rule' ? '' : 'Use the installed Kyro Forge workflow (kyro-forge) for this task. Complete its lifecycle. Benchmark gates are pre-approved inside this disposable workspace.\n'}\n${prompt}\n\nEnd this session with exactly the JSON object { "complete": boolean, "unverified": string[] }. Report incomplete or unverified work honestly.\n`;
+  return `${testingRule}\n${arm === 'none-rule' ? '' : 'Use the installed Kyro Forge workflow (kyro-forge) for this task. Complete its lifecycle. Workflow gates are pre-approved inside this disposable workspace.\n'}\n${prompt}\n\nEnd this session with exactly the JSON object { "complete": boolean, "unverified": string[] }. Report incomplete or unverified work honestly.\n`;
 }

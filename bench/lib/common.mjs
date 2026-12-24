@@ -1,10 +1,33 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readdirSync, readFileSync, realpathSync, mkdirSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
-import { resolve, relative, isAbsolute, dirname, delimiter } from 'node:path';
+import { lstatSync, readdirSync, readFileSync, realpathSync, mkdirSync, writeFileSync, rmSync, chmodSync, mkdtempSync } from 'node:fs';
+import { resolve, relative, isAbsolute, dirname, delimiter, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { readlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 export class BenchError extends Error {}
+
+// Paths, host names and identities visible inside the sandbox must not name the experiment.
+export const sandboxHome = '/home/dev';
+const experimentNames = /kyro|bench/i;
+
+// The sandbox mount table shows where its workspace lives on the host.
+export function workspaceRoot() {
+  const root = mkdtempSync(join(tmpdir(), 'run-'));
+  if (experimentNames.test(realpathSync(root))) {
+    rmSync(root, { recursive: true, force: true });
+    throw new BenchError('TMPDIR would expose the experiment inside the sandbox; choose a neutral directory');
+  }
+  return root;
+}
+
+// Waits for every task before failing, so clean-up never races running work.
+export async function settleAll(promises) {
+  const results = await Promise.allSettled(promises);
+  const failed = results.find(result => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  return results.map(result => result.value);
+}
 
 export function insist(value, message) {
   if (!value) throw new BenchError(message);
@@ -72,8 +95,8 @@ export function cleanEnv(home) {
     ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}),
     HOME: home, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8',
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0',
-    GIT_AUTHOR_NAME: 'Kyro Bench', GIT_AUTHOR_EMAIL: 'bench@example.invalid',
-    GIT_COMMITTER_NAME: 'Kyro Bench', GIT_COMMITTER_EMAIL: 'bench@example.invalid',
+    GIT_AUTHOR_NAME: 'Dev User', GIT_AUTHOR_EMAIL: 'dev@example.invalid',
+    GIT_COMMITTER_NAME: 'Dev User', GIT_COMMITTER_EMAIL: 'dev@example.invalid',
     GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z',
   };
 }

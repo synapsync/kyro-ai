@@ -3,6 +3,19 @@ import { dirname, resolve, join } from 'node:path';
 import { checkedFile, command, insist, noLinks, readJson } from './common.mjs';
 
 const idPattern = /^[a-z0-9][a-z0-9-]*$/;
+const legacyTickets = new Set(['tiny-counter', 'ghostfile-check']);
+
+function solutionEdits(root, file) {
+  const edits = readJson(checkedFile(root, file));
+  insist(edits && typeof edits === 'object' && !Array.isArray(edits) && Object.keys(edits).length,
+    'Solutions must be nonempty edit objects');
+  for (const [name, text] of Object.entries(edits)) {
+    insist(!name.split('/').some(p => !p || p === '.' || p === '..' || p.startsWith('.git') || p === '.bench-hidden'),
+      'Unsafe solution path');
+    insist(typeof text === 'string' || text === null, 'Solution values must be text or null');
+  }
+  return edits;
+}
 export function loadTicket(file, { releaseCandidate = false } = {}) {
   const path = resolve(file);
   const root = dirname(path);
@@ -36,13 +49,20 @@ export function loadTicket(file, { releaseCandidate = false } = {}) {
       insist(['core', 'convention', 'regression'].includes(test.tag), 'Invalid hidden test tag');
       checkedFile(root, test.file);
     }
-    for (const kind of ['reference', 'careless']) {
-      const edits = readJson(checkedFile(root, stage[kind]));
-      insist(Object.keys(edits).length > 0, 'Solutions must contain edits');
-      for (const [name, text] of Object.entries(edits)) {
-        insist(!name.split('/').some(p => p === '..' || p.startsWith('.git') || p === '.bench-hidden') && !name.startsWith('/'), 'Unsafe solution path');
-        insist(typeof text === 'string' || text === null, 'Solution values must be text or null');
-      }
+    for (const kind of ['reference', 'careless']) solutionEdits(root, stage[kind]);
+    if (stage.mutants === undefined && legacyTickets.has(ticket.id)) continue;
+    insist(Array.isArray(stage.mutants) && stage.mutants.length >= 6, 'Every new stage needs at least six mutants');
+    const mutantIds = new Set();
+    const mutantFiles = new Set([stage.reference, stage.careless].map(file => checkedFile(root, file)));
+    for (const mutant of stage.mutants) {
+      insist(typeof mutant?.id === 'string' && idPattern.test(mutant.id) && !mutantIds.has(mutant.id),
+        'Invalid/duplicate mutant id');
+      insist(mutant.test === undefined || testIds.has(mutant.test), 'Unknown mutant witness test');
+      const file = checkedFile(root, mutant.file);
+      insist(!mutantFiles.has(file), 'Duplicate mutant file');
+      mutantIds.add(mutant.id);
+      mutantFiles.add(file);
+      solutionEdits(root, mutant.file);
     }
   }
   return { ...ticket, root };
@@ -69,7 +89,11 @@ export function prepareRepo(ticket, work) {
 }
 
 export function applySolution(ticket, stage, kind, work) {
-  const edits = readJson(checkedFile(ticket.root, stage[kind]));
+  applyEdits(ticket, stage[kind], work);
+}
+
+export function applyEdits(ticket, file, work) {
+  const edits = solutionEdits(ticket.root, file);
   noLinks(work);
   for (const [name, text] of Object.entries(edits)) {
     const target = resolve(work, name);

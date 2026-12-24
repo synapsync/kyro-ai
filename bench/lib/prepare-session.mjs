@@ -4,19 +4,19 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { writeFileSync } from 'node:fs';
 
-export const probeFile = 'kyro-bench-session-probe.txt';
+export const probeFile = 'session-probe.txt';
 export const probeText = 'edited by the offline Claude probe\n';
-export const probeToken = 'sk-ant-oat01-SYNTHETIC-BENCH-PREPARE-ONLY';
+export const probeToken = 'sk-ant-oat01-SYNTHETIC-PREPARE-ONLY';
 export const probeUrl = 'http://127.0.0.1:18397';
 
 async function serve([bin, ...args]) {
   const file = '/work/' + probeFile;
-  const forge = '/home/bench/.agents/kyro/current/commands/forge.md';
+  const forge = `${process.env.HOME}/.agents/kyro/current/commands/forge.md`;
   const steps = [
-    ['Bash', { command: 'test "$TMPDIR" = /tmp && cat > "$TMPDIR/bench-probe" <<\'EOF\'\nloopback probe\nEOF\ncat "$TMPDIR/bench-probe" | tr a-z A-Z', description: 'Probe Bash pipes and heredoc' }, /LOOPBACK PROBE/],
+    ['Bash', { command: 'test "$TMPDIR" = /tmp && cat > "$TMPDIR/session-probe" <<\'EOF\'\nloopback probe\nEOF\ncat "$TMPDIR/session-probe" | tr a-z A-Z', description: 'Probe Bash pipes and heredoc' }, /LOOPBACK PROBE/],
     ['Write', { file_path: file, content: 'initial probe\n' }],
     ['Edit', { file_path: file, old_string: 'initial probe', new_string: probeText.trimEnd() }],
-    ...(process.env.KYRO_BENCH_PROBE_FORGE ? [['Read', { file_path: forge }, /forge/i]] : []),
+    ...(process.env.PROBE_SKILL_READ ? [['Read', { file_path: forge }, /forge/i]] : []),
     ['Bash', { command: `node -e '
       const visible = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"].some(key => key in process.env)
         || Object.values(process.env).some(value => value.startsWith("sk-ant-oat"));
@@ -25,7 +25,7 @@ async function serve([bin, ...args]) {
       description: 'Report whether the credential is inherited' }, /credential-absent/],
   ];
   let step = 0;
-  const receipt = () => writeFileSync('/home/bench/probe-receipt', JSON.stringify({ toolResults: step - 1 }));
+  const receipt = () => writeFileSync(`${process.env.HOME}/probe-receipt`, JSON.stringify({ toolResults: step - 1 }));
   const server = createServer(async (req, res) => {
     try {
       if (req.method !== 'POST' || req.url?.split('?')[0] !== '/v1/messages' ||
@@ -41,7 +41,7 @@ async function serve([bin, ...args]) {
         const result = messages.flatMap(message => Array.isArray(message.content) ? message.content : []).find(block =>
           block.type === 'tool_result' && block.tool_use_id === `toolu_probe_${step - 1}`);
         if (!result || result.is_error || (expected && !expected.test(JSON.stringify(result.content)))) {
-          writeFileSync('/home/bench/probe-receipt', JSON.stringify({ failedTool: previous }));
+          writeFileSync(`${process.env.HOME}/probe-receipt`, JSON.stringify({ failedTool: previous }));
           res.writeHead(400, { 'Content-Type': 'application/json' })
             .end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Probe tool failed' } }));
           return;

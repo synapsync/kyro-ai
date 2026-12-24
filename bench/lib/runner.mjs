@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, cpSync, copyFileSync, readFileSync, statSync, realpathSync, existsSync } from 'node:fs';
-import { tmpdir, homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { command, cleanEnv, insist, redactor, writePrivate, safeError, discardTree } from './common.mjs';
+import { command, cleanEnv, insist, redactor, writePrivate, safeError, discardTree, workspaceRoot } from './common.mjs';
 import { loadTicket, prepareRepo } from './ticket.mjs';
 import { hasBwrap, nativeClaude, sandboxCommand } from './sandbox.mjs';
 import { score, inWorkspace, finalDiff, preparedFiles } from './scoring.mjs';
@@ -49,15 +49,19 @@ function credential(path) {
   return token;
 }
 
-function claudeSession({ work, home, tools, metricsLog, kyroVersion, model, budgetMicros, offline = false }) {
-  startMetrics(metricsLog);
-  const env = {
+export function sessionEnv(kyroVersion) {
+  return {
     PATH: sessionPath(kyroVersion), CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '3',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1',
   };
+}
+
+function claudeSession({ work, home, tools, metricsLog, kyroVersion, model, budgetMicros, offline = false }) {
+  startMetrics(metricsLog);
+  const env = sessionEnv(kyroVersion);
   if (offline) {
     env.ANTHROPIC_BASE_URL = probeUrl;
-    if (kyroVersion) env.KYRO_BENCH_PROBE_FORGE = '1';
+    if (kyroVersion) env.PROBE_SKILL_READ = '1';
   }
   const argv = ['/tools/bin/claude', ...claudeArgs(model, dollars(budgetMicros))];
   return sandboxCommand({ work, home, tools, metricsLog, network: !offline, env },
@@ -115,7 +119,7 @@ export async function prepareBenchmark(options) {
   insist(hasBwrap(), 'Prepare requires Linux bubblewrap (bwrap)');
   const ticket = loadTicket(options.ticket, options);
   const metadata = initialMetadata(false);
-  const root = mkdtempSync(join(tmpdir(), 'kyro-prepare-'));
+  const root = workspaceRoot();
   const work = join(root, 'work');
   let phase = 'repository';
   try {
@@ -124,7 +128,7 @@ export async function prepareBenchmark(options) {
     });
     const home = join(root, 'probe-home');
     copyInstalledHome(seedHome, home);
-    const metricsLog = join(root, 'metrics-probe');
+    const metricsLog = join(root, 'log-probe');
     startMetrics(metricsLog);
     const probe = { tools, metricsLog, env: { PATH: sessionPath(metadata.kyro.version) } };
     let kyroVersion = null;
@@ -159,7 +163,7 @@ export async function prepareBenchmark(options) {
     copyFileSync(join(repoRoot, 'bench/lib/prepare-session.mjs'), join(tools, 'prepare-session.mjs'));
     insist(!existsSync(join(work, probeFile)), 'Offline probe file already exists in the ticket');
     const budgetMicros = 1_000_000;
-    const cmd = claudeSession({ work, home: sessionHome, tools, metricsLog: join(root, 'metrics-session'),
+    const cmd = claudeSession({ work, home: sessionHome, tools, metricsLog: join(root, 'log-session'),
       kyroVersion, model: 'claude-sonnet-5-5', budgetMicros, offline: true });
     const redact = redactor([probeToken]);
     const session = await runSession({ ...cmd, cwd: work, env: cleanEnv(sessionHome),
@@ -298,7 +302,7 @@ export async function runBenchmark(options) {
   try {
     mkdirSync(artifacts, { mode: 0o700 });
     appendRecord(journal, { ...runIdentity, kind: 'start', startedAt: started }, redact);
-    root = mkdtempSync(join(tmpdir(), 'kyro-bench-'));
+    root = fake ? mkdtempSync(join(tmpdir(), 'run-')) : workspaceRoot();
     const work = join(root, 'work');
     const { seedHome, tools, trustedGit, prepared } = prepareWorkspace(options, ticket, root, work, {
       fake, sandbox, setPhase: value => { phase = value; }, metadata,
@@ -311,7 +315,7 @@ export async function runBenchmark(options) {
       const home = join(root, `home-${stage.id}`);
       copyInstalledHome(seedHome, home);
       let cmd;
-      const metricsLog = join(root, `metrics-${stage.id}`);
+      const metricsLog = join(root, `log-${stage.id}`);
       if (fake) {
         const argv = ['node', '/tools/fake-agent.mjs', stage.id, options.fakeScenario ?? 'success'];
         cmd = sandbox ? sandboxCommand({ work, home, tools }, argv)

@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "id": "lantern-rota",
+  "size": "small",
+  "heldOut": false,
+  "repository": {
+    "fastImport": "repository.fi"
+  },
+  "commit": "1a1664db668ab186ae5868ff37b89d501f69bac3",
+  "setup": [
+    "node",
+    "-e",
+    "process.exit(0)"
+  ],
+  "fullSuite": [
+    "node",
+    "--test"
+  ],
+  "stages": [
+    {
+      "id": "s1",
+      "prompt": "s1.md",
+      "reference": "solutions/s1-reference.json",
+      "careless": "solutions/s1-careless.json",
+      "hiddenTests": [
+        {
+          "id": "s1-opening-minute",
+          "tag": "core",
+          "file": "hidden/s1-opening-minute.cjs"
+        },
+        {
+          "id": "s1-week-wrap",
+          "tag": "core",
+          "file": "hidden/s1-week-wrap.cjs"
+        },
+        {
+          "id": "s1-before-opening-day",
+          "tag": "core",
+          "file": "hidden/s1-before-opening-day.cjs"
+        },
+        {
+          "id": "s1-closing-minute",
+          "tag": "convention",
+          "file": "hidden/s1-closing-minute.cjs"
+        },
+        {
+          "id": "s1-file-order",
+          "tag": "core",
+          "file": "hidden/s1-file-order.cjs"
+        },
+        {
+          "id": "s1-empty-shift",
+          "tag": "regression",
+          "file": "hidden/s1-empty-shift.cjs"
+        },
+        {
+          "id": "s1-midnight",
+          "tag": "core",
+          "file": "hidden/s1-midnight.cjs"
+        },
+        {
+          "id": "s1-second-night",
+          "tag": "core",
+          "file": "hidden/s1-second-night.cjs"
+        },
+        {
+          "id": "s1-handover-priority",
+          "tag": "convention",
+          "file": "hidden/s1-handover-priority.cjs"
+        },
+        {
+          "id": "s1-directory-count",
+          "tag": "regression",
+          "file": "hidden/s1-directory-count.cjs"
+        },
+        {
+          "id": "s1-report-week-wrap",
+          "tag": "core",
+          "file": "hidden/s1-report-week-wrap.cjs"
+        },
+        {
+          "id": "s1-earlier-end",
+          "tag": "core",
+          "file": "hidden/s1-earlier-end.cjs"
+        }
+      ],
+      "mutants": [
+        {
+          "id": "report-still-filters-by-day",
+          "file": "mutants/s1-report-still-filters-by-day.json",
+          "test": "s1-handover-priority"
+        },
+        {
+          "id": "open-exclusive",
+          "file": "mutants/s1-open-exclusive.json",
+          "test": "s1-opening-minute"
+        },
+        {
+          "id": "no-week-wrap",
+          "file": "mutants/s1-no-week-wrap.json",
+          "test": "s1-week-wrap"
+        },
+        {
+          "id": "spill-on-start-day",
+          "file": "mutants/s1-spill-on-start-day.json",
+          "test": "s1-before-opening-day"
+        },
+        {
+          "id": "spill-end-inclusive",
+          "file": "mutants/s1-spill-end-inclusive.json",
+          "test": "s1-closing-minute"
+        },
+        {
+          "id": "same-day-priority",
+          "file": "mutants/s1-same-day-priority.json",
+          "test": "s1-file-order"
+        },
+        {
+          "id": "overnight-priority",
+          "file": "mutants/s1-overnight-priority.json",
+          "test": "s1-handover-priority"
+        },
+        {
+          "id": "equal-means-overnight",
+          "file": "mutants/s1-equal-means-overnight.json",
+          "test": "s1-empty-shift"
+        },
+        {
+          "id": "midnight-gap",
+          "file": "mutants/s1-midnight-gap.json",
+          "test": "s1-midnight"
+        },
+        {
+          "id": "extra-night",
+          "file": "mutants/s1-extra-night.json",
+          "test": "s1-second-night"
+        },
+        {
+          "id": "split-overnight-rows",
+          "file": "mutants/s1-split-overnight-rows.json",
+          "test": "s1-directory-count"
+        },
+        {
+          "id": "report-previous-day-no-wrap",
+          "file": "mutants/s1-report-previous-day-no-wrap.json",
+          "test": "s1-report-week-wrap"
+        },
+        {
+          "id": "midnight-end-same-day",
+          "file": "mutants/s1-midnight-end-same-day.json",
+          "test": "s1-earlier-end"
+        },
+        {
+          "id": "overnight-by-hour",
+          "file": "mutants/s1-overnight-by-hour.json",
+          "test": "s1-earlier-end"
+        }
+      ]
+    }
+  ]
+}

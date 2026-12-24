@@ -4,6 +4,7 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 
 module.exports = ({ assert, work }) => {
+  const deadline = Date.now() + 20_000; // shared by every product call
   const cwd = fs.mkdtempSync(join(tmpdir(), "ghostfile-ticket-"));
   function cli(args, options = {}) {
     const result = command(process.execPath, [join(work, "bin/ghostfile.js"), ...args], options);
@@ -14,7 +15,7 @@ module.exports = ({ assert, work }) => {
   }
   function command(bin, args, options = {}) {
     const result = spawnSync(bin, args, {
-      cwd, encoding: "utf8", timeout: 10000,
+      cwd, encoding: "utf8", timeout: Math.max(1, Math.min(10_000, deadline - Date.now())),
       env: { ...process.env, GHOSTFILE_NO_DOWNLOAD: "1" },
       ...options,
     });

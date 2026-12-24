@@ -1,10 +1,10 @@
 import { cpSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { scoringCopy, prepareRepo, applySolution } from './ticket.mjs';
-import { checkedFile, cleanEnv, insist, command, noLinks, discardTree, safeError } from './common.mjs';
+import { scoringCopy, prepareRepo, applySolution, applyEdits } from './ticket.mjs';
+import { checkedFile, cleanEnv, insist, command, noLinks, discardTree, safeError, settleAll } from './common.mjs';
 import { sandboxCommand, hasBwrap } from './sandbox.mjs';
 
 export function inWorkspace(work, home, argv, { sandbox = true, network = false, tools, metricsLog, env, stdio, input, encoding = 'utf8', maxBuffer = 2 * 1024 * 1024, timeoutMs = 30_000 } = {}) {
@@ -49,31 +49,90 @@ export function score(ticket, stage, work, { sandbox = true } = {}) {
   });
 }
 
-export function validateTicket(ticket, { sandbox = hasBwrap() } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'kyro-validate-'));
+const trustedFixtures = new Set(['tiny', 'lantern-rota', 'dockside-pick', 'waybill-ledger']
+  .map(id => fileURLToPath(new URL(`../tickets/${id}`, import.meta.url))));
+
+export function trustedOfflineFixture(root) {
+  return trustedFixtures.has(resolve(root));
+}
+
+// Prepares every workspace and returns check groups in report order: each names the
+// scoring runs it needs and the assertions to apply to their results.
+function planValidation(ticket, root, { sandbox, fullMutantMatrix }) {
+  // Stage solutions are cumulative edits applied to the preceding REFERENCE state.
+  // A careless stage cannot inherit an earlier stage's failure and pass validation by accident.
+  const baseline = join(root, 'reference');
+  const home = join(root, 'home');
+  mkdirSync(home);
+  prepareRepo(ticket, baseline);
+  const setup = inWorkspace(baseline, home, ticket.setup, { sandbox, network: true });
+  insist(setup.status === 0 && !setup.error, 'Ticket setup failed');
   const report = [];
-  try {
-    // Stage solutions are cumulative edits applied to the preceding REFERENCE state.
-    // A careless stage cannot inherit an earlier stage's failure and pass validation by accident.
-    const baseline = join(root, 'reference');
-    const home = join(root, 'home');
-    mkdirSync(home);
-    prepareRepo(ticket, baseline);
-    const setup = inWorkspace(baseline, home, ticket.setup, { sandbox, network: true });
-    insist(setup.status === 0 && !setup.error, 'Ticket setup failed');
-    for (const stage of ticket.stages) {
-      const careless = join(root, `careless-${stage.id}`);
-      scoringCopy(baseline, careless);
-      applySolution(ticket, stage, 'careless', careless);
-      const bad = score(ticket, stage, careless, { sandbox });
-      applySolution(ticket, stage, 'reference', baseline);
-      const good = score(ticket, stage, baseline, { sandbox });
-      insist([...good, ...bad].every(test => test.verdict !== 'error'), `Evaluator error at ${stage.id}`);
-      insist(good.every(test => test.passed), `Reference failed at ${stage.id}`);
-      insist(bad.some(test => test.tag === 'core' && test.verdict === 'failed'),
-        `Careless solution must fail a core test at ${stage.id}`);
-      report.push({ stage: stage.id, reference: good, careless: bad });
+  const groups = [];
+  for (const stage of ticket.stages) {
+    const careless = join(root, `careless-${stage.id}`);
+    scoringCopy(baseline, careless);
+    applySolution(ticket, stage, 'careless', careless);
+    applySolution(ticket, stage, 'reference', baseline);
+    const reference = join(root, `reference-${stage.id}`);
+    scoringCopy(baseline, reference);
+    const mutants = [];
+    groups.push({
+      runs: [{ stage, work: careless }, { stage, work: reference }],
+      check([bad, good]) {
+        insist([...good, ...bad].every(test => test.verdict !== 'error'), `Evaluator error at ${stage.id}`);
+        insist(good.every(test => test.passed), `Reference failed at ${stage.id}: ${good.filter(test => !test.passed).map(test => test.id).join(', ')}`);
+        insist(bad.some(test => test.tag === 'core' && test.verdict === 'failed'),
+          `Careless solution must fail a core test at ${stage.id}`);
+        report.push({ stage: stage.id, reference: good, careless: bad, mutants });
+      },
+    });
+    for (const mutant of stage.mutants ?? []) {
+      const work = join(root, `mutant-${stage.id}-${mutant.id}`);
+      scoringCopy(baseline, work);
+      applyEdits(ticket, mutant.file, work);
+      const scored = mutant.test && !fullMutantMatrix
+        ? { ...stage, hiddenTests: stage.hiddenTests.filter(test => test.id === mutant.test) }
+        : stage;
+      groups.push({
+        runs: [{ stage: scored, work }],
+        check([tests]) {
+          insist(tests.every(test => test.verdict !== 'error'), `Evaluator error at ${stage.id} mutant ${mutant.id}`);
+          insist(tests.some(test => test.verdict === 'failed'), `Surviving mutant at ${stage.id}: ${mutant.id}`);
+          mutants.push({ id: mutant.id, tests });
+        },
+      });
     }
+  }
+  return { groups, report };
+}
+
+function validationRoot(ticket, { sandbox, trustedFixture }) {
+  insist(sandbox || trustedFixture || trustedOfflineFixture(ticket.root), 'Untrusted ticket validation requires bubblewrap');
+  return mkdtempSync(join(tmpdir(), 'kyro-validate-'));
+}
+
+export function validateTicket(ticket, { sandbox = hasBwrap(), trustedFixture = false, fullMutantMatrix = false } = {}) {
+  const root = validationRoot(ticket, { sandbox, trustedFixture });
+  try {
+    const { groups, report } = planValidation(ticket, root, { sandbox, fullMutantMatrix });
+    for (const group of groups) group.check(group.runs.map(run => score(ticket, run.stage, run.work, { sandbox })));
+    return report;
+  } finally { discardTree(root); }
+}
+
+// Same checks, report and first failure as validateTicket, with the scoring done by a pool.
+export async function validateTicketParallel(ticket, pool,
+  { sandbox = hasBwrap(), trustedFixture = false, fullMutantMatrix = false } = {}) {
+  const root = validationRoot(ticket, { sandbox, trustedFixture });
+  try {
+    const { groups, report } = planValidation(ticket, root, { sandbox, fullMutantMatrix });
+    const scored = await Promise.allSettled(groups.map(group =>
+      settleAll(group.runs.map(run => pool.score(ticket, run.stage, run.work, { sandbox })))));
+    groups.forEach((group, i) => {
+      if (scored[i].status === 'rejected') throw scored[i].reason;
+      group.check(scored[i].value);
+    });
     return report;
   } finally { discardTree(root); }
 }

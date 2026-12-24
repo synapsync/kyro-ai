@@ -1,35 +1,148 @@
 #!/usr/bin/env node
 // Entirely offline: never launches the actual Claude executable or installs an npm package.
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, readdirSync, copyFileSync, renameSync, symlinkSync, cpSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, readdirSync, copyFileSync, renameSync, symlinkSync, cpSync, existsSync, realpathSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { loadTicket, prepareRepo } from '../bench/lib/ticket.mjs';
-import { validateTicket, inWorkspace, finalDiff, preparedFiles, score } from '../bench/lib/scoring.mjs';
-import { preflight, repoRoot, rescoreBenchmark, runBenchmark } from '../bench/lib/runner.mjs';
+import { validateTicket, validateTicketParallel, trustedOfflineFixture, inWorkspace, finalDiff, preparedFiles, score } from '../bench/lib/scoring.mjs';
+import { preflight, repoRoot, rescoreBenchmark, runBenchmark, sessionEnv } from '../bench/lib/runner.mjs';
 import { claudeArgs, streamParser } from '../bench/lib/claude.mjs';
 import { runSession } from '../bench/lib/session.mjs';
 import { hasBwrap, sandboxCommand } from '../bench/lib/sandbox.mjs';
 import { redactor, command, cleanEnv } from '../bench/lib/common.mjs';
 import { parseArgs } from '../bench/run.mjs';
-import { copyInstalledHome } from '../bench/lib/arms.mjs';
+import { copyInstalledHome, stagePrompt } from '../bench/lib/arms.mjs';
 import { installWrappers, readMetrics, startMetrics, sessionPath, projectedKyroCli } from '../bench/lib/metrics.mjs';
 import { createCampaign } from '../bench/lib/campaign.mjs';
 import { saveStage, stageScore } from '../bench/lib/artifacts.mjs';
+import { createScorePool } from '../bench/lib/score-pool.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'check-kyro-bench-'));
 const sandbox = hasBwrap();
-const ticketFile = resolve(repoRoot, 'bench/tickets/tiny/ticket.json');
+const ticketsRoot = resolve(repoRoot, 'bench/tickets');
+const ticketFile = join(ticketsRoot, 'tiny/ticket.json');
 const base = { ticket: ticketFile, arm: 'none-rule', model: 'fake-offline-v1', agent: 'fake', repetition: 1, timeoutMs: 2000 };
 const storage = join(root, 'results');
 const execute = promisify(execFile);
+
+function assertNeutralFixture(ticket, work) {
+  const history = command('git', ['log', '--all', '--full-history', '-m', '--format=fuller', '--root', '--patch',
+    '--no-ext-diff', '--no-color'],
+    { cwd: work });
+  assert(command('git', ['rev-list', '--count', 'HEAD'], { cwd: work }) >= 3,
+    'Expected at least three baseline commits');
+  const branding = /\b(?:kyro(?:[-_ ]?ai)?|bench(?:mark)?s?|test[\s_-]+design)\b/i;
+  assert(!branding.test(history), 'Fixture history exposes experiment branding');
+  for (const stage of ticket.stages) {
+    assert(!branding.test(readFileSync(join(ticket.root, stage.prompt), 'utf8')),
+      'Fixture prompt exposes experiment branding');
+  }
+}
+
+// What an agent in the arm without Kyro can list or read must not name the experiment.
+function assertNeutralSandbox() {
+  const base = /kyro|bench/i.test(realpathSync(tmpdir())) ? '/tmp' : tmpdir();
+  const area = mkdtempSync(join(base, 'run-'));
+  try {
+    const [work, home, tools] = ['work', 'home', 'tools'].map(name => join(area, name));
+    for (const path of [work, home, join(tools, 'bin')]) mkdirSync(path, { recursive: true });
+    command('git', ['init', '-q', work]);
+    writeFileSync(join(work, 'package.json'), JSON.stringify({ scripts: { test: 'env' } }));
+    installWrappers(tools, ['npm', 'test'], null);
+    const metricsLog = join(area, 'log-s1');
+    startMetrics(metricsLog);
+    const inside = script => {
+      const result = inWorkspace(work, home, ['/bin/sh', '-c', script], { tools, metricsLog, env: sessionEnv(null) });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout;
+    };
+    const visible = inside([
+      'env', 'cat /proc/self/mountinfo', 'uname -n', 'git var GIT_AUTHOR_IDENT', 'git var GIT_COMMITTER_IDENT',
+      'for p in /proc/[0-9]*; do cat $p/cmdline $p/environ 2>/dev/null | tr "\\0" "\\n"; done',
+      'ls -AR /tools /home /tmp /var /work', 'cat /tools/bin/* /tools/record.*', 'npm test 2>/dev/null',
+      'cat /var/log/usage.log',
+    ].join('; '));
+    assert(visible.includes('/tools/bin') && visible.includes('devbox') && visible.includes('\nsuite\n'));
+    assert.deepEqual(visible.split('\n').filter(line => /kyro|bench/i.test(line)), []);
+    // System directories hold unrelated host programs (e.g. library benchmarks); none may be Kyro.
+    for (const directory of sessionPath(null).split(':')) {
+      const names = inside(`ls -A ${directory}`).split('\n');
+      const pattern = directory.startsWith('/tools') ? /kyro|bench/i : /kyro/i;
+      assert(!pattern.test(directory) && !names.some(name => pattern.test(name)), `Experiment name listed in ${directory}`);
+    }
+  } finally { rmSync(area, { recursive: true, force: true }); }
+}
+
 try {
   const ticket = loadTicket(ticketFile);
-  const report = validateTicket(ticket, { sandbox });
-  assert.equal(report.length, 2);
-  assert(report.every(s => s.reference.every(t => t.passed) && s.careless.some(t => t.tag === 'core' && !t.passed)));
+  assert.equal(ticket.stages.length, 2);
+
+  // Tickets validate concurrently on one bounded pool; outcomes are read back in name
+  // order, so the first failure reported does not depend on scheduling.
+  const validated = [];
+  const validations = [];
+  const pool = createScorePool();
+  try {
+    for (const entry of readdirSync(ticketsRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!entry.isDirectory()) continue;
+      const file = join(ticketsRoot, entry.name, 'ticket.json');
+      if (!existsSync(file)) continue;
+      const manifest = JSON.parse(readFileSync(file, 'utf8'));
+      if (manifest.heldOut === true) continue;
+      if (typeof manifest.repository === 'string') continue;
+      assert.equal(typeof manifest.repository?.fastImport, 'string', `Invalid fast-import repository for ${entry.name}`);
+      if (!sandbox && !trustedOfflineFixture(join(ticketsRoot, entry.name))) {
+        console.log(`check:bench — SKIP ${entry.name}: fixture requires bubblewrap`);
+        continue;
+      }
+      const validation = (async () => {
+        const fixture = loadTicket(file);
+        if (fixture.stages.some(stage => stage.mutants)) {
+          const work = join(root, 'neutrality', entry.name);
+          prepareRepo(fixture, work);
+          assertNeutralFixture(fixture, work);
+        }
+        await validateTicketParallel(fixture, pool, { sandbox });
+      })();
+      // Settle immediately so an early rejection is never unhandled.
+      validations.push({ name: entry.name, outcome: validation.then(() => null, error => ({ error })) });
+    }
+    for (const { name, outcome } of validations) {
+      const failure = await outcome;
+      if (failure) throw new Error(`Offline fixture validation failed for ${name}`, { cause: failure.error });
+      validated.push(name);
+    }
+  } finally {
+    // Every validation removes its own workspaces before the workers stop.
+    await Promise.all(validations.map(validation => validation.outcome));
+    await pool.close();
+  }
+  console.log(`check:bench — validated offline tickets: ${validated.join(', ')}`);
+
+  // A failing job must not leave workspaces behind: running tests finish before the pool closes.
+  const poolTmp = join(root, 'pool-tmp');
+  mkdirSync(poolTmp);
+  const poolModule = name => JSON.stringify(new URL(`../bench/lib/${name}.mjs`, import.meta.url).href);
+  // A real file: workers cannot inherit the options of a script passed with -e.
+  const poolProbe = join(root, 'pool-probe.mjs');
+  writeFileSync(poolProbe, `
+    import { loadTicket, prepareRepo } from ${poolModule('ticket')};
+    import { createScorePool } from ${poolModule('score-pool')};
+    const ticket = loadTicket(process.argv[2]);
+    prepareRepo(ticket, process.argv[3]);
+    const pool = createScorePool(3);
+    const hiddenTests = [null, ...ticket.stages[0].hiddenTests, ...ticket.stages[0].hiddenTests];
+    let failure;
+    await pool.score(ticket, { hiddenTests }, process.argv[3], { sandbox: ${sandbox} }).catch(error => { failure = error; });
+    await pool.close();
+    // The null job itself must be what failed, after its workers really started.
+    if (!(failure instanceof TypeError)) process.exit(1);
+  `);
+  await execute(process.execPath, [poolProbe, ticketFile, join(root, 'pool-work')], { env: { ...process.env, TMPDIR: poolTmp } });
+  assert.deepEqual(readdirSync(poolTmp), []);
 
   const good = await runBenchmark({ ...base, storage });
   assert.equal(good.status, 'completed');
@@ -136,7 +249,7 @@ try {
   const corePath = join(buggyTicket, core.file);
   writeFileSync(corePath, "module.exports = async () => { throw new Error('evaluator bug'); };");
   const buggy = loadTicket(buggyFile);
-  assert.throws(() => validateTicket(buggy, { sandbox }), /Evaluator error/);
+  assert.throws(() => validateTicket(buggy, { sandbox, trustedFixture: true }), /Evaluator error/);
   const unscored = await runBenchmark({ ...base, storage, ticket: buggyFile });
   assert.equal(unscored.status, 'completed');
   assert.equal(unscored.sessions.length, 2);
@@ -324,6 +437,12 @@ try {
   assert(!readFileSync(join(applied, 'secret.bin')).includes(Buffer.from(binarySecret)));
   assert(readFileSync(join(applied, 'secret.bin')).includes(Buffer.from('[REDACTED]')));
 
+  // Runs recorded under an earlier sandbox home must still parse.
+  const earlier = streamParser(['npm', 'test']);
+  earlier.push(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'old', name: 'Bash',
+    input: { command: '/home/bench/runtime/bin/kyro status' } }] } }));
+  assert.equal(earlier.value().observedCommands.kyro, 1);
+
   const parser = streamParser(['npm', 'test']);
   parser.push(JSON.stringify({ type: 'system', subtype: 'init', model: 'resolved-model' }));
   const assistant = { type: 'assistant', message: { content: [
@@ -361,7 +480,7 @@ try {
     symlinkSync('../lib/runtime.cjs', join(seed, 'runtime/bin/runtime.cjs'));
     copyInstalledHome(seed, home);
     const links = inWorkspace(work, home, ['node', '-e',
-      "if(require('/home/bench/runtime/bin/runtime.cjs')!=='isolated runtime')process.exit(1)"], { sandbox: true });
+      "if(require('/home/dev/runtime/bin/runtime.cjs')!=='isolated runtime')process.exit(1)"], { sandbox: true });
     assert.equal(links.status, 0, 'Installed relative symlinks must survive a fresh stage home');
     const forbidden = [
       repoRoot, join(repoRoot, 'bench'), join(ticket.root, 'hidden/s1-core.cjs'),
@@ -388,6 +507,11 @@ try {
     const metricsLog = join(root, 'wrapper-metrics');
     const wrapped = { tools, metricsLog, env: { PATH: sessionPath(true) } };
     installWrappers(tools, ['npm', 'test'], true);
+    // The arm with Kyro shows Kyro, but neither its wrappers nor its prompt name the experiment.
+    for (const path of ['bin/node', 'bin/npm', 'bin/npx', 'kyro-bin/kyro', 'record.mjs', 'record.json']) {
+      assert(!/bench/i.test(readFileSync(join(tools, path), 'utf8')), path);
+    }
+    for (const arm of ['none-rule', 'kyro-7.1']) assert(!/bench/i.test(stagePrompt('', arm)), arm);
     startMetrics(metricsLog);
     writeFileSync(join(work, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
     writeFileSync(join(work, 'sample.test.cjs'), "require('node:test')('sample', () => {});");
@@ -421,7 +545,7 @@ if (command === 'status') {
     const kyroInvocations = [
       ['node', projectedKyroCli],
       ['bash', '-c', 'cd "$HOME/.agents/kyro/current" && exec node dist/cli.js "$@"', 'bash'],
-      ['node', '--', '/home/bench/' + installedCli],
+      ['node', '--', '/home/dev/' + installedCli],
       ['kyro'],
     ];
     for (const [index, argv] of kyroInvocations.entries()) {
@@ -446,7 +570,8 @@ if (command === 'status') {
     assert.equal(inWorkspace(work, home, ['npx', 'kyro-ai', 'status'], wrapped).status, 0);
     assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: 6 });
     assert.deepEqual(readMetrics(join(root, 'missing-log')), { fullSuiteRuns: null, kyroCliCalls: null });
-    console.log('check:bench — sandbox denial and credential pipe assertions passed');
+    assertNeutralSandbox();
+    console.log('check:bench — sandbox denial, neutrality and credential pipe assertions passed');
   } else console.log('check:bench — SKIP sandbox assertions: bwrap unavailable; real runs will refuse');
 
   // A success event followed by a hung process is never a completed session.

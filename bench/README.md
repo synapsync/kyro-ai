@@ -37,16 +37,22 @@ that the next stage gets only the remaining total budget; it never spends money.
 | `stages` | Ordered array, described below |
 
 Each stage has a unique `id`, a `prompt` Markdown path, `reference` and `careless`
-JSON paths, and `hiddenTests: [{ id, tag, file }]`. Paths are relative to the ticket
+JSON paths, `hiddenTests: [{ id, tag, file }]`, and `mutants: [{ id, file, test? }]`.
+Paths are relative to the ticket
 directory and must stay within it. Tags are `core`, `convention`, `regression`;
 each stage must have at least one core test. Each CommonJS descriptor exports
 one synchronous or asynchronous function. It receives `node:assert/strict` as
 `assert` and the absolute scoring worktree path as `work`. Assert that required
 product files exist before reading or running them. Run product code in a child
-process with a timeout comfortably below the evaluator's 30-second limit.
+process. Give the whole descriptor one time budget below the evaluator's
+30-second limit, shared by its product calls, so a correct but very slow product
+fails an assertion instead of causing an evaluator error.
 Assert on the spawn error and exit status, so a product timeout counts as a
 product failure. Assert concrete return values in the evaluator. A fixed
 success marker or successful exit cannot establish correct product behavior.
+Create test inputs in a unique temporary directory, guard fixture I/O with
+assertions, and verify successful writes from a later process. Use formatted
+fixture JSON when checking byte preservation.
 
 ```js
 const { spawnSync } = require('node:child_process');
@@ -54,9 +60,10 @@ const { existsSync } = require('node:fs');
 const { join } = require('node:path');
 
 module.exports = async ({ assert, work }) => {
+  const deadline = Date.now() + 20_000;
   assert(existsSync(join(work, 'bin/cli.js')), 'Expected bin/cli.js');
   const cli = spawnSync(process.execPath, ['bin/cli.js', 'add', '2', '7'], {
-    cwd: work, encoding: 'utf8', timeout: 1000,
+    cwd: work, encoding: 'utf8', timeout: Math.max(1, deadline - Date.now()), // 0 would disable it
   });
   assert.ifError(cli.error);
   assert.equal(cli.status, 0);
@@ -81,13 +88,30 @@ S1, then branches from that known-good state to validate S2's reference and
 careless edits, and so on. The reference must pass **every** hidden descriptor;
 the careless version must fail at least one core descriptor in that stage.
 A previous stage's careless failure cannot satisfy a later stage's requirement.
-An evaluator error in either solution invalidates the ticket. Validation never
-calls an agent. Authors must separately review test fairness:
+An evaluator error in either solution invalidates the ticket.
+
+Each new stage needs at least six mutants. Tiny and Ghostfile can omit this
+list. A mutant describes one realistic defect as an incremental edit applied
+over the reference for that stage, in its own disposable copy. Every mutant
+must fail at least one hidden descriptor with zero evaluator errors in the
+executed checks. A mutant can name its distinguishing descriptor by ID in
+`test` so regular validation runs only that descriptor for that mutant.
+Omitting `test` runs the whole stage. Ticket authors can use
+`validateTicket(ticket, { fullMutantMatrix: true })` to record the full
+mutant-by-test matrix and check for overlapping or redundant assertions.
+
+Validation never calls an agent. Authors must separately review test fairness:
 attainability does not establish that a hidden requirement follows the prompt.
 
 The tiny baseline is stored as a Git fast-import stream containing only three
 public files. Importing it reproduces its pinned commit without another checkout,
-a cache directory or a network fetch. Real tickets fetch the full pinned SHA into
+a cache directory or a network fetch. The offline check reads discovery manifests
+under `bench/tickets/`. For a held-out ticket it reads only the manifest.
+It skips fetch-based tickets such as Ghostfile and rejects malformed
+fast-import declarations. Without bubblewrap it executes only explicitly
+trusted fixtures. The new fixtures require at least three baseline commits,
+and the offline check inspects their history and prompts for experiment
+branding. Real tickets fetch the full pinned SHA into
 a newly initialized repository with depth 1, no tags, no saved remote, and no
 shared objects/alternates. A local repository may need to retain that commit;
 a remote must allow fetching it. No submodule or Git LFS setup is automatic.
@@ -203,7 +227,7 @@ Kyro installs with npm `--ignore-scripts` under the isolated home's `runtime/`.
 The CLI projects the Claude adapter and initializes the isolated workspace with
 `kyro install --agent claude --scope workspace --init-workspace --yes`.
 Preparation checks the layered project state and
-`/home/bench/.claude/skills/kyro-forge/SKILL.md`, Claude Code's personal skill
+`/home/dev/.claude/skills/kyro-forge/SKILL.md`, Claude Code's personal skill
 location for Forge. The runner installs only in the isolated home and workspace.
 During `prepare`, both `kyro --version` and the projected CLI invoked directly
 with Node must report the installed package version. Offline fake runs support
@@ -224,6 +248,15 @@ real home, `/run` sockets or host `/proc` are mounted. Environment inheritance i
 replaced by an allowlist. Model runs share the host network namespace; this is
 a filesystem/process isolation boundary, not network isolation from local host
 services. Do not expose host file services to an untrusted benchmark agent.
+The sandbox must not tell the agent that it is being measured, or name Kyro in
+the arm without it. It uses `/home/dev`, the host name `devbox`, a generic Git
+identity, generic environment variable names and a generic recorder under
+`/tools`. The mount table shows the host path of each disposable workspace, so
+`prepare` and real runs refuse a `TMPDIR` whose path contains `kyro` or `bench`.
+`check:bench` inspects the environment, mounts, processes and listings from inside
+the sandbox of the arm without Kyro. System directories keep the host's own
+programs; there only Kyro names are refused. Arms with Kyro show its installation.
+Recorded runs that used the earlier `/home/bench` home still parse and rescore.
 Relative symlinks confined to the workspace (e.g. npm `.bin`) are allowed;
 external, absolute, broken links and special files fail scoring safely.
 
@@ -290,9 +323,9 @@ not proof of an OAuth subscription charge). Each session's
 
 `fullSuiteRuns` and `kyroCliCalls` count invocations that reach the sandbox's
 PATH wrappers. Both arms use the same `node`, `npm` and `npx` wrappers. The
-installed Kyro command uses the `kyro` wrapper when present. Direct
-`npx kyro-ai[@version]` invocations also count through the npx wrapper. In Kyro
-arms, `node [--] <script>` counts when the script resolves from the current
+installed Kyro command uses the `kyro` wrapper when present. In Kyro arms,
+direct `npx kyro-ai[@version]` invocations also count through the npx wrapper, and
+`node [--] <script>` counts when the script resolves from the current
 directory to the projected or installed Kyro CLI entry point. The wrappers exec
 the real commands with their original arguments and stdio. They record only
 event labels, with no argv or output retained. Failed invocations that reach a
