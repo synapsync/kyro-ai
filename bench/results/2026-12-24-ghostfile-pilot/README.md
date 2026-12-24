@@ -32,8 +32,8 @@ harness fault, not a result for Kyro. `prepare` now runs the real binary offline
 
 ## What it shows, for this ticket only
 
-- **Kyro 7.1 cost 2.0 times as much** (1.45 against 0.72 USD on average) and took 1.6 times as long,
-  in both repetitions.
+- **Kyro 7.1 cost 2.0 times as much** (1.45 against 0.72 USD) and took 1.6 times as long, comparing
+  averages. It cost more and took longer in both repetitions.
 - **No quality difference appeared.** The hidden tests hit their ceiling in every run. A blind code
   review ranked them `none-rule` r1, `kyro-7.1` r2, `none-rule` r2, `kyro-7.1` r1, with correctness
   scores of 7.6, 7.4, 6.8 and 6.1. The arms alternate, and no version was ready to merge.
