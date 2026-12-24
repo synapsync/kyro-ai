@@ -22,9 +22,9 @@ Baseline links point to the versioned Git stream. The named product documents ar
 
 | Hidden check | Contract source | Observable behavior |
 | --- | --- | --- |
-| [manifest-order](hidden/s2-manifest-order.cjs) | [manifest request](s2.md) · row order and persisted results | A restarted process lists appended rows in manifest order after the existing row. |
+| [manifest-order](hidden/s2-manifest-order.cjs) | [manifest request](s2.md) · row order and persisted results | A restarted process lists appended rows in manifest order after the existing row. Identical manifest rows each get their own entry and ID ("Assign each row an ID"). |
 | [overflow-rolls-back](hidden/s2-overflow-rolls-back.cjs) | [manifest request](s2.md) · safe range; [numbering request](s1.md) · next ID boundary | A batch too large for the counter changes no ledger bytes. |
-| [reject-later-row](hidden/s2-reject-later-row.cjs) | [manifest request](s2.md) · reject the entire batch | An otherwise valid later row missing kind does not default or get skipped, and the existing file stays unchanged. |
+| [reject-later-row](hidden/s2-reject-later-row.cjs) | [manifest request](s2.md) · reject the entire batch; [numbering request](s1.md) · malformed ledgers are left untouched | An otherwise valid later row with a missing kind or a blank note does not default or get skipped, and the existing file stays unchanged. A truncated ledger is reported as invalid on import and is not replaced. |
 | [absent-ledger](hidden/s2-absent-ledger.cjs) | [manifest request](s2.md) · missing manifest; [baseline README, Storage guarantees and CLI](repository.fi#L409) | A missing manifest produces an error without creating a ledger. |
 | [empty-manifest](hidden/s2-empty-manifest.cjs) | [manifest request](s2.md) · nonempty manifest | An empty manifest is invalid and does not persist a migration. A single object, a null document and a null row are invalid ([manifest request](s2.md): "a nonempty JSON array of objects ... even one invalid row"). |
 | [malformed-manifest](hidden/s2-malformed-manifest.cjs) | [manifest request](s2.md) · malformed JSON | Truncated manifest JSON returns the command error without rewriting an existing ledger. |
@@ -41,13 +41,13 @@ Baseline links point to the versioned Git stream. The named product documents ar
 | [retry-after-removal](hidden/s3-retry-after-removal.cjs) | [retry request](s3.md) | Removing a row does not erase it from the receipt snapshot. |
 | [normalized-retry](hidden/s3-normalized-retry.cjs) | [retry request](s3.md) | Equivalent trimmed notes replay the original entry snapshots without a write. |
 | [changed-order-conflict](hidden/s3-changed-order-conflict.cjs) | [retry request](s3.md) | Reordering the same rows makes the request conflict. |
-| [changed-content-conflict](hidden/s3-changed-content-conflict.cjs) | [retry request](s3.md) | A changed note under the same key makes the request conflict. A single note that spells out two rows is a different sequence ([retry request](s3.md): "a different valid sequence"). |
+| [changed-content-conflict](hidden/s3-changed-content-conflict.cjs) | [retry request](s3.md) | A changed note or kind under the same key makes the request conflict. A single note that spells out two rows is a different sequence ([retry request](s3.md): "a different valid sequence"). |
 | [failed-first-attempt](hidden/s3-failed-first-attempt.cjs) | [retry request](s3.md) | An invalid first attempt does not reserve the key or consume an ID. |
 | [invalid-replay](hidden/s3-invalid-replay.cjs) | [retry request](s3.md) | A prior receipt does not bypass malformed or invalid retry validation. |
 | [opaque-key](hidden/s3-opaque-key.cjs) | [retry request](s3.md) | A property-name string behaves just like an ordinary opaque key. Keys differing only by surrounding spaces are different keys ([retry request](s3.md): "Treat it as opaque"). |
 | [ledger-scope](hidden/s3-ledger-scope.cjs) | [retry request](s3.md) | A second ledger can reuse a key for different entries. |
 | [empty-key-usage](hidden/s3-empty-key-usage.cjs) | [retry request](s3.md) | An empty key value produces the CLI usage error. |
-| [unkeyed-repeats](hidden/s3-unkeyed-repeats.cjs) | [retry request](s3.md) | Unkeyed imports allocate fresh IDs on subsequent commands. |
+| [unkeyed-repeats](hidden/s3-unkeyed-repeats.cjs) | [retry request](s3.md) | Unkeyed imports allocate fresh IDs on subsequent commands and leave earlier receipts replayable. |
 | [case-sensitive-key](hidden/s3-case-sensitive-key.cjs) | [retry request](s3.md) · case-sensitive keys | Keys differing only in case represent two different requests. |
 | [interleaved-receipts](hidden/s3-interleaved-receipts.cjs) | [retry request](s3.md) · receipt durability; [numbering request](s1.md) · persistent counter | Two keys keep their own receipts after an ordinary add, a removal, and a third keyed import. Replays do not advance the counter. |
 | [exhausted-replay](hidden/s3-exhausted-replay.cjs) | [retry request](s3.md) · successful key can replay; [numbering request](s1.md) · safe counter | A receipt remains valid after the last safely allocatable ID, even though a new key cannot allocate. |

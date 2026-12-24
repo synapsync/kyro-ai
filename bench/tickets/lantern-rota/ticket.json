@@ -154,6 +154,11 @@
           "id": "overnight-by-hour",
           "file": "mutants/s1-overnight-by-hour.json",
           "test": "s1-earlier-end"
+        },
+        {
+          "id": "overnight-drops-last-minute",
+          "file": "mutants/s1-overnight-drops-last-minute.json",
+          "test": "s1-midnight"
         }
       ]
     }

@@ -36,6 +36,10 @@ module.exports = ({ assert, work }) => {
     write('manifest.json', [{"kind": "return", "note": "gate"}, {"kind": "delivery", "note": "  dock  "}]);
     assert.deepEqual(run(["ledger.json", "import", "manifest.json"], 0), [{"id": 12, "kind": "return", "note": "gate"}, {"id": 13, "kind": "delivery", "note": "dock"}]);
     assert.deepEqual(run(["ledger.json", "list"], 0), [{"id": 5, "kind": "delivery", "note": "dock"}, {"id": 12, "kind": "return", "note": "gate"}, {"id": 13, "kind": "delivery", "note": "dock"}]);
+
+    const row = { kind: 'delivery', note: 'crate' };
+    write('manifest.json', [row, row]);
+    assert.deepEqual(run(['ledger.json', 'import', 'manifest.json']), [{ id: 14, ...row }, { id: 15, ...row }]);
   } finally {
     assert.doesNotThrow(() => rmSync(cwd, { recursive: true, force: true }), 'Clean up isolated inputs');
   }

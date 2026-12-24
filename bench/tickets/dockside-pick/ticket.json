@@ -209,6 +209,16 @@
           "id": "object-grouping",
           "file": "mutants/s1-object-grouping.json",
           "test": "s1-sku-order"
+        },
+        {
+          "id": "skip-unknown-sku",
+          "file": "mutants/s1-skip-unknown-sku.json",
+          "test": "s1-repeated-demand"
+        },
+        {
+          "id": "keep-partial-bins",
+          "file": "mutants/s1-keep-partial-bins.json",
+          "test": "s1-repeated-demand"
         }
       ]
     }

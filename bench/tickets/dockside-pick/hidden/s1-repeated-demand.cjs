@@ -40,6 +40,15 @@ module.exports = ({ assert, work }) => {
     ]);
     write('order.json', [{ sku: 'Z', quantity: 3 }, { sku: 'A', quantity: 1 }, { sku: 'Z', quantity: 1 }]);
     assert.deepEqual(run(['pick', 'stock.json', 'order.json'], 1), { error: 'short-stock' });
+
+    write('stock.json', [{ sku: 'TEA', bin: 'A', onHand: 5, reserved: 0, held: false, expires: null }]);
+    for (const order of [
+      [{ sku: 'TEA', quantity: 3 }, { sku: 'TEA', quantity: 3 }],
+      [{ sku: 'TEA', quantity: 1 }, { sku: 'OAT', quantity: 1 }],
+    ]) {
+      write('order.json', order);
+      assert.deepEqual(run(['pick', 'stock.json', 'order.json'], 1), { error: 'short-stock' });
+    }
   } finally {
     assert.doesNotThrow(() => rmSync(cwd, { recursive: true, force: true }), 'Clean up isolated inputs');
   }

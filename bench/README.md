@@ -90,8 +90,9 @@ the careless version must fail at least one core descriptor in that stage.
 A previous stage's careless failure cannot satisfy a later stage's requirement.
 An evaluator error in either solution invalidates the ticket.
 
-Each new stage needs at least six mutants. Tiny and Ghostfile can omit this
-list. A mutant describes one realistic defect as an incremental edit applied
+Each new stage needs at least six mutants, and no two in a stage may have the
+same edits. Only the tiny and Ghostfile tickets, identified by id and pinned
+commit, can omit this list. A mutant describes one realistic defect as an incremental edit applied
 over the reference for that stage, in its own disposable copy. Every mutant
 must fail at least one hidden descriptor with zero evaluator errors in the
 executed checks. A mutant can name its distinguishing descriptor by ID in
@@ -280,8 +281,8 @@ A path created by preparation stays excluded even if edited later. An unsafe
 tree produces a harness or scoring error.
 
 Without `bwrap`, real runs refuse. The offline check still validates the fixture,
-process handling, scoring, parser and summaries, using only its trusted tiny
-fixture, and explicitly skips only assertions requiring the sandbox. Having a
+process handling, scoring, parser and summaries, using only its four trusted
+fixtures (`tiny`, `lantern-rota`, `dockside-pick`, `waybill-ledger`), and explicitly skips only assertions requiring the sandbox. Having a
 `bwrap` executable whose namespaces are denied is a failure, not a silent skip.
 
 ## Results, limits and measurement

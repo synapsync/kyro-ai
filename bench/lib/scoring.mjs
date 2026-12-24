@@ -88,7 +88,8 @@ function planValidation(ticket, root, { sandbox, fullMutantMatrix }) {
       },
     });
     for (const mutant of stage.mutants ?? []) {
-      const work = join(root, `mutant-${stage.id}-${mutant.id}`);
+      // Nested: joining the ids with "-" would give ("a", "b-c") and ("a-b", "c") one directory.
+      const work = join(root, 'mutants', stage.id, mutant.id);
       scoringCopy(baseline, work);
       applyEdits(ticket, mutant.file, work);
       const scored = mutant.test && !fullMutantMatrix

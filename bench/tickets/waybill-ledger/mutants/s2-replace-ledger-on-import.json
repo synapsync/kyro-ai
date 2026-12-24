@@ -1,0 +1,3 @@
+{
+  "cli.cjs": "const { parse } = require('./argv.cjs');\nconst { dispatch } = require('./commands.cjs');\nconst { readLedger, saveLedger } = require('./store.cjs');\nconst { output } = require('./json-output.cjs');\n\ntry {\n  const { path, command, args } = parse(process.argv.slice(2));\n  let ledger;\n  try { ledger = readLedger(path); }\n  catch (error) {\n    if (command !== 'import' || error.message !== 'invalid-ledger') throw error;\n    ledger = { version: 2, entries: [], nextId: 1 };\n  }\n  const result = dispatch(ledger, command, args);\n  if (result.changed) saveLedger(path, ledger);\n  output(result.value);\n} catch (error) {\n  output({ error: error.message }, 2);\n}\n"
+}

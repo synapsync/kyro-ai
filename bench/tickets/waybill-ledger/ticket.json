@@ -289,6 +289,21 @@
           "id": "accept-single-object",
           "file": "mutants/s2-accept-single-object.json",
           "test": "s2-empty-manifest"
+        },
+        {
+          "id": "replace-ledger-on-import",
+          "file": "mutants/s2-replace-ledger-on-import.json",
+          "test": "s2-reject-later-row"
+        },
+        {
+          "id": "default-blank-note",
+          "file": "mutants/s2-default-blank-note.json",
+          "test": "s2-reject-later-row"
+        },
+        {
+          "id": "drop-identical-rows",
+          "file": "mutants/s2-drop-identical-rows.json",
+          "test": "s2-manifest-order"
         }
       ]
     },
@@ -459,6 +474,16 @@
           "id": "trim-key",
           "file": "mutants/s3-trim-key.json",
           "test": "s3-opaque-key"
+        },
+        {
+          "id": "ignore-kind-in-signature",
+          "file": "mutants/s3-ignore-kind-in-signature.json",
+          "test": "s3-changed-content-conflict"
+        },
+        {
+          "id": "unkeyed-drops-receipts",
+          "file": "mutants/s3-unkeyed-drops-receipts.json",
+          "test": "s3-unkeyed-repeats"
         }
       ]
     }

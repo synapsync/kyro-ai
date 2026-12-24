@@ -42,6 +42,15 @@ module.exports = ({ assert, work }) => {
     const before = readBytes('ledger.json');
     assert.deepEqual(run(['ledger.json', 'import', 'manifest.json'], 2), { error: 'invalid-manifest' });
     assert.equal(readBytes('ledger.json'), before);
+
+    write('manifest.json', [{ kind: 'delivery', note: 'gate' }, { kind: 'return', note: '   ' }]);
+    assert.deepEqual(run(['ledger.json', 'import', 'manifest.json'], 2), { error: 'invalid-manifest' });
+    assert.equal(readBytes('ledger.json'), before);
+
+    write('manifest.json', [{ kind: 'delivery', note: 'gate' }]);
+    writeText('ledger.json', '{"version":2,"entries":[');
+    assert.deepEqual(run(['ledger.json', 'import', 'manifest.json'], 2), { error: 'invalid-ledger' });
+    assert.equal(readBytes('ledger.json'), '{"version":2,"entries":[');
   } finally {
     assert.doesNotThrow(() => rmSync(cwd, { recursive: true, force: true }), 'Clean up isolated inputs');
   }

@@ -24,7 +24,9 @@ const root = mkdtempSync(join(tmpdir(), 'check-kyro-bench-'));
 const sandbox = hasBwrap();
 const ticketsRoot = resolve(repoRoot, 'bench/tickets');
 const ticketFile = join(ticketsRoot, 'tiny/ticket.json');
-const base = { ticket: ticketFile, arm: 'none-rule', model: 'fake-offline-v1', agent: 'fake', repetition: 1, timeoutMs: 2000 };
+// Ordinary runs must not time out on a loaded machine; only the timeout scenarios use a short limit.
+const ordinaryTimeoutMs = 60_000;
+const base = { ticket: ticketFile, arm: 'none-rule', model: 'fake-offline-v1', agent: 'fake', repetition: 1, timeoutMs: ordinaryTimeoutMs };
 const storage = join(root, 'results');
 const execute = promisify(execFile);
 
@@ -144,6 +146,34 @@ try {
   await execute(process.execPath, [poolProbe, ticketFile, join(root, 'pool-work')], { env: { ...process.env, TMPDIR: poolTmp } });
   assert.deepEqual(readdirSync(poolTmp), []);
 
+  // Stage and mutant ids may contain "-"; their scoring workspaces must still be distinct.
+  // The first mutant is harmless and must survive; the second one, broken, must not replace it.
+  const collisionRoot = join(root, 'collision');
+  cpSync(ticket.root, collisionRoot, { recursive: true });
+  writeFileSync(join(collisionRoot, 'harmless.json'), JSON.stringify({ 'note.txt': 'unused' }));
+  writeFileSync(join(collisionRoot, 'broken.json'), JSON.stringify({ 'counter.cjs': 'process.exit(1);' }));
+  const colliding = { ...ticket, root: collisionRoot, stages: [
+    { ...ticket.stages[0], id: 'a', mutants: [{ id: 'b-c', file: 'harmless.json' }] },
+    { ...ticket.stages[1], id: 'a-b', mutants: [{ id: 'c', file: 'broken.json' }] },
+  ] };
+  assert.throws(() => validateTicket(colliding, { sandbox, trustedFixture: true }), /Surviving mutant at a: b-c/);
+
+  // Only the two original tickets, at their pinned commits, may omit mutants.
+  const contractFile = join(collisionRoot, 'contract.json');
+  const loadStages = (changes, mutants) => {
+    writeFileSync(contractFile, JSON.stringify({ ...ticket, ...changes,
+      stages: ticket.stages.map(stage => ({ ...stage, mutants })) }));
+    return loadTicket(contractFile);
+  };
+  assert.throws(() => loadStages({ commit: '0'.repeat(40) }), /at least six mutants/);
+  const mutants = [1, 2, 3, 4, 5, 6].map(n => {
+    writeFileSync(join(collisionRoot, `mutant-${n}.json`), JSON.stringify({ 'a.txt': `${n}`, 'b.txt': 'same' }));
+    return { id: `m${n}`, file: `mutant-${n}.json` };
+  });
+  loadStages({}, mutants);
+  writeFileSync(join(collisionRoot, 'mutant-6.json'), JSON.stringify({ 'b.txt': 'same', 'a.txt': '1' }, null, 2));
+  assert.throws(() => loadStages({}, mutants), /Duplicate mutant content/);
+
   const good = await runBenchmark({ ...base, storage });
   assert.equal(good.status, 'completed');
   assert.equal(good.complete, true);
@@ -172,7 +202,7 @@ try {
 
   for (const [scenario, status] of [['crash', 'crash'], ['timeout', 'timeout'], ['over-budget', 'over_budget']]) {
     const result = await runBenchmark({ ...base, storage, fakeScenario: scenario,
-      budgetUsd: 0.1, timeoutMs: scenario === 'timeout' ? 250 : 2000 });
+      budgetUsd: 0.1, timeoutMs: scenario === 'timeout' ? 250 : ordinaryTimeoutMs });
     assert.equal(result.status, status);
     assert.equal(result.complete, false);
     assert.equal(result.sessions.length, 1);
@@ -499,7 +529,7 @@ try {
     const cmd = sandboxCommand({ work, home, tools, env: { CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '3' } }, ['/tools/bin/claude', '/tools/stub.cjs']);
     assert(!JSON.stringify(cmd).includes(secret));
     const log = join(root, 'transport.jsonl');
-    const transport = await runSession({ ...cmd, cwd: work, secret, log, timeoutMs: 2000, budget: 1, redact: redactor([secret]), fullSuite: [] });
+    const transport = await runSession({ ...cmd, cwd: work, secret, log, timeoutMs: ordinaryTimeoutMs, budget: 1, redact: redactor([secret]), fullSuite: [] });
     assert.equal(transport.status, 'completed');
     const output = readFileSync(log, 'utf8');
     assert(!output.includes(secret) && output.includes('[REDACTED]'));
@@ -583,7 +613,7 @@ if (command === 'status') {
     structured_output: { complete: true, unverified: [] } };
   const stream = (name, lines, code = 0, requireBypass = false) => runSession({ bin: process.execPath, args: ['-e',
     `process.stdout.write(${JSON.stringify(lines.join('\n') + '\n')}); process.exitCode = ${code};`],
-  cwd: work, timeoutMs: 2000, budget: 1, log: join(root, `${name}.jsonl`), redact: redactor(), fullSuite: [], requireBypass });
+  cwd: work, timeoutMs: ordinaryTimeoutMs, budget: 1, log: join(root, `${name}.jsonl`), redact: redactor(), fullSuite: [], requireBypass });
   const init = { type: 'system', subtype: 'init', permissionMode: 'bypassPermissions' };
   for (const permissionMode of ['default', undefined]) {
     const badInit = await stream(`second-init-${permissionMode}`,

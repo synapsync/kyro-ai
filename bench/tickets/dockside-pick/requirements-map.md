@@ -13,7 +13,7 @@ Baseline links point to the versioned Git stream. The named product documents ar
 | [expiry-tie](hidden/s1-expiry-tie.cjs) | [baseline CONTRIBUTING.md, Dockside conventions](repository.fi#L11) · feed order | Equal dates keep feed order even when bin names sort differently. |
 | [invalid-before-shortage](hidden/s1-invalid-before-shortage.cjs) | [pick request](s1.md) · validation precedes shortages | A fractional later line is invalid even when an earlier line cannot be filled. |
 | [gross-stock-report](hidden/s1-gross-stock-report.cjs) | [baseline README, gross stock totals](repository.fi#L284) | The stock report still counts held and reserved units. |
-| [repeated-demand](hidden/s1-repeated-demand.cjs) | [pick request](s1.md) · whole-order shortage | A late repeated line cannot reuse a depleted bin, and the command emits only the shortage error. |
+| [repeated-demand](hidden/s1-repeated-demand.cjs) | [pick request](s1.md) · whole-order shortage | A late repeated line cannot reuse a depleted or partly used bin, and a SKU missing from the feed is not skipped even when another line can be filled. The command emits only the shortage error. |
 | [sku-order](hidden/s1-sku-order.cjs) | [pick request](s1.md) · first order-line order | Interleaved Z, A, Z lines produce both Z picks first and preserve their bin order. Numeric-looking SKUs keep that order too. |
 | [preview-inputs](hidden/s1-preview-inputs.cjs) | [pick request](s1.md) · preview leaves inputs intact | Pretty-printed stock and order files retain their exact bytes. |
 | [exact-sku](hidden/s1-exact-sku.cjs) | [baseline CONTRIBUTING.md, Dockside conventions](repository.fi#L11) · SKU identity | Case variants and punctuation in the stock feed remain significant. |

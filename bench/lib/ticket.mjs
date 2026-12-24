@@ -3,7 +3,12 @@ import { dirname, resolve, join } from 'node:path';
 import { checkedFile, command, insist, noLinks, readJson } from './common.mjs';
 
 const idPattern = /^[a-z0-9][a-z0-9-]*$/;
-const legacyTickets = new Set(['tiny-counter', 'ghostfile-check']);
+// Tickets that predate mutants. The pinned baseline is part of the key, so another ticket
+// cannot get the exemption just by reusing an id.
+const legacyTickets = new Set([
+  'tiny-counter@cc38e93f0fe25100804a15851aeb2b7978c5f598',
+  'ghostfile-check@2a5ce69043ac150b9aae7221691dfa0d4093e930',
+]);
 
 function solutionEdits(root, file) {
   const edits = readJson(checkedFile(root, file));
@@ -50,10 +55,11 @@ export function loadTicket(file, { releaseCandidate = false } = {}) {
       checkedFile(root, test.file);
     }
     for (const kind of ['reference', 'careless']) solutionEdits(root, stage[kind]);
-    if (stage.mutants === undefined && legacyTickets.has(ticket.id)) continue;
+    if (stage.mutants === undefined && legacyTickets.has(`${ticket.id}@${ticket.commit}`)) continue;
     insist(Array.isArray(stage.mutants) && stage.mutants.length >= 6, 'Every new stage needs at least six mutants');
     const mutantIds = new Set();
     const mutantFiles = new Set([stage.reference, stage.careless].map(file => checkedFile(root, file)));
+    const mutantContents = new Set();
     for (const mutant of stage.mutants) {
       insist(typeof mutant?.id === 'string' && idPattern.test(mutant.id) && !mutantIds.has(mutant.id),
         'Invalid/duplicate mutant id');
@@ -62,7 +68,9 @@ export function loadTicket(file, { releaseCandidate = false } = {}) {
       insist(!mutantFiles.has(file), 'Duplicate mutant file');
       mutantIds.add(mutant.id);
       mutantFiles.add(file);
-      solutionEdits(root, mutant.file);
+      const content = JSON.stringify(Object.entries(solutionEdits(root, mutant.file)).sort(([a], [b]) => a < b ? -1 : 1));
+      insist(!mutantContents.has(content), 'Duplicate mutant content');
+      mutantContents.add(content);
     }
   }
   return { ...ticket, root };

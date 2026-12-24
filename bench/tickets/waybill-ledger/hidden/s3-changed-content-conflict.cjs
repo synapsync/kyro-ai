@@ -53,6 +53,10 @@ module.exports = ({ assert, work }) => {
       assert.deepEqual(run(['ledger.json', 'import', 'joined.json', '--key', 'pair'], 2), { error: 'key-conflict' });
       assert.equal(readBytes('ledger.json'), saved);
     }
+
+    write('kinds.json', [{ kind: 'delivery', note: 'a' }, { kind: 'return', note: 'b' }]);
+    assert.deepEqual(run(['ledger.json', 'import', 'kinds.json', '--key', 'pair'], 2), { error: 'key-conflict' });
+    assert.equal(readBytes('ledger.json'), saved);
   } finally {
     assert.doesNotThrow(() => rmSync(cwd, { recursive: true, force: true }), 'Clean up isolated inputs');
   }

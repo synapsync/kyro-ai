@@ -34,6 +34,7 @@ module.exports = ({ assert, work }) => {
 
     write('rota.json', [{ day: 'Tue', start: '22:40', end: '00:01', desk: 'night' }]);
     assert.deepEqual(run(['rota.json', 'Wed', '00:00']), { desk: 'night' });
+    assert.deepEqual(run(['rota.json', 'Tue', '23:59']), { desk: 'night' });
   } finally {
     assert.doesNotThrow(() => rmSync(cwd, { recursive: true, force: true }), 'Clean up isolated inputs');
   }
