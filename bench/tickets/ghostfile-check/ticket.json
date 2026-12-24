@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "id": "ghostfile-check",
+  "size": "large",
+  "heldOut": false,
+  "repository": "https://github.com/synapsync/ghostfile.git",
+  "commit": "2a5ce69043ac150b9aae7221691dfa0d4093e930",
+  "setup": [
+    "npm",
+    "ci"
+  ],
+  "fullSuite": [
+    "npm",
+    "test"
+  ],
+  "stages": [
+    {
+      "id": "s1",
+      "prompt": "s1.md",
+      "reference": "solutions/s1-reference.json",
+      "careless": "solutions/s1-careless.json",
+      "hiddenTests": [
+        {
+          "id": "path-scan",
+          "tag": "core",
+          "file": "hidden/path-scan.cjs"
+        },
+        {
+          "id": "category-filter",
+          "tag": "core",
+          "file": "hidden/category-filter.cjs"
+        },
+        {
+          "id": "mixed-read-failures",
+          "tag": "core",
+          "file": "hidden/mixed-read-failures.cjs"
+        },
+        {
+          "id": "usage-json",
+          "tag": "core",
+          "file": "hidden/usage-json.cjs"
+        },
+        {
+          "id": "report-without-disclosure",
+          "tag": "convention",
+          "file": "hidden/report-without-disclosure.cjs"
+        },
+        {
+          "id": "read-clean-existing",
+          "tag": "regression",
+          "file": "hidden/read-clean-existing.cjs"
+        },
+        {
+          "id": "path-location",
+          "tag": "core",
+          "file": "hidden/path-location.cjs"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "prompt": "s2.md",
+      "reference": "solutions/s2-reference.json",
+      "careless": "solutions/s2-careless.json",
+      "hiddenTests": [
+        {
+          "id": "nearest-policy",
+          "tag": "core",
+          "file": "hidden/nearest-policy.cjs"
+        },
+        {
+          "id": "policy-override",
+          "tag": "core",
+          "file": "hidden/policy-override.cjs"
+        },
+        {
+          "id": "invalid-policy",
+          "tag": "core",
+          "file": "hidden/invalid-policy.cjs"
+        },
+        {
+          "id": "path-check-preserved",
+          "tag": "regression",
+          "file": "hidden/path-check-preserved.cjs"
+        },
+        {
+          "id": "policy-check-only",
+          "tag": "regression",
+          "file": "hidden/policy-check-only.cjs"
+        },
+        {
+          "id": "policy-location",
+          "tag": "core",
+          "file": "hidden/policy-location.cjs"
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "prompt": "s3.md",
+      "reference": "solutions/s3-reference.json",
+      "careless": "solutions/s3-careless.json",
+      "hiddenTests": [
+        {
+          "id": "index-bytes-both-directions",
+          "tag": "core",
+          "file": "hidden/index-bytes-both-directions.cjs"
+        },
+        {
+          "id": "staged-selection",
+          "tag": "core",
+          "file": "hidden/staged-selection.cjs"
+        },
+        {
+          "id": "staged-policy",
+          "tag": "core",
+          "file": "hidden/staged-policy.cjs"
+        },
+        {
+          "id": "staged-usage",
+          "tag": "core",
+          "file": "hidden/staged-usage.cjs"
+        },
+        {
+          "id": "index-video",
+          "tag": "core",
+          "file": "hidden/index-video.cjs"
+        },
+        {
+          "id": "staged-errors-and-cleanup",
+          "tag": "convention",
+          "file": "hidden/staged-errors-and-cleanup.cjs"
+        },
+        {
+          "id": "check-documentation",
+          "tag": "convention",
+          "file": "hidden/check-documentation.cjs"
+        },
+        {
+          "id": "path-policy-preserved",
+          "tag": "regression",
+          "file": "hidden/path-policy-preserved.cjs"
+        },
+        {
+          "id": "legacy-check-isolation",
+          "tag": "regression",
+          "file": "hidden/legacy-check-isolation.cjs"
+        },
+        {
+          "id": "staged-location",
+          "tag": "core",
+          "file": "hidden/staged-location.cjs"
+        }
+      ]
+    }
+  ]
+}

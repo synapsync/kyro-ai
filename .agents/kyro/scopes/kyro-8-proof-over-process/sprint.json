@@ -216,7 +216,7 @@
         "id": "P1",
         "title": "Runner and pilot ticket",
         "objective": "Everything needed for the pilot works without spending on a model.",
-        "status": "active",
+        "status": "done",
         "tasks": [
           {
             "id": "T1.1",
@@ -306,9 +306,36 @@
             "scenario_refs": [
               "S3"
             ],
-            "status": "pending",
-            "evidence": null,
-            "verdict": null
+            "status": "done",
+            "evidence": {
+              "summary": "ghostfile check ticket: three stage prompts, 23 hidden tests, requirements map, reference and careless solutions, pinned at 2a5ce69.",
+              "validation": [
+                "bench/run.mjs validate on ghostfile-check: exit 0; reference 7/7, 6/6, 10/10; careless fails 3, 3 and 4 tests",
+                "ghostfile npm test with the reference (maker): 14/14, 15/15, 19/19",
+                "mutation that deletes its working directory: 11 failed, 12 passed, 0 error (repeated by the orchestrator)"
+              ],
+              "files_changed": [
+                "bench/tickets/ghostfile-check/ticket.json",
+                "bench/tickets/ghostfile-check/requirements-map.md"
+              ],
+              "by": "gpt-6.2-sol",
+              "recordedAt": "2026-12-24T06:07:03.139Z"
+            },
+            "verdict": {
+              "result": "pass",
+              "checked_criteria": [
+                "Hidden tests pass 100 percent on the reference solution at each of the three stages, and ghostfile's own suite passes too",
+                "The careless solution fails at least one core and one convention hidden test",
+                "Every hidden test maps to a sentence in a stage prompt or in ghostfile's CONTRIBUTING.md; the mapping is in the ticket folder",
+                "The staged stage has a test where the index and the working tree differ",
+                "node bench/run.mjs validate --ticket bench/tickets/ghostfile-check/ticket.json passes; check:bench stays offline and does not depend on this ticket"
+              ],
+              "findings": [],
+              "by": "gpt-6.3-astra + claude-opus-5-6 (last point)",
+              "reviewedAt": "2026-12-24T06:07:03.258Z",
+              "requestDigest": "3497b5b93197bbe6e0ad75fde4c04d254815dcb90e406ad037c8c7e55a801972",
+              "reviewedMaterialDigest": "9722954b871344aaa6053c93abb0bc7b645a6da10abe04189167bfd88fafe1ff"
+            }
           }
         ]
       },
@@ -388,10 +415,10 @@
   "debt": [],
   "handoff": {
     "nextAction": "execute_task",
-    "nextTaskId": "T1.2",
+    "nextTaskId": "T1.3",
     "blockers": [],
-    "note": "Task T1.1 passed checker review.",
-    "lastUpdated": "2026-12-24T05:06:00.389Z"
+    "note": "Task T1.2 passed checker review.",
+    "lastUpdated": "2026-12-24T06:07:03.258Z"
   },
   "author": {
     "name": "Roimer Peraza",
