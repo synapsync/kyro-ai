@@ -205,8 +205,9 @@ The CLI projects the Claude adapter and initializes the isolated workspace with
 Preparation checks the layered project state and
 `/home/bench/.claude/skills/kyro-forge/SKILL.md`, Claude Code's personal skill
 location for Forge. The runner installs only in the isolated home and workspace.
-Actual Kyro versions are recorded from the installed package and checked by
-`kyro --version` during `prepare`. Offline fake runs support only `none-rule`.
+During `prepare`, both `kyro --version` and the projected CLI invoked directly
+with Node must report the installed package version. Offline fake runs support
+only `none-rule`.
 
 Each stage gets a fresh copy of the installed arm home and a fresh process,
 while sharing the same project working tree, including authored code, docs, Git
@@ -290,7 +291,9 @@ not proof of an OAuth subscription charge). Each session's
 `fullSuiteRuns` and `kyroCliCalls` count invocations that reach the sandbox's
 PATH wrappers. Both arms use the same `node`, `npm` and `npx` wrappers. The
 installed Kyro command uses the `kyro` wrapper when present. Direct
-`npx kyro-ai[@version]` invocations also count through the npx wrapper. The wrappers exec
+`npx kyro-ai[@version]` invocations also count through the npx wrapper. In Kyro
+arms, `node [--] <script>` counts when the script resolves from the current
+directory to the projected or installed Kyro CLI entry point. The wrappers exec
 the real commands with their original arguments and stdio. They record only
 event labels, with no argv or output retained. Failed invocations that reach a
 wrapper count. A public suite invocation counts once even when `npm test` spawns

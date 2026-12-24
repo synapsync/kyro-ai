@@ -1,15 +1,17 @@
-import { copyFileSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, statSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, statSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const metricsPath = '/bench-metrics';
+export const projectedKyroCli = '/home/bench/.agents/kyro/current/dist/cli.js';
+const installedKyroCli = '/home/bench/runtime/lib/node_modules/kyro-ai/dist/cli.js';
 export const sessionPath = kyro => kyro
   ? '/tools/bin:/tools/kyro-bin:/home/bench/runtime/bin:/usr/bin:/bin'
   : '/tools/bin:/usr/bin:/bin';
 
 export function installWrappers(tools, fullSuite, kyro) {
   copyFileSync(fileURLToPath(import.meta.url), join(tools, 'metrics.mjs'));
-  writeFileSync(join(tools, 'metrics.json'), JSON.stringify({ fullSuite }));
+  writeFileSync(join(tools, 'metrics.json'), JSON.stringify({ fullSuite, kyro: Boolean(kyro) }));
   if (kyro) mkdirSync(join(tools, 'kyro-bin'));
   for (const name of kyro ? ['node', 'npm', 'npx', 'kyro'] : ['node', 'npm', 'npx']) {
     const target = name === 'kyro' ? '/home/bench/runtime/bin/kyro' : `/usr/bin/${name}`;
@@ -66,11 +68,24 @@ function isFullSuite(name, args, canonical) {
   catch { return false; }
 }
 
+function realPath(path) {
+  try { return realpathSync(path); }
+  catch { return null; }
+}
+
+function isDirectKyro(args) {
+  const script = args[0] === '--' ? args[1] : args[0];
+  if (!script || (args[0] !== '--' && script.startsWith('-'))) return false;
+  const entry = realPath(script);
+  return entry !== null && (entry === realPath(projectedKyroCli) || entry === realPath(installedKyroCli));
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { fullSuite } = JSON.parse(readFileSync(new URL('metrics.json', import.meta.url), 'utf8'));
+  const { fullSuite, kyro } = JSON.parse(readFileSync(new URL('metrics.json', import.meta.url), 'utf8'));
   const [name, ...args] = process.argv.slice(2);
   // Persist labels only. Argv can contain credentials or private file paths.
-  if (name === 'kyro' || (name === 'npx' && /^kyro-ai(?:@[^\s]+)?$/.test(args[0] ?? ''))) {
+  if (name === 'kyro' || (name === 'npx' && /^kyro-ai(?:@[^\s]+)?$/.test(args[0] ?? ''))
+    || (kyro && name === 'node' && isDirectKyro(args))) {
     appendFileSync(metricsPath, 'kyro\n');
     process.exitCode = 11;
   }

@@ -13,7 +13,7 @@ import { runSession } from './session.mjs';
 import { probeFile, probeText, probeToken, probeUrl } from './prepare-session.mjs';
 import { campaignName, dollars, microDollars, reserveCampaign, settleCampaign } from './campaign.mjs';
 import { appendRecord, saveStage, stageScore, runFalseCompletion } from './artifacts.mjs';
-import { installWrappers, startMetrics, readMetrics, sessionPath } from './metrics.mjs';
+import { installWrappers, startMetrics, readMetrics, sessionPath, projectedKyroCli } from './metrics.mjs';
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const defaultStorage = () => join(homedir(), '.local/share/kyro-bench');
@@ -133,6 +133,8 @@ export async function prepareBenchmark(options) {
       const version = inWorkspace(work, home, ['kyro', '--version'], probe);
       kyroVersion = version.stdout.trim();
       insist(version.status === 0 && !version.error && kyroVersion === metadata.kyro.version, 'Isolated kyro --version mismatch');
+      const direct = inWorkspace(work, home, ['node', projectedKyroCli, '--version'], probe);
+      insist(direct.status === 0 && !direct.error && direct.stdout.trim() === kyroVersion, 'Projected Kyro CLI version mismatch');
       const skill = inWorkspace(work, home, ['/usr/bin/test', '-r', forgeSkill], probe);
       insist(skill.status === 0 && !skill.error, 'Forge skill is unreadable in a fresh stage home');
     }
@@ -150,7 +152,7 @@ export async function prepareBenchmark(options) {
     phase = 'final_diff';
     const diff = finalDiff(work, trustedGit, join(root, 'probe-snapshot'), redactor(), prepared);
     const metrics = readMetrics(metricsLog);
-    insist(metrics.fullSuiteRuns === 1 && metrics.kyroCliCalls === (kyroVersion ? 1 : 0), 'Wrapper measurements did not match the probes');
+    insist(metrics.fullSuiteRuns === 1 && metrics.kyroCliCalls === (kyroVersion ? 2 : 0), 'Wrapper measurements did not match the probes');
     phase = 'claude_session';
     const sessionHome = join(root, 'session-home');
     copyInstalledHome(seedHome, sessionHome);

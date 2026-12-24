@@ -15,7 +15,7 @@ import { hasBwrap, sandboxCommand } from '../bench/lib/sandbox.mjs';
 import { redactor, command, cleanEnv } from '../bench/lib/common.mjs';
 import { parseArgs } from '../bench/run.mjs';
 import { copyInstalledHome } from '../bench/lib/arms.mjs';
-import { installWrappers, readMetrics, startMetrics, sessionPath } from '../bench/lib/metrics.mjs';
+import { installWrappers, readMetrics, startMetrics, sessionPath, projectedKyroCli } from '../bench/lib/metrics.mjs';
 import { createCampaign } from '../bench/lib/campaign.mjs';
 import { saveStage, stageScore } from '../bench/lib/artifacts.mjs';
 
@@ -391,8 +391,26 @@ try {
     startMetrics(metricsLog);
     writeFileSync(join(work, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
     writeFileSync(join(work, 'sample.test.cjs'), "require('node:test')('sample', () => {});");
-    // Simulate a nested Kyro invocation only once, to exercise both suppressed counters.
-    writeFileSync(join(home, 'runtime/bin/kyro'), '#!/bin/sh\n[ "$1" = --version ] && exit 0\nnode --test >/dev/null\nkyro --version\nprintf "kyro output\\n"\nexit 7\n', { mode: 0o755 });
+    const installedCli = 'runtime/lib/node_modules/kyro-ai/dist/cli.js';
+    const projectedCli = '.agents/kyro/releases/fixture/dist/cli.js';
+    for (const path of [installedCli, projectedCli]) {
+      mkdirSync(join(home, path, '..'), { recursive: true });
+      writeFileSync(join(home, path), `#!/usr/bin/env node
+const [command, ...args] = process.argv.slice(2);
+if (command === 'signal') process.kill(process.pid, 'SIGTERM');
+if (command === 'status') {
+  const { execFileSync } = require('node:child_process');
+  execFileSync('node', ['--test']);
+  execFileSync('node', [${JSON.stringify(projectedKyroCli)}, '--version']);
+  execFileSync('kyro', ['--version']);
+  console.log(JSON.stringify(args));
+  process.stderr.write(require('node:fs').readFileSync(0));
+  process.exitCode = 7;
+}
+`, { mode: 0o755 });
+    }
+    symlinkSync('releases/fixture', join(home, '.agents/kyro/current'));
+    symlinkSync('../lib/node_modules/kyro-ai/dist/cli.js', join(home, 'runtime/bin/kyro'));
     const wrappedSuite = inWorkspace(work, home, ['npm', 'test'], wrapped);
     assert.equal(wrappedSuite.status, 0);
     assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 1, kyroCliCalls: 0 });
@@ -400,14 +418,33 @@ try {
     assert.equal(inWorkspace(work, home, ['npm', 'test', '--', 'sample.test.cjs'], wrapped).status, 0);
     assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 1, kyroCliCalls: 0 });
     assert.equal(inWorkspace(work, home, ['node', '--test'], wrapped).status, 0);
-    const kyro = inWorkspace(work, home, ['kyro', 'status'], wrapped);
-    assert.equal(kyro.status, 7);
-    assert.equal(kyro.stdout, 'kyro output\n');
-    assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: 1 });
+    const kyroInvocations = [
+      ['node', projectedKyroCli],
+      ['bash', '-c', 'cd "$HOME/.agents/kyro/current" && exec node dist/cli.js "$@"', 'bash'],
+      ['node', '--', '/home/bench/' + installedCli],
+      ['kyro'],
+    ];
+    for (const [index, argv] of kyroInvocations.entries()) {
+      const kyro = inWorkspace(work, home, [...argv, 'status', 'two words', '--flag'], { ...wrapped, input: 'stdin\n' });
+      assert.equal(kyro.status, 7, argv.join(' '));
+      assert.equal(kyro.stdout, '["two words","--flag"]\n');
+      assert.equal(kyro.stderr, 'stdin\n');
+      assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: index + 1 }, argv.join(' '));
+    }
+    mkdirSync(join(work, 'dist'));
+    writeFileSync(join(work, 'dist/cli.js'), '');
+    assert.equal(inWorkspace(work, home, ['node', 'dist/cli.js'], wrapped).status, 0);
+    assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: 4 });
+    const signal = inWorkspace(work, home, ['/usr/bin/node', '-e',
+      "console.log(require('node:child_process').spawnSync('node', [process.argv[1], 'signal']).signal)",
+      projectedKyroCli], wrapped);
+    assert.equal(signal.status, 0);
+    assert.equal(signal.stdout, 'SIGTERM\n');
+    assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: 5 });
     mkdirSync(join(work, 'node_modules/.bin'), { recursive: true });
     writeFileSync(join(work, 'node_modules/.bin/kyro-ai'), '#!/bin/sh\nkyro --version\nnode --test >/dev/null\n', { mode: 0o755 });
     assert.equal(inWorkspace(work, home, ['npx', 'kyro-ai', 'status'], wrapped).status, 0);
-    assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: 2 });
+    assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: 6 });
     assert.deepEqual(readMetrics(join(root, 'missing-log')), { fullSuiteRuns: null, kyroCliCalls: null });
     console.log('check:bench — sandbox denial and credential pipe assertions passed');
   } else console.log('check:bench — SKIP sandbox assertions: bwrap unavailable; real runs will refuse');
