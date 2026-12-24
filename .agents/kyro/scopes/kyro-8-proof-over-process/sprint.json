@@ -210,13 +210,13 @@
     "slug": "benchmark-and-pilot",
     "title": "Versioned benchmark and ghostfile pilot",
     "objective": "A reproducible benchmark lives in the repository, has been proven by a paid pilot on a real ghostfile feature, and has its full ticket set ready.",
-    "status": "planned",
+    "status": "executing",
     "phases": [
       {
         "id": "P1",
         "title": "Runner and pilot ticket",
         "objective": "Everything needed for the pilot works without spending on a model.",
-        "status": "pending",
+        "status": "active",
         "tasks": [
           {
             "id": "T1.1",
@@ -246,9 +246,42 @@
               "S1",
               "S2"
             ],
-            "status": "pending",
-            "evidence": null,
-            "verdict": null
+            "status": "done",
+            "evidence": {
+              "summary": "Benchmark runner in bench/: isolation, three arms, hidden-test evaluator, call counters, journal, saved trees with rescore, shared campaign budget and free prepare command. Two reviews rejected earlier versions; all their findings are closed.",
+              "validation": [
+                "node scripts/check-bench.mjs: exit 0",
+                "npm run check:package-contents: exit 0, 514 files, bench/ excluded",
+                "bench/run.mjs prepare on ghostfile 2a5ce69: none-rule and kyro-7.1 pass, 12/12 public tests"
+              ],
+              "files_changed": [
+                "bench/README.md",
+                "bench/run.mjs",
+                "scripts/check-bench.mjs",
+                "scripts/check-package-contents.mjs",
+                "scripts/lib/check-steps.mjs",
+                "package.json"
+              ],
+              "notes": "Not verified without a paid call: sign-in, real Claude stream, provider cost and a real Forge session.",
+              "by": "gpt-6.2-sol",
+              "recordedAt": "2026-12-24T05:05:55.218Z"
+            },
+            "verdict": {
+              "result": "pass",
+              "checked_criteria": [
+                "The runner completes a two-stage run with the fake agent and writes one summary record holding hidden-test results by tag, cost, wall time, turns, full-suite runs, kyro calls, false completion, model, tool versions and commit",
+                "The agent process cannot read the hidden tests, the reference solution or the bench directory, and the user's real home settings, skills and Kyro runtime are not visible to it; the check proves both",
+                "A session over its budget, a crash or a timeout is recorded as such and never as a completed run; real runs refuse to start without an explicit total budget",
+                "No credential value reaches summaries, logs or committed files",
+                "bench/ is excluded from the npm package and listed as forbidden in check-package-contents",
+                "node scripts/check-bench.mjs and npm run check:package-contents pass"
+              ],
+              "findings": [],
+              "by": "gpt-6.3-astra",
+              "reviewedAt": "2026-12-24T05:06:00.389Z",
+              "requestDigest": "8e186415ffbd61452983067d5102ff9b247f6e1adf3e7e15c83fa6a21d185d2b",
+              "reviewedMaterialDigest": "e50fac98f8246c562262bcd39523443c6e14bd110ee833fafc46c6141e193d14"
+            }
           },
           {
             "id": "T1.2",
@@ -265,7 +298,7 @@
               "The careless solution fails at least one core and one convention hidden test",
               "Every hidden test maps to a sentence in a stage prompt or in ghostfile's CONTRIBUTING.md; the mapping is in the ticket folder",
               "The staged stage has a test where the index and the working tree differ",
-              "node scripts/check-bench.mjs validates the ticket offline"
+              "node bench/run.mjs validate --ticket bench/tickets/ghostfile-check/ticket.json passes; check:bench stays offline and does not depend on this ticket"
             ],
             "depends_on": [
               "T1.1"
@@ -355,10 +388,10 @@
   "debt": [],
   "handoff": {
     "nextAction": "execute_task",
-    "nextTaskId": "T1.1",
+    "nextTaskId": "T1.2",
     "blockers": [],
-    "note": "Sprint 1 planned; ready to execute.",
-    "lastUpdated": "2026-12-24"
+    "note": "Task T1.1 passed checker review.",
+    "lastUpdated": "2026-12-24T05:06:00.389Z"
   },
   "author": {
     "name": "Roimer Peraza",

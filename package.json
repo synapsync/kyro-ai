@@ -5,6 +5,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
+    "check:bench": "node scripts/check-bench.mjs",
     "check:close-policy-compatibility": "node scripts/check-close-policy-compatibility.mjs",
     "check:change-current-work": "node scripts/check-change-current-work.mjs",
     "check:change-current-work:red": "node scripts/check-change-current-work.mjs --expect-red",

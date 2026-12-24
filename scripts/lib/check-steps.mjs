@@ -105,6 +105,7 @@ export const STEPS = [
   { name: 'check:cli-bundle-assets', est: 101 },
   { name: 'check:no-placeholder', est: 1 },
   { name: 'check:cli-bundle', est: 5 },
+  { name: 'check:bench', est: 5 },
   { name: 'check:package-contents', est: 3 },
   { name: 'check:operation-snapshots', est: 1 },
 ];

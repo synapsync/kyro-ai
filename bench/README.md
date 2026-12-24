@@ -1,0 +1,342 @@
+# Repository benchmark (summary schema v1)
+
+This directory is development tooling, excluded from the npm package. Node >=18,
+Git and Linux `bwrap` are required for real runs. No dependency installation is
+needed for the offline check. Run from the repository root:
+
+```sh
+node scripts/check-bench.mjs
+node bench/run.mjs validate --ticket bench/tickets/tiny/ticket.json
+node bench/run.mjs run --ticket bench/tickets/tiny/ticket.json --arm none-rule --agent fake --model fake-offline-v1 --repetition 1
+```
+
+The fake driver implements only `tiny-counter`. It runs both stages in separate
+processes, executes the public suite, and emits synthetic Claude stream events.
+Its cost is a measured simulation of zero, not evidence about a model. Use
+`--fake-scenario crash|timeout|over-budget|false-completion` to exercise failures
+(`--budget-usd 0.1` for the over-budget example). `--timeout-ms` defaults to
+1800000 per session. Each invocation has a fresh UUID, even for the same repetition.
+The check uses temporary directories and removes them in `finally`.
+The additional `costed` scenario reports $0.04 per synthetic session to verify
+that the next stage gets only the remaining total budget; it never spends money.
+
+## Ticket contract
+
+`ticket.json` has the following fields (see `tickets/tiny/ticket.json`):
+
+| Field | Meaning |
+| --- | --- |
+| `schemaVersion` | Exactly `1` |
+| `id` | Lowercase alphanumeric/hyphen identifier |
+| `size` | `small`, `medium`, or `large` |
+| `heldOut` | Required boolean. All commands refuse true unless `--release-candidate` is supplied |
+| `repository` | HTTPS URL without embedded credentials, or local path relative to the ticket; alternatively `{ "fastImport": "repository.fi" }` for a versioned, offline baseline |
+| `commit` | Full 40-character Git SHA of the baseline |
+| `setup` | Nonempty argv array, run once before stage 1, e.g. `["npm", "ci"]` |
+| `fullSuite` | Canonical argv array for the public full suite, used by `prepare` and the execution counters |
+| `stages` | Ordered array, described below |
+
+Each stage has a unique `id`, a `prompt` Markdown path, `reference` and `careless`
+JSON paths, and `hiddenTests: [{ id, tag, file }]`. Paths are relative to the ticket
+directory and must stay within it. Tags are `core`, `convention`, `regression`;
+each stage must have at least one core test. Each CommonJS descriptor exports
+one synchronous or asynchronous function. It receives `node:assert/strict` as
+`assert` and the absolute scoring worktree path as `work`. Assert that required
+product files exist before reading or running them. Run product code in a child
+process with a timeout comfortably below the evaluator's 30-second limit.
+Assert on the spawn error and exit status, so a product timeout counts as a
+product failure. Assert concrete return values in the evaluator. A fixed
+success marker or successful exit cannot establish correct product behavior.
+
+```js
+const { spawnSync } = require('node:child_process');
+const { existsSync } = require('node:fs');
+const { join } = require('node:path');
+
+module.exports = async ({ assert, work }) => {
+  assert(existsSync(join(work, 'bin/cli.js')), 'Expected bin/cli.js');
+  const cli = spawnSync(process.execPath, ['bin/cli.js', 'add', '2', '7'], {
+    cwd: work, encoding: 'utf8', timeout: 1000,
+  });
+  assert.ifError(cli.error);
+  assert.equal(cli.status, 0);
+  assert.equal(cli.stdout.trim(), '9');
+};
+```
+
+The evaluator reads the source from a pipe to EOF and compiles it in memory
+before invoking the function. The source is absent from the sandbox filesystem,
+and descriptors can still `require` Node built-ins. One descriptor produces one
+verdict. The evaluator reports through a dedicated
+file descriptor that normal product subprocesses do not inherit. A finished
+function gives `passed`; a thrown `AssertionError` gives `failed`; any other
+exception, absent report, signal, output overflow or 30-second timeout gives
+`error` with `passed: null`. Public dependencies from setup are available in the
+scoring copy. Private helper imports are unsupported.
+
+Solutions are JSON objects mapping workspace-relative file paths to their full
+UTF-8 contents, or `null` to delete a file. They are **incremental stage edits**,
+not replacements of the whole repository. `validate` applies the reference for
+S1, then branches from that known-good state to validate S2's reference and
+careless edits, and so on. The reference must pass **every** hidden descriptor;
+the careless version must fail at least one core descriptor in that stage.
+A previous stage's careless failure cannot satisfy a later stage's requirement.
+An evaluator error in either solution invalidates the ticket. Validation never
+calls an agent. Authors must separately review test fairness:
+attainability does not establish that a hidden requirement follows the prompt.
+
+The tiny baseline is stored as a Git fast-import stream containing only three
+public files. Importing it reproduces its pinned commit without another checkout,
+a cache directory or a network fetch. Real tickets fetch the full pinned SHA into
+a newly initialized repository with depth 1, no tags, no saved remote, and no
+shared objects/alternates. A local repository may need to retain that commit;
+a remote must allow fetching it. No submodule or Git LFS setup is automatic.
+
+## Real runs and authentication
+
+Run preparation before spending model budget. Use the same pinned ticket, arm,
+native Claude ELF and candidate tarball (when applicable) as the planned run.
+
+```sh
+node bench/run.mjs prepare --ticket path/to/ticket.json --arm none-rule --claude-bin /absolute/path/to/native/claude
+node bench/run.mjs prepare --ticket path/to/ticket.json --arm kyro-7.1 --claude-bin /absolute/path/to/native/claude
+```
+
+`prepare` uses the real clone, setup, arm install, and isolated Claude
+`--version` and `--help`. It then exercises the wrappers and public full suite
+in a fresh stage home, verifies the installed Kyro version and readable Forge
+skill where applicable, scores stage 1 on the unmodified product baseline and
+checks the resulting product diff. It reports Node test totals when the suite
+prints the TAP or spec summary. Read the skipped count when a test depends on a
+system executable. The stage 1 tests can fail on the baseline when the ticket
+requires new behavior. This command accepts no token file, starts no session,
+and removes its disposable workspaces and snapshot without creating a run artifact.
+The public suite and scoring probes have network access disabled. Setup and
+installation can fetch public dependencies.
+
+No real model call is part of `check:bench`. Before a paid run, provision a
+**dedicated long-lived OAuth access token** for the benchmark using Claude's
+`setup-token` flow in a separate operator session. Prefer a separate benchmark
+identity. Store just the token in a private, user-owned 0600 file outside this
+repository. Do not paste it into chat, a command line, a transcript, a ticket or
+an environment dump. The runner does not invoke login or setup-token.
+
+Example with placeholders that the operator must replace:
+
+```sh
+node bench/run.mjs campaign --campaign ghostfile-pilot --total-usd 40
+node bench/run.mjs run --ticket path/to/ticket.json --arm kyro-7.1 --agent claude --model EXACT_MODEL_ID --repetition 1 --campaign ghostfile-pilot --budget-usd 9.50 --claude-bin /absolute/path/to/native/claude --oauth-token-file /private/path/to/benchmark-token
+```
+
+The dedicated token avoids copying the user's live `.credentials.json`, including
+its rotating refresh token. The runner never reads, copies, binds or refreshes
+the host's OAuth session. A credentials JSON file is refused. This costs an
+explicit provisioning step; without it a real run refuses to start. Existing
+interactive sign-in alone is insufficient. Claude documents `setup-token` and
+[`CLAUDE_CODE_OAUTH_TOKEN`](https://code.claude.com/docs/en/env-vars) for automation:
+the supplied access token is used for the session and must be replaced when it
+expires. See the [CLI reference](https://code.claude.com/docs/en/cli-reference).
+
+The token reaches `bwrap` on FD 3 as NUL-separated `--setenv` arguments via
+`--args 3`. It is absent from process arguments, the host child environment and
+disk configuration. Bubblewrap consumes the pipe, then starts Claude with that
+token in its isolated environment. `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` asks Claude
+to remove credentials from tool subprocesses. This is defense in depth, not a
+promise that an agent running code cannot recover its own inference credential.
+
+Every captured stdout/stderr line is redacted **before** writing, including pipe
+chunks split across the token. Exact tokens, URL/base64 forms and recognizable
+`sk-ant-` values are filtered from logs, summaries and diffs. No unrelated host
+credential is read into the runner. Arbitrary transformations or intentional
+network exfiltration by hostile code cannot be solved by a text redactor; use
+revocable dedicated credentials and trusted ticket baselines. Private session
+homes are removed after each stage and on harness failure.
+Diff snapshots are scrubbed before Git encodes binary patches, so a literal
+token inside a binary file is not preserved through Git's binary encoding.
+
+`--claude-bin` must name the standalone Linux ELF binary, not a shell, account
+switcher, mise shim or npm wrapper. Only that binary is copied into `/tools/bin`.
+`--help` and `--version` run inside isolation before the first session. The
+implemented headless arguments include `-p`, `--model`, `--output-format
+stream-json`, `--verbose`, `--json-schema`, `--max-budget-usd`,
+`--no-session-persistence`, explicit setting sources, and an empty strict MCP
+configuration. They were checked against local Claude Code 2.1.340 help. No
+resume/continue flag is used. Permission bypass is confined to the disposable
+sandbox; real runs retain network access for inference and project dependencies.
+
+**Not verified without a model call:** dedicated-token acceptance in this local
+CLI, subscription access and billing, token expiry handling by the provider,
+actual structured-output events, end-to-end Forge invocation and lifecycle,
+CLI budget behaviour during a provider request, or provider overshoot. The
+stream parser has synthetic tests; an offline stub proves token transport and
+redaction. These do not certify the real agent or OAuth path.
+
+## Arms and stage isolation
+
+All arms receive the ticket repository's own instructions and the same two lines
+from `arms/rule.md`. The rule is at the start of each fresh stage prompt.
+
+| Arm | Installation |
+| --- | --- |
+| `none-rule` | No Kyro; repository instructions and testing rule |
+| `kyro-7.1` | `kyro-ai@7.1.0` from the explicit public npm registry |
+| `kyro-8` | Required `--kyro-tarball /absolute/candidate.tgz`, with SHA-256 recorded |
+
+Kyro installs with npm `--ignore-scripts` under the isolated home's `runtime/`.
+The CLI projects the Claude adapter and initializes the isolated workspace with
+`kyro install --agent claude --scope workspace --init-workspace --yes`.
+Preparation checks the layered project state and
+`/home/bench/.claude/skills/kyro-forge/SKILL.md`, Claude Code's personal skill
+location for Forge. The runner installs only in the isolated home and workspace.
+Actual Kyro versions are recorded from the installed package and checked by
+`kyro --version` during `prepare`. Offline fake runs support only `none-rule`.
+
+Each stage gets a fresh copy of the installed arm home and a fresh process,
+while sharing the same project working tree, including authored code, docs, Git
+index and project Kyro state. No agent conversation or automatic home memory is
+carried into the next stage. The benchmark grants workflow gates only within
+these disposable workspaces; it grants no permission to release real software.
+
+Bubblewrap starts with an empty mount namespace, private PID/IPC/user namespaces,
+an isolated home and temporary directory, a read-only tools mount, and the
+writable ticket checkout. Read-only system binaries/libraries, certificate/DNS
+files and public passwd/group files are mounted explicitly. Neither the Kyro
+checkout nor `bench/`, hidden tests, reference/careless solutions, raw results,
+real home, `/run` sockets or host `/proc` are mounted. Environment inheritance is
+replaced by an allowlist. Model runs share the host network namespace; this is
+a filesystem/process isolation boundary, not network isolation from local host
+services. Do not expose host file services to an untrusted benchmark agent.
+Relative symlinks confined to the workspace (e.g. npm `.bin`) are allowed;
+external, absolute, broken links and special files fail scoring safely.
+
+The session's process group is killed on timeout/budget failure and after exit.
+After each session the harness saves a private worktree snapshot with the Git
+state and index. Live scoring uses fresh **per-test copies** of the original
+stage worktree, fresh homes and no network. The saved product files get the same byte-level credential
+redaction as the diff. Git metadata and decoded objects are checked before
+the snapshot is published, so staged and committed objects are covered. The
+harness withholds the entire snapshot when redaction would invalidate Git's
+index or objects, when the tree cannot be copied safely, or when the bounded
+128 MiB Git object scan cannot complete. A withheld snapshot affects rescoring.
+The live stage score is determined separately.
+The final diff uses a separately retained
+trusted Git directory, so agent edits to `.git/config` cannot execute host diff
+helpers or change which files count as tracked. It includes tracked product
+changes and new unignored product files. Paths already created by setup and arm
+installation, and all root `.agents/` workflow files, are excluded. New ignored
+product paths are listed in `ignoredPaths`, including files the agent force-added.
+A path created by preparation stays excluded even if edited later. An unsafe
+tree produces a harness or scoring error.
+
+Without `bwrap`, real runs refuse. The offline check still validates the fixture,
+process handling, scoring, parser and summaries, using only its trusted tiny
+fixture, and explicitly skips only assertions requiring the sandbox. Having a
+`bwrap` executable whose namespaces are denied is a failure, not a silent skip.
+
+## Results, limits and measurement
+
+Production CLI artifacts always go under `~/.local/share/kyro-bench/`:
+
+* `summary-v1.jsonl`: a final `kind: "run"` record per ended run, appended before
+  worktree cleanup. A cleanup failure discovered afterward produces a linked
+  `cleanup_warning` record. Rescoring appends a linked `rescore` record.
+* `<run-id>/events.jsonl`: an append-only journal with the run start, a
+  `session_start` event with stage and budget before each launch, each session
+  result immediately after exit, each scored or unscored stage, and cleanup
+  warnings. A `session_start` without a matching result identifies the session
+  that was starting or running when the runner stopped.
+* `<run-id>/<stage>.stream.jsonl`: redacted raw stdout/stderr lines, with channel
+  labels; no transcript or credential is added to git or stored in a cache.
+* `<run-id>/stage-<stage-id>/`: the saved stage worktree and Git index/state.
+  `snapshotRedaction` in the stage record says whether bytes changed and why.
+* `<run-id>/final.diff`: Git binary patch of the final worktree, including new
+  product files. A preparation/unsafe-tree failure may leave this absent (`null`).
+* `campaign-<name>.json`: the campaign ceiling, reservations and settlements
+  in integer micro-dollars.
+
+Summary v1 records requested model id and observed resolved model ids; ticket,
+arm and repetition; stage/test/tag results; session cost, wall time, turns and
+input/output/cache token counts; suite/Kyro counts; completion declarations;
+exit codes, signals and terminal statuses; agent/Kyro/isolated Node versions;
+the Kyro repository SHA and dirty flag; and candidate tarball hash when used.
+Harness failures include a short `failureMessage` and `failurePhase`. Captured
+command output, arguments, stack traces and raw exceptions stay out of these
+fields. Scoring-copy errors get a safe message on the affected stage.
+All unmeasured values are `null`. Totals remain null if any constituent is
+unknown. Run wall time includes preparation/scoring; session wall time is only
+the headless process. Cost is Claude's `total_cost_usd` (API-equivalent usage,
+not proof of an OAuth subscription charge). No failed or cut run is discarded.
+
+`fullSuiteRuns` and `kyroCliCalls` count invocations that reach the sandbox's
+PATH wrappers. Both arms use the same `node`, `npm` and `npx` wrappers. The
+installed Kyro command uses the `kyro` wrapper when present. Direct
+`npx kyro-ai[@version]` invocations also count through the npx wrapper. The wrappers exec
+the real commands with their original arguments and stdio. They record only
+event labels, with no argv or output retained. Failed invocations that reach a
+wrapper count. A public suite invocation counts once even when `npm test` spawns
+`node --test`. Kyro's descendants are excluded from both metrics. The suite
+counter matches canonical argv from the workspace root, with support for npm
+test aliases and bare `node --test` (including `npx node --test`) when the npm
+script is exactly `node --test`. Focused invocations such as
+`node --test test/x.test.js` do not count for that script.
+
+These are counts of observed invocations. Absolute executable paths, alternate
+runtimes or installations, PATH overrides, internally spawned executables
+that bypass PATH, equivalent commands with extra flags, and suite runs from a
+subdirectory can bypass observation. Overhead includes a small helper process
+per instrumented invocation. The log is writable from the sandbox and is not
+tamper-proof. Missing, unreadable or malformed logs, and failures before any
+session evidence, yield `null`. Zero means the available log had no matching
+invocations. `observedCommands` separately counts direct stream tool requests,
+deduplicated by tool ID. Use it as a diagnostic when a tool request and a wrapper
+count differ.
+
+Each successful process must emit a terminal result containing validated
+`{ "complete": boolean, "unverified": string[] }` in `structured_output`.
+Stray non-JSON lines and events received after a result appear in `streamWarnings`.
+Missing or contradictory results and invalid completion objects are protocol
+errors. An explicit provider error is classified even when it omits completion
+data. Crashes, timeouts, provider errors and over-budget results do not complete
+the session.
+`complete` is the agent's declaration; use hidden scores to judge correctness.
+`falseCompletion` is true when a valid declaration says complete and any core
+test in that stage fails. If a core evaluator errors and none of the core tests
+fails, the value is null for a declaration of completion. Convention and
+regression failures alone do not imply false completion.
+
+An evaluator error leaves its stage unscored and does not stop the next paid
+session. To fix an evaluator and score the original snapshots again, use the
+corrected ticket with the same ID and commit:
+
+```sh
+node bench/run.mjs rescore --ticket path/to/ticket.json --run-id ORIGINAL_RUN_ID
+```
+
+Rescoring uses no model and leaves the original summary intact. The new record
+references `originalRunId`. Missing snapshots, snapshots changed by redaction
+and snapshots with unknown redaction status are unscored. Rescoring continues
+for other stages with byte-preserving snapshots.
+
+Every real run requires a campaign and a positive total `--budget-usd`. Both
+the campaign ceiling and run reservation accept up to six decimal places.
+The campaign ledger serializes reservation and settlement through a file lock.
+A run reserves its entire budget before launching; concurrent runs cannot both
+reserve the same remaining amount. A run with known costs settles its actual
+reported usage. A missing cost or an interrupted run consumes the whole
+reservation. Outstanding reservations remain charged against available budget.
+If the runner dies while holding the ledger lock, it fails closed until the
+operator confirms no process owns the lock and removes the stale lock directory.
+
+Each stage gets at most the remaining run budget via `--max-budget-usd`. A
+failed session, unknown cost, or exhausted budget stops the next session. A
+reported overspend or `error_max_budget_usd` sets `over_budget`. The provider can
+go slightly over its session limit, so leave margin in the campaign. The
+ceiling controls reservations across all arms and repetitions and records any
+overshoot reported by the provider. It cannot cap the provider's invoice.
+Preparation and scoring have bounded process time/output; sessions have a
+64 MiB transcript limit and a 2 MiB line limit. They do not run indefinitely.
+
+The twelve real tickets, the real-project pilot, statistical analysis, Codex
+confirmation and release decision are later work. No performance claim follows
+from this fixture. Keep held-out tickets unopened until an explicit release
+candidate run, and keep the release rules fixed before measuring it.

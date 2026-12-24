@@ -1,0 +1,85 @@
+import { mkdirSync, readFileSync, cpSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { dirname, resolve, join } from 'node:path';
+import { checkedFile, command, insist, noLinks, readJson } from './common.mjs';
+
+const idPattern = /^[a-z0-9][a-z0-9-]*$/;
+export function loadTicket(file, { releaseCandidate = false } = {}) {
+  const path = resolve(file);
+  const root = dirname(path);
+  const ticket = readJson(path);
+  insist(ticket.schemaVersion === 1 && idPattern.test(ticket.id), 'Invalid ticket schema/id');
+  insist(['small', 'medium', 'large'].includes(ticket.size), 'Invalid size');
+  insist(typeof ticket.heldOut === 'boolean', 'heldOut must be explicit');
+  insist(!ticket.heldOut || releaseCandidate, 'Held-out ticket requires --release-candidate');
+  insist(/^[a-f0-9]{40}$/.test(ticket.commit), 'Pin a full 40-character commit');
+  insist(typeof ticket.repository === 'string' || typeof ticket.repository?.fastImport === 'string', 'Invalid repository');
+  if (typeof ticket.repository === 'string' && /^[a-z]+:\/\//i.test(ticket.repository)) {
+    const url = new URL(ticket.repository);
+    insist(url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash,
+      'Remote repositories must use HTTPS without embedded credentials');
+  }
+  if (typeof ticket.repository === 'object') checkedFile(root, ticket.repository.fastImport);
+  for (const argv of [ticket.setup, ticket.fullSuite]) {
+    insist(Array.isArray(argv) && argv.length && argv.every(x => typeof x === 'string' && x.length), 'Commands must be nonempty argv arrays');
+  }
+  insist(Array.isArray(ticket.stages) && ticket.stages.length > 0, 'Ticket needs stages');
+  const ids = new Set();
+  for (const stage of ticket.stages) {
+    insist(idPattern.test(stage.id) && !ids.has(stage.id), 'Invalid/duplicate stage id');
+    ids.add(stage.id);
+    for (const key of ['prompt', 'reference', 'careless']) checkedFile(root, stage[key]);
+    insist(stage.hiddenTests?.length && stage.hiddenTests.some(t => t.tag === 'core'), 'Every stage needs core tests');
+    const testIds = new Set();
+    for (const test of stage.hiddenTests) {
+      insist(idPattern.test(test.id) && !testIds.has(test.id), 'Invalid/duplicate test id');
+      testIds.add(test.id);
+      insist(['core', 'convention', 'regression'].includes(test.tag), 'Invalid hidden test tag');
+      checkedFile(root, test.file);
+    }
+    for (const kind of ['reference', 'careless']) {
+      const edits = readJson(checkedFile(root, stage[kind]));
+      insist(Object.keys(edits).length > 0, 'Solutions must contain edits');
+      for (const [name, text] of Object.entries(edits)) {
+        insist(!name.split('/').some(p => p === '..' || p.startsWith('.git') || p === '.bench-hidden') && !name.startsWith('/'), 'Unsafe solution path');
+        insist(typeof text === 'string' || text === null, 'Solution values must be text or null');
+      }
+    }
+  }
+  return { ...ticket, root };
+}
+
+export function prepareRepo(ticket, work) {
+  mkdirSync(work, { recursive: true });
+  command('git', ['init', '-q', work]);
+  if (typeof ticket.repository === 'object') {
+    command('git', ['fast-import', '--quiet'], {
+      cwd: work, input: readFileSync(checkedFile(ticket.root, ticket.repository.fastImport)),
+    });
+  } else {
+    // Fetch exactly the pinned history, no shared objects, local alternates or saved remote.
+    const repository = /^[a-z]+:\/\//i.test(ticket.repository)
+      ? ticket.repository : resolve(ticket.root, ticket.repository);
+    command('git', ['-c', 'protocol.file.allow=always', 'fetch', '--depth=1', '--no-tags', repository, ticket.commit], { cwd: work });
+  }
+  command('git', ['checkout', '-q', '--detach', ticket.commit], { cwd: work });
+  insist(command('git', ['rev-parse', 'HEAD'], { cwd: work }) === ticket.commit, 'Pinned commit mismatch');
+  insist(command('git', ['remote'], { cwd: work }) === '', 'Benchmark clone must have no remote');
+  noLinks(work);
+  insist(!existsSync(join(work, '.bench-hidden')), 'Reserved scoring directory in baseline');
+}
+
+export function applySolution(ticket, stage, kind, work) {
+  const edits = readJson(checkedFile(ticket.root, stage[kind]));
+  noLinks(work);
+  for (const [name, text] of Object.entries(edits)) {
+    const target = resolve(work, name);
+    insist(target.startsWith(`${resolve(work)}/`), 'Solution escaped workspace');
+    if (text === null) rmSync(target, { force: true });
+    else { mkdirSync(dirname(target), { recursive: true }); writeFileSync(target, text); }
+  }
+}
+
+export function scoringCopy(work, dest, { includeGit = true } = {}) {
+  noLinks(work);
+  cpSync(work, dest, { recursive: true, verbatimSymlinks: true, filter: source => includeGit || source !== join(work, '.git') });
+}
