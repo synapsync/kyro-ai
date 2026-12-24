@@ -373,7 +373,9 @@ overshoot reported by the provider. It cannot cap the provider's invoice.
 Preparation and scoring have bounded process time/output; sessions have a
 64 MiB transcript limit and a 2 MiB line limit. They do not run indefinitely.
 
-The twelve real tickets, the real-project pilot, statistical analysis, Codex
-confirmation and release decision are later work. No performance claim follows
+The real-project pilot is reported in
+[results/2026-12-24-ghostfile-pilot](results/2026-12-24-ghostfile-pilot/README.md).
+The twelve tickets, statistical analysis, Codex confirmation and release
+decision are later work. No performance claim follows
 from this fixture. Keep held-out tickets unopened until an explicit release
 candidate run, and keep the release rules fixed before measuring it.
