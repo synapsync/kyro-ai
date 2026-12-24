@@ -343,7 +343,7 @@
         "id": "P2",
         "title": "Pilot and full ticket set",
         "objective": "Know the real cost and have the tickets for the final measurement.",
-        "status": "pending",
+        "status": "active",
         "tasks": [
           {
             "id": "T1.3",
@@ -367,9 +367,43 @@
             "scenario_refs": [
               "S4"
             ],
-            "status": "pending",
-            "evidence": null,
-            "verdict": null
+            "status": "done",
+            "evidence": {
+              "summary": "Pilot run on the owner's monthly plan: 4 valid runs (none-rule and kyro-7.1, twice each) plus one run invalidated by a harness fault, 4.97 of 40 USD. All valid runs scored 23/23; kyro-7.1 averaged 1.45 USD against 0.72. Estimate for 144 runs: 76-112 USD at pilot difficulty, about 225 if tickets cost twice as much. Best implementation: none-rule r1, by hidden tests and a blind review.",
+              "validation": [
+                "node scripts/check-bench.mjs: exit 0",
+                "prepare with the real Claude binary, none-rule and kyro-7.1: exit 0; exit 1 when the original permission fault is reintroduced",
+                "Independent recalculation of every report figure from the raw records: no material difference"
+              ],
+              "files_changed": [
+                "bench/results/2026-12-24-ghostfile-pilot/README.md",
+                "bench/results/2026-12-24-ghostfile-pilot/runs.json",
+                "bench/results/2026-12-24-ghostfile-pilot/best-as-produced.diff",
+                "bench/README.md",
+                "bench/lib/runner.mjs",
+                "bench/lib/session.mjs",
+                "bench/lib/metrics.mjs",
+                "bench/lib/prepare-session.mjs",
+                "scripts/check-bench.mjs"
+              ],
+              "notes": "kyro-7.1 r1 recorded 0 Kyro calls because of a counter fault fixed later; about 78 were reconstructed from its transcript.",
+              "by": "orchestrator",
+              "recordedAt": "2026-12-24T15:00:29.452Z"
+            },
+            "verdict": {
+              "result": "pass",
+              "checked_criteria": [
+                "The owner's budget approval is quoted in the report before the first paid session",
+                "Four summary records exist, including any failed run, with no run silently discarded",
+                "The report gives cost per arm and stage and a range for the 144-run measurement, with its assumptions",
+                "The best implementation is identified by hidden tests plus a code review, with its diff preserved"
+              ],
+              "findings": [],
+              "by": "gpt-6.3-astra (independent review)",
+              "reviewedAt": "2026-12-24T15:00:29.959Z",
+              "requestDigest": "ddf7154449f2cacd763b64e02526d0270ac29b1ee5532700336f12862c027ac8",
+              "reviewedMaterialDigest": "606e5fbc909ed2838129edc79f85ea13087564f652d375f634685a498cb2375c"
+            }
           },
           {
             "id": "T1.4",
@@ -415,10 +449,10 @@
   "debt": [],
   "handoff": {
     "nextAction": "execute_task",
-    "nextTaskId": "T1.3",
+    "nextTaskId": "T1.4",
     "blockers": [],
-    "note": "Task T1.2 passed checker review.",
-    "lastUpdated": "2026-12-24T06:07:03.258Z"
+    "note": "Task T1.3 passed checker review.",
+    "lastUpdated": "2026-12-24T15:00:29.959Z"
   },
   "author": {
     "name": "Roimer Peraza",
