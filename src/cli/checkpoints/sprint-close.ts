@@ -292,7 +292,7 @@ function stampCloseLedgerCommitment(
 
 /**
  * Checkpoint v1 has no writer-policy field. Recognize only complete, exactly derived writer
- * images: current decision, historical open-scope (including its default note), and legacy done.
+ * images: current decision, historical open-scope (including its default note), and legacy terminals.
  * Never reinterpret open-scope as the new policy or rewrite historical bytes/commitments.
  */
 function authorizeCloseTransition(
@@ -317,6 +317,15 @@ function authorizeCloseTransition(
   const historical = deriveHistoricalRoadmapExhaustionCloseTransition(...args);
   stampCloseLedgerCommitment(historical, typed);
   if (canonicalJson(historical.intendedAfterClose) === canonicalJson(typed.intendedAfterClose)) return historical;
+  // The original v1 writer (4.19.0) used wrap_up for the exhausted-roadmap transition.
+  // Keep the stored wire value in the exact image and commitment comparison.
+  const storedAction = typed.intendedAfterClose.handoff?.nextAction;
+  if (historical.intendedAfterClose.handoff.nextAction === 'done'
+    && String(storedAction) === 'wrap_up' && !typed.close.git) {
+    historical.intendedAfterClose.handoff.nextAction = storedAction;
+    stampCloseLedgerCommitment(historical, typed);
+    if (canonicalJson(historical.intendedAfterClose) === canonicalJson(typed.intendedAfterClose)) return historical;
+  }
   return null;
 }
 

@@ -168,6 +168,22 @@ for (const version of ['4.48.0', '4.48.1']) for (const attack of ['artifact', 'e
     assert(result.status !== 0 && output(result).includes(attack === 'artifact' ? 'conflict' : 'checkpoint commitment'), `${version}/${attack}: ${output(result)}`);
   });
 }
+// The 4.19.0 writer used wrap_up for the same terminal close shape.
+sandbox(join(frozen, '4.47.2/final-shipped-default/applied'), (root) => {
+  const cp = json(join(root, checkpointPath));
+  cp.intendedAfterClose.handoff.nextAction = 'wrap_up';
+  const restamp = () => {
+    cp.intendedAfterClose.ledger.at(-1).checkpointSha256 = checkpointCommitment(cp);
+    cp.digests.intendedAfterClose = sha256(cp.intendedAfterClose);
+  };
+  restamp();
+  assert(checkpointIntegrityIssues(cp, checkpointPath).length === 0, 'Legacy wrap_up checkpoint must verify');
+  cp.intendedAfterClose.objective = 'Unauthorized objective change';
+  restamp();
+  assert(checkpointIntegrityIssues(cp, checkpointPath).some((issue) => issue.includes('authorized transition')),
+    'Legacy wrap_up must reject rehashed changes outside the historical transition');
+});
+
 // Full current-writer matrix: final/intermediate/empty × shipped/partial × default/explicit note.
 let currentCount = 0;
 for (const roadmap of ['final', 'intermediate', 'empty']) for (const outcome of ['shipped', 'partial']) for (const note of [null, 'Explicit current close note.']) {
