@@ -4,7 +4,7 @@ import { cleanEnv } from './common.mjs';
 import { streamParser } from './claude.mjs';
 import { microDollars } from './campaign.mjs';
 
-export async function runSession({ bin, args, cwd, env, input = '', secret = null, timeoutMs, budget, budgetMicros = microDollars(budget), log, redact, fullSuite }) {
+export async function runSession({ bin, args, cwd, env, input = '', secret = null, timeoutMs, budget, budgetMicros = microDollars(budget), requireBypass = false, log, redact, fullSuite }) {
   const start = performance.now();
   const parser = streamParser(fullSuite);
   const fd = openSync(log, 'wx', 0o600);
@@ -14,6 +14,8 @@ export async function runSession({ bin, args, cwd, env, input = '', secret = nul
   let bytes = 0;
   let spawnError = false;
   let logError = null;
+  const permissionFailure = 'Claude init did not report permissionMode bypassPermissions';
+  let failureMessage = null;
   const buffers = { stdout: '', stderr: '' };
   const child = spawn(bin, args, {
     cwd, env: env ?? cleanEnv('/nonexistent'), detached: process.platform !== 'win32',
@@ -30,6 +32,10 @@ export async function runSession({ bin, args, cwd, env, input = '', secret = nul
     if (channel === 'stdout') {
       parser.push(line);
       const metrics = parser.value();
+      if (requireBypass && metrics.initialized && metrics.permissionMode !== 'bypassPermissions') {
+        failureMessage = permissionFailure;
+        kill();
+      }
       if ((metrics.costMicros !== null && metrics.costMicros > budgetMicros) || metrics.subtype === 'error_max_budget_usd') {
         overBudget = true;
         kill();
@@ -55,7 +61,7 @@ export async function runSession({ bin, args, cwd, env, input = '', secret = nul
   child.stdin.on('error', () => {});
   if (secret) {
     child.stdio[3].on('error', () => {});
-    child.stdio[3].end(`--setenv\0CLAUDE_CODE_OAUTH_TOKEN\0${secret}\0`);
+    child.stdio[3].end(secret + '\n');
   }
   child.stdin.end(input);
   const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
@@ -66,7 +72,10 @@ export async function runSession({ bin, args, cwd, env, input = '', secret = nul
   closeSync(fd);
   const metrics = parser.value();
   let status = 'completed';
-  if (timedOut) status = 'timeout';
+  if (failureMessage || (requireBypass && !metrics.initialized && (metrics.hasResult || exit.code === 0))) {
+    failureMessage ??= permissionFailure;
+    status = 'harness_error';
+  } else if (timedOut) status = 'timeout';
   else if (overBudget) status = 'over_budget';
   else if (outputLimited) status = 'output_limit';
   else if (logError) status = 'log_error';
@@ -79,5 +88,5 @@ export async function runSession({ bin, args, cwd, env, input = '', secret = nul
     metrics.costMicros = null;
     metrics.costUsd = null;
   }
-  return { ...metrics, status, exitCode: exit.code, signal: exit.signal, wallTimeMs: performance.now() - start };
+  return { ...metrics, status, failureMessage, exitCode: exit.code, signal: exit.signal, wallTimeMs: performance.now() - start };
 }

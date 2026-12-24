@@ -40,6 +40,11 @@ try {
   assert.equal(good.fullSuiteRuns, 2);
   assert.equal(good.kyroCliCalls, 0);
   assert.equal(good.turns, 2);
+  assert(good.sessions.every(s => s.permissionMode === 'bypassPermissions'));
+  assert.deepEqual(good.sessions.map(s => s.rateLimitUtilization), [
+    { five_hour: { first: 0, last: 0.05 }, seven_day: { first: 0.59, last: 0.60 } },
+    { five_hour: null, seven_day: null },
+  ]);
   assert.deepEqual(good.tokens, { input: 40, output: 20, cacheRead: 0, cacheCreation: 0 });
   assert.equal(good.modelId, base.model);
   assert.match(good.kyroRepositoryCommit, /^[0-9a-f]{40}$/);
@@ -77,6 +82,21 @@ try {
   assert.equal(decimal.sessions[1].budgetUsd, 0.20);
   assert.equal(decimal.costUsd, 0.30);
   assert.equal(decimal.campaignSpentUsd, 0.30);
+
+  await createCampaign(storage, 'permissions', 0.30);
+  const denied = await runBenchmark({ ...base, storage, campaign: 'permissions',
+    fakeScenario: 'wrong-permissions', budgetUsd: 0.30 });
+  assert.equal(denied.status, 'harness_error');
+  assert.equal(denied.failurePhase, 'session');
+  assert.match(denied.failureMessage, /permissionMode bypassPermissions/);
+  assert.equal(denied.complete, false);
+  assert.equal(denied.sessions.length, 1);
+  assert.equal(denied.sessions[0].permissionMode, 'default');
+  assert.equal(denied.sessions[0].signal, 'SIGKILL');
+  assert.equal(denied.sessions[0].completion, null);
+  assert.equal(denied.campaignSpentUsd, 0.04);
+  assert.deepEqual(readFileSync(join(denied.artifacts, 'events.jsonl'), 'utf8').trimEnd().split('\n')
+    .map(line => JSON.parse(line).kind), ['start', 'session_start', 'session']);
 
   await createCampaign(storage, 'unknown-cost', 0.30);
   const unknown = await runBenchmark({ ...base, storage, campaign: 'unknown-cost',
@@ -137,6 +157,22 @@ try {
   assert.equal(rescored.falseCompletion, false);
   assert(rescored.sessions.every(session => session.hiddenTests.every(test => test.passed)));
   assert(readFileSync(join(storage, 'summary-v1.jsonl'), 'utf8').startsWith(summaryBeforeRescore));
+
+  const summaryPath = join(storage, 'summary-v1.jsonl');
+  const summaryBeforeInvalidation = readFileSync(summaryPath, 'utf8');
+  const invalidationArgs = [join(repoRoot, 'bench/run.mjs'), 'invalidate', '--reason', 'Permission mode was forced to default', '--run-id'];
+  await assert.rejects(execute(process.execPath, [...invalidationArgs, 'missing-run'], { env: cleanEnv(rescoreHome) }),
+    /Original run not found/);
+  await assert.rejects(execute(process.execPath, [...invalidationArgs, rescored.runId], { env: cleanEnv(rescoreHome) }),
+    /Original run not found/);
+  assert.equal(readFileSync(summaryPath, 'utf8'), summaryBeforeInvalidation);
+  const invalidated = JSON.parse((await execute(process.execPath, [...invalidationArgs, good.runId],
+    { env: cleanEnv(rescoreHome) })).stdout);
+  assert.equal(invalidated.kind, 'invalidation');
+  assert.equal(invalidated.status, 'invalid');
+  assert.equal(invalidated.originalRunId, good.runId);
+  assert.equal(invalidated.reason, 'Permission mode was forced to default');
+  assert.equal(readFileSync(summaryPath, 'utf8'), summaryBeforeInvalidation + JSON.stringify(invalidated) + '\n');
 
   writeFileSync(corePath, `
     const fs = require('node:fs');
@@ -243,6 +279,13 @@ try {
   const staged = join(root, 'staged-copy');
   saveStage(clone, snapshotRoot, staged, { sandbox, redact: redactor() });
   assert.equal(command('git', ['diff', '--cached', '--name-only'], { cwd: staged }), 'counter.cjs');
+  const commonDir = join(clone, '.git/commondir');
+  writeFileSync(commonDir, '');
+  const external = join(root, 'external-copy');
+  assert.throws(() => saveStage(clone, snapshotRoot, external, { sandbox, redact: redactor() }),
+    /Snapshot has external Git storage/);
+  assert(!existsSync(external));
+  rmSync(commonDir);
   const binarySecret = 'sk-ant-oat01-SYNTHETIC-BINARY-no-real-credential';
   writeFileSync(join(clone, 'cached-secret'), binarySecret);
   command('git', ['add', 'cached-secret'], { cwd: clone });
@@ -325,8 +368,8 @@ try {
     // Use a stub executable, never Claude. The actual bwrap credential transport runs.
     copyFileSync('/usr/bin/node', join(tools, 'bin/claude'));
     const secret = 'sk-ant-oat01-SYNTHETIC-ONLY-not-a-real-credential';
-    writeFileSync(join(tools, 'stub.cjs'), `const s=process.env.CLAUDE_CODE_OAUTH_TOKEN;if(!s)process.exit(8);process.stderr.write(s.slice(0,8));setTimeout(()=>{process.stderr.write(s.slice(8)+'\\n');console.log(JSON.stringify({type:'result',subtype:'success',total_cost_usd:0,num_turns:1,structured_output:{complete:true,unverified:[]}}))},10)`);
-    const cmd = sandboxCommand({ work, home, tools, secretFd: true }, ['/tools/bin/claude', '/tools/stub.cjs']);
+    writeFileSync(join(tools, 'stub.cjs'), `const s=require('node:fs').readFileSync(Number(process.env.CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR),'utf8').trim();if(!s||process.env.CLAUDE_CODE_OAUTH_TOKEN)process.exit(8);process.stderr.write(s.slice(0,8));setTimeout(()=>{process.stderr.write(s.slice(8)+'\\n');console.log(JSON.stringify({type:'result',subtype:'success',total_cost_usd:0,num_turns:1,structured_output:{complete:true,unverified:[]}}))},10)`);
+    const cmd = sandboxCommand({ work, home, tools, env: { CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '3' } }, ['/tools/bin/claude', '/tools/stub.cjs']);
     assert(!JSON.stringify(cmd).includes(secret));
     const log = join(root, 'transport.jsonl');
     const transport = await runSession({ ...cmd, cwd: work, secret, log, timeoutMs: 2000, budget: 1, redact: redactor([secret]), fullSuite: [] });

@@ -4,18 +4,18 @@ import { pathToFileURL } from 'node:url';
 import { insist, safeError } from './lib/common.mjs';
 import { loadTicket } from './lib/ticket.mjs';
 import { validateTicket } from './lib/scoring.mjs';
-import { prepareBenchmark, privateStorage, rescoreBenchmark, runBenchmark } from './lib/runner.mjs';
+import { invalidateBenchmark, prepareBenchmark, privateStorage, rescoreBenchmark, runBenchmark } from './lib/runner.mjs';
 import { createCampaign } from './lib/campaign.mjs';
 
 export function parseArgs(argv) {
   const [action, ...args] = argv;
-  insist(['run', 'validate', 'prepare', 'campaign', 'rescore'].includes(action),
-    'Usage: node bench/run.mjs <run|validate|prepare|campaign|rescore> [options]');
+  insist(['run', 'validate', 'prepare', 'campaign', 'rescore', 'invalidate'].includes(action),
+    'Usage: node bench/run.mjs <run|validate|prepare|campaign|rescore|invalidate> [options]');
   const options = { agent: 'claude', timeoutMs: 1_800_000 };
   const names = { ticket: 'ticket', arm: 'arm', model: 'model', repetition: 'repetition', agent: 'agent',
     'budget-usd': 'budgetUsd', 'timeout-ms': 'timeoutMs', 'claude-bin': 'claudeBin', 'oauth-token-file': 'oauthTokenFile',
     'kyro-tarball': 'tarball', 'fake-scenario': 'fakeScenario', campaign: 'campaign',
-    'total-usd': 'totalUsd', 'run-id': 'runId' };
+    'total-usd': 'totalUsd', 'run-id': 'runId', reason: 'reason' };
   const seen = new Set();
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
@@ -25,10 +25,10 @@ export function parseArgs(argv) {
     insist(flag.startsWith('--') && key && i + 1 < args.length, 'Unknown/missing option');
     options[key] = args[++i];
   }
-  if (action !== 'campaign') insist(options.ticket, '--ticket is required');
+  if (!['campaign', 'invalidate'].includes(action)) insist(options.ticket, '--ticket is required');
   for (const key of ['repetition', 'timeoutMs', 'budgetUsd', 'totalUsd']) if (options[key] !== undefined) options[key] = Number(options[key]);
   if (options.fakeScenario) insist(['success', 'crash', 'timeout', 'over-budget', 'false-completion', 'costed',
-    'decimal-budget', 'cleanup', 'redacted-snapshot'].includes(options.fakeScenario), 'Unknown fake scenario');
+    'decimal-budget', 'cleanup', 'redacted-snapshot', 'wrong-permissions'].includes(options.fakeScenario), 'Unknown fake scenario');
   return { action, options };
 }
 
@@ -37,6 +37,8 @@ export async function main(argv) {
   if (action === 'campaign') {
     const ledger = await createCampaign(privateStorage(), options.campaign, options.totalUsd);
     console.log(JSON.stringify(ledger));
+  } else if (action === 'invalidate') {
+    console.log(JSON.stringify(invalidateBenchmark(options)));
   } else if (action === 'rescore') {
     const result = rescoreBenchmark(options);
     console.log(JSON.stringify(result));
@@ -45,7 +47,7 @@ export async function main(argv) {
     const report = validateTicket(loadTicket(options.ticket, options));
     console.log(JSON.stringify({ schemaVersion: 1, status: 'validated', stages: report }));
   } else if (action === 'prepare') {
-    const result = prepareBenchmark(options);
+    const result = await prepareBenchmark(options);
     console.log(JSON.stringify(result));
     if (result.status !== 'prepared') process.exitCode = 1;
   } else {

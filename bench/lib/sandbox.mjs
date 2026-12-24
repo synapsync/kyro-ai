@@ -8,7 +8,7 @@ export function hasBwrap() {
 }
 
 // Allowlist mounts only. In particular, never bind /, /home, /run, host /tmp or host /proc.
-export function sandboxArgs({ work, home, tools, metricsLog, network = false, env = {}, secretFd = false }, argv) {
+export function sandboxArgs({ work, home, tools, metricsLog, network = false, env = {} }, argv) {
   const args = ['--die-with-parent', '--new-session', '--unshare-all'];
   if (network) args.push('--share-net');
   for (const path of ['/usr', '/bin', '/sbin', '/lib', '/lib64']) {
@@ -28,8 +28,6 @@ export function sandboxArgs({ work, home, tools, metricsLog, network = false, en
     XDG_CACHE_HOME: '/home/bench/.cache', TMPDIR: '/tmp', ...env,
   };
   for (const [key, value] of Object.entries(base)) args.push('--setenv', key, value);
-  // bwrap reads these additional NUL-separated arguments from a pipe and closes it.
-  if (secretFd) args.push('--args', '3');
   args.push('--chdir', '/work', '--', ...argv);
   return args;
 }

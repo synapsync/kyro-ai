@@ -13,7 +13,7 @@ node bench/run.mjs run --ticket bench/tickets/tiny/ticket.json --arm none-rule -
 The fake driver implements only `tiny-counter`. It runs both stages in separate
 processes, executes the public suite, and emits synthetic Claude stream events.
 Its cost is a measured simulation of zero, not evidence about a model. Use
-`--fake-scenario crash|timeout|over-budget|false-completion` to exercise failures
+`--fake-scenario crash|timeout|over-budget|false-completion|wrong-permissions` to exercise failures
 (`--budget-usd 0.1` for the over-budget example). `--timeout-ms` defaults to
 1800000 per session. Each invocation has a fresh UUID, even for the same repetition.
 The check uses temporary directories and removes them in `finally`.
@@ -106,11 +106,19 @@ node bench/run.mjs prepare --ticket path/to/ticket.json --arm kyro-7.1 --claude-
 `--version` and `--help`. It then exercises the wrappers and public full suite
 in a fresh stage home, verifies the installed Kyro version and readable Forge
 skill where applicable, scores stage 1 on the unmodified product baseline and
-checks the resulting product diff. It reports Node test totals when the suite
+checks the resulting product diff. It then runs a fresh headless session using
+the same Claude arguments, sandbox and credential transport as a paid session.
+A scripted Messages API binds to loopback inside the sandbox's private network
+namespace. The session uses a fake token and has no route to Anthropic. The
+probe requires permission bypass, successful Bash (pipe, heredoc and `$TMPDIR`),
+Write and Edit calls, a Read of the installed Forge command for Kyro arms,
+a credential-visibility check in Bash, and a valid structured result. It
+verifies the exact probe file in the product diff and in a saved snapshot.
+It reports Node test totals when the suite
 prints the TAP or spec summary. Read the skipped count when a test depends on a
 system executable. The stage 1 tests can fail on the baseline when the ticket
-requires new behavior. This command accepts no token file, starts no session,
-and removes its disposable workspaces and snapshot without creating a run artifact.
+requires new behavior. This command accepts no token file and removes its
+disposable workspaces, logs and snapshots without creating a run artifact.
 The public suite and scoring probes have network access disabled. Setup and
 installation can fetch public dependencies.
 
@@ -137,12 +145,18 @@ interactive sign-in alone is insufficient. Claude documents `setup-token` and
 the supplied access token is used for the session and must be replaced when it
 expires. See the [CLI reference](https://code.claude.com/docs/en/cli-reference).
 
-The token reaches `bwrap` on FD 3 as NUL-separated `--setenv` arguments via
-`--args 3`. It is absent from process arguments, the host child environment and
-disk configuration. Bubblewrap consumes the pipe, then starts Claude with that
-token in its isolated environment. `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` asks Claude
-to remove credentials from tool subprocesses. This is defense in depth, not a
-promise that an agent running code cannot recover its own inference credential.
+The runner writes the token to a pipe on FD 3. Bubblewrap passes the open
+descriptor into the sandbox, and Claude reads it using
+`CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR=3`. The token stays out of argv,
+environment variables and disk configuration. In the 2.1.340 loopback probe,
+the API received the fake token and the Bash tool reported no credential in
+its environment. This tests environment inheritance only. The Claude process
+has access to the credential. The runner leaves
+`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` unset because it forces default permissions
+in this binary. With scrub enabled, Claude also creates empty workspace
+files and a `.git/commondir` during startup, even before a Bash tool call.
+With scrub unset, neither appeared in the two pilot arms' offline probes.
+The outer bubblewrap sandbox provides isolation.
 
 Every captured stdout/stderr line is redacted **before** writing, including pipe
 chunks split across the token. Exact tokens, URL/base64 forms and recognizable
@@ -164,12 +178,15 @@ configuration. They were checked against local Claude Code 2.1.340 help. No
 resume/continue flag is used. Permission bypass is confined to the disposable
 sandbox; real runs retain network access for inference and project dependencies.
 
-**Not verified without a model call:** dedicated-token acceptance in this local
-CLI, subscription access and billing, token expiry handling by the provider,
-actual structured-output events, end-to-end Forge invocation and lifecycle,
-CLI budget behaviour during a provider request, or provider overshoot. The
-stream parser has synthetic tests; an offline stub proves token transport and
-redaction. These do not certify the real agent or OAuth path.
+The first paid pilot observed dedicated-token sign-in, stream parsing, and
+cost and token reporting. That pilot used the earlier environment-variable
+credential transport. The current FD path and structured tool output have
+been verified against the loopback stub.
+
+**Not verified without a model call:** provider acceptance through the new FD
+path, provider token expiry handling, subscription charging, end-to-end Forge
+invocation and lifecycle, CLI budget behavior during provider requests, and
+provider overshoot.
 
 ## Arms and stage isolation
 
@@ -239,7 +256,7 @@ Production CLI artifacts always go under `~/.local/share/kyro-bench/`:
 
 * `summary-v1.jsonl`: a final `kind: "run"` record per ended run, appended before
   worktree cleanup. A cleanup failure discovered afterward produces a linked
-  `cleanup_warning` record. Rescoring appends a linked `rescore` record.
+  `cleanup_warning` record. Rescoring and invalidation append linked records.
 * `<run-id>/events.jsonl`: an append-only journal with the run start, a
   `session_start` event with stage and budget before each launch, each session
   result immediately after exit, each scored or unscored stage, and cleanup
@@ -265,7 +282,10 @@ fields. Scoring-copy errors get a safe message on the affected stage.
 All unmeasured values are `null`. Totals remain null if any constituent is
 unknown. Run wall time includes preparation/scoring; session wall time is only
 the headless process. Cost is Claude's `total_cost_usd` (API-equivalent usage,
-not proof of an OAuth subscription charge). No failed or cut run is discarded.
+not proof of an OAuth subscription charge). Each session's
+`rateLimitUtilization` records the first and last reported utilization for
+`five_hour` and `seven_day` independently. A window with no measurements is
+`null`. No failed or cut run is discarded.
 
 `fullSuiteRuns` and `kyroCliCalls` count invocations that reach the sandbox's
 PATH wrappers. Both arms use the same `node`, `npm` and `npx` wrappers. The
@@ -290,6 +310,12 @@ session evidence, yield `null`. Zero means the available log had no matching
 invocations. `observedCommands` separately counts direct stream tool requests,
 deduplicated by tool ID. Use it as a diagnostic when a tool request and a wrapper
 count differ.
+
+The runner kills a session immediately if its init event reports a mode other
+than `bypassPermissions` or omits the mode. The run is recorded as
+`harness_error` with a `failureMessage`, and no later session starts. A session
+that claims a result or exits successfully without an init event also fails
+this gate. Known costs still settle in the campaign ledger.
 
 Each successful process must emit a terminal result containing validated
 `{ "complete": boolean, "unverified": string[] }` in `structured_output`.
@@ -316,6 +342,14 @@ Rescoring uses no model and leaves the original summary intact. The new record
 references `originalRunId`. Missing snapshots, snapshots changed by redaction
 and snapshots with unknown redaction status are unscored. Rescoring continues
 for other stages with byte-preserving snapshots.
+
+To mark a previous run invalid because of a harness fault, append a
+`kind: "invalidation"` record linked by `originalRunId`. The original run stays
+in the summary. Exclude runs referenced by these records when comparing arms.
+
+```sh
+node bench/run.mjs invalidate --run-id ORIGINAL_RUN_ID --reason "Claude forced default permissions"
+```
 
 Every real run requires a campaign and a positive total `--budget-usd`. Both
 the campaign ceiling and run reservation accept up to six decimal places.

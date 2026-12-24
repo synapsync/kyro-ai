@@ -28,6 +28,9 @@ export function completion(value) {
 export function streamParser(fullSuite) {
   let result = null;
   let malformed = false;
+  let initialized = false;
+  let permissionMode = null;
+  const rateLimitUtilization = { five_hour: null, seven_day: null };
   const warnings = { nonJsonLines: 0, invalidEvents: 0, trailingEvents: 0, duplicateResults: 0 };
   const modelIds = new Set();
   const toolIds = new Set();
@@ -40,7 +43,18 @@ export function streamParser(fullSuite) {
       try { event = JSON.parse(line); } catch { warnings.nonJsonLines++; return; }
       if (!event || typeof event !== 'object' || Array.isArray(event)) { warnings.invalidEvents++; return; }
       if (result && event.type !== 'result') warnings.trailingEvents++;
-      if (event.type === 'system' && event.subtype === 'init' && event.model) modelIds.add(event.model);
+      if (event.type === 'system' && event.subtype === 'init') {
+        if (!initialized) permissionMode = typeof event.permissionMode === 'string' ? event.permissionMode : null;
+        initialized = true;
+        if (event.model) modelIds.add(event.model);
+      }
+      if (event.type === 'rate_limit_event') {
+        for (const window of Object.keys(rateLimitUtilization)) {
+          const utilization = number(event.rate_limit_info?.unifiedWindows?.[window]?.utilization);
+          if (utilization === null) continue;
+          rateLimitUtilization[window] = { first: rateLimitUtilization[window]?.first ?? utilization, last: utilization };
+        }
+      }
       if (event.type === 'assistant') {
         if (event.message?.model) modelIds.add(event.message.model);
         const content = event.message?.content;
@@ -72,6 +86,7 @@ export function streamParser(fullSuite) {
         completion: completion(result?.structured_output),
         subtype: result?.subtype ?? null, isError: result?.is_error === true,
         malformed, streamWarnings: { ...warnings }, hasResult: result !== null, modelIds: [...modelIds],
+        initialized, permissionMode, rateLimitUtilization: { ...rateLimitUtilization },
         fullSuiteRuns: null, kyroCliCalls: null,
         observedCommands: { fullSuite: fullCommands, kyro: kyroCommands, source: 'stream-tool-requests', exhaustive: false },
       };

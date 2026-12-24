@@ -10,6 +10,7 @@ import { score, inWorkspace, finalDiff, preparedFiles } from './scoring.mjs';
 import { installArm, stagePrompt, copyInstalledHome, forgeSkill } from './arms.mjs';
 import { claudeArgs } from './claude.mjs';
 import { runSession } from './session.mjs';
+import { probeFile, probeText, probeToken, probeUrl } from './prepare-session.mjs';
 import { campaignName, dollars, microDollars, reserveCampaign, settleCampaign } from './campaign.mjs';
 import { appendRecord, saveStage, stageScore, runFalseCompletion } from './artifacts.mjs';
 import { installWrappers, startMetrics, readMetrics, sessionPath } from './metrics.mjs';
@@ -46,6 +47,21 @@ function credential(path) {
   const token = readFileSync(full, 'utf8').trim();
   insist(/^sk-ant-oat\S{20,}$/.test(token) && !/\s/.test(token), 'Expected a dedicated setup-token value, never a credentials JSON file');
   return token;
+}
+
+function claudeSession({ work, home, tools, metricsLog, kyroVersion, model, budgetMicros, offline = false }) {
+  startMetrics(metricsLog);
+  const env = {
+    PATH: sessionPath(kyroVersion), CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '3',
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1',
+  };
+  if (offline) {
+    env.ANTHROPIC_BASE_URL = probeUrl;
+    if (kyroVersion) env.KYRO_BENCH_PROBE_FORGE = '1';
+  }
+  const argv = ['/tools/bin/claude', ...claudeArgs(model, dollars(budgetMicros))];
+  return sandboxCommand({ work, home, tools, metricsLog, network: !offline, env },
+    offline ? ['/usr/bin/node', '/tools/prepare-session.mjs', ...argv] : argv);
 }
 
 function sumKnown(records, read) {
@@ -92,7 +108,7 @@ function prepareWorkspace(options, ticket, root, work, { fake, sandbox, setPhase
   return { seedHome, tools, trustedGit, prepared: preparedFiles(work, trustedGit) };
 }
 
-export function prepareBenchmark(options) {
+export async function prepareBenchmark(options) {
   insist(options.agent === 'claude' && options.claudeBin, 'Prepare requires --claude-bin');
   insist(options.oauthTokenFile === undefined, 'Prepare does not use an OAuth token file');
   insist(['none-rule', 'kyro-7.1', 'kyro-8'].includes(options.arm), 'Unknown arm');
@@ -135,12 +151,44 @@ export function prepareBenchmark(options) {
     const diff = finalDiff(work, trustedGit, join(root, 'probe-snapshot'), redactor(), prepared);
     const metrics = readMetrics(metricsLog);
     insist(metrics.fullSuiteRuns === 1 && metrics.kyroCliCalls === (kyroVersion ? 1 : 0), 'Wrapper measurements did not match the probes');
+    phase = 'claude_session';
+    const sessionHome = join(root, 'session-home');
+    copyInstalledHome(seedHome, sessionHome);
+    copyFileSync(join(repoRoot, 'bench/lib/prepare-session.mjs'), join(tools, 'prepare-session.mjs'));
+    insist(!existsSync(join(work, probeFile)), 'Offline probe file already exists in the ticket');
+    const budgetMicros = 1_000_000;
+    const cmd = claudeSession({ work, home: sessionHome, tools, metricsLog: join(root, 'metrics-session'),
+      kyroVersion, model: 'claude-sonnet-5-5', budgetMicros, offline: true });
+    const redact = redactor([probeToken]);
+    const session = await runSession({ ...cmd, cwd: work, env: cleanEnv(sessionHome),
+      secret: probeToken, requireBypass: true, input: stagePrompt('Execute the offline harness probe.', options.arm),
+      timeoutMs: 30_000, budgetMicros, log: join(root, 'probe.stream.jsonl'), redact, fullSuite: ticket.fullSuite });
+    insist(!session.failureMessage, session.failureMessage);
+    const receiptPath = join(sessionHome, 'probe-receipt');
+    const receipt = existsSync(receiptPath) ? JSON.parse(readFileSync(receiptPath, 'utf8')) : {};
+    const expectedToolResults = kyroVersion ? 5 : 4;
+    insist(session.status === 'completed' && session.completion.complete && receipt.toolResults === expectedToolResults,
+      `Offline Claude probe failed (${session.status}; ${receipt.failedTool ?? `${receipt.toolResults ?? 0} tool results`})`);
+    phase = 'claude_snapshot';
+    const destination = join(root, 'session-stage');
+    const savedSession = saveStage(work, root, destination, { sandbox: true, redact });
+    insist(!savedSession.changed && readFileSync(join(destination, probeFile), 'utf8') === probeText,
+      'Offline Claude probe snapshot does not contain the expected edit');
+    phase = 'claude_diff';
+    const probeDiff = finalDiff(work, trustedGit, join(root, 'session-diff'), redact, prepared);
+    const changed = probeDiff.patch.match(/^diff --git .*$/gm);
+    insist(changed?.length === 1 && changed[0] === `diff --git a/${probeFile} b/${probeFile}`
+      && probeDiff.patch.includes(`\n+${probeText}`) && JSON.stringify(probeDiff.ignoredPaths) === JSON.stringify(diff.ignoredPaths),
+      'Offline Claude probe product diff differs from the expected single edit');
     return { status: 'prepared', ticket: ticket.id, commit: ticket.commit, arm: options.arm,
       claudeVersion: metadata.agentVersion, claudeHelp: true, nodeVersion: metadata.node,
       kyroVersion, forgeSkill: kyroVersion ? forgeSkill : null, workspaceInitialized: kyroVersion !== null,
       publicSuite: { exitCode: suite.status, testCounts }, metrics,
       scoring: { stage: stage.id, passed: tests.filter(test => test.passed).length, total: tests.length },
       productDiffEmpty: diff.patch.length === 0, ignoredPaths: diff.ignoredPaths,
+      claudeProbe: { permissionMode: session.permissionMode, toolResults: receipt.toolResults,
+        credentialInBashEnvironment: false, snapshotSaved: true, productDiffVerified: true,
+        gitCommonDirPresent: existsSync(join(work, '.git/commondir')) },
     };
   } catch (error) {
     return { status: 'harness_error', arm: options.arm, failurePhase: phase, failureMessage: safeError(error) };
@@ -158,13 +206,29 @@ export function privateStorage(location = defaultStorage()) {
   return resolvedStorage;
 }
 
+function originalRun(summary, runId) {
+  insist(typeof runId === 'string' && /^[a-z0-9-]+$/.test(runId), 'Provide the original --run-id');
+  return readFileSync(summary, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line))
+    .find(record => record.runId === runId && (record.kind === 'run' || !record.kind));
+}
+
+export function invalidateBenchmark(options) {
+  const reason = options.reason?.trim();
+  insist(reason, 'Provide --reason for the harness fault');
+  const summary = join(privateStorage(options.storage), 'summary-v1.jsonl');
+  const original = originalRun(summary, options.runId);
+  insist(original, 'Original run not found');
+  return appendRecord(summary, {
+    schemaVersion: 1, kind: 'invalidation', runId: randomUUID(), originalRunId: original.runId,
+    status: 'invalid', reason, invalidatedAt: new Date().toISOString(),
+  });
+}
+
 export function rescoreBenchmark(options) {
   const storage = privateStorage(options.storage);
   const ticket = loadTicket(options.ticket, options);
   const summary = join(storage, 'summary-v1.jsonl');
-  insist(typeof options.runId === 'string' && /^[a-z0-9-]+$/.test(options.runId), 'Provide the original --run-id');
-  const original = readFileSync(summary, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line))
-    .find(record => record.runId === options.runId && (record.kind === 'run' || !record.kind));
+  const original = originalRun(summary, options.runId);
   insist(original && original.ticket === ticket.id && original.ticketCommit === ticket.commit, 'Original run and ticket pin must match');
   const sandbox = hasBwrap();
   insist(sandbox || original.versions?.agentCli === 'fake-offline-v1', 'Real rescoring requires bubblewrap');
@@ -245,28 +309,21 @@ export async function runBenchmark(options) {
       const home = join(root, `home-${stage.id}`);
       copyInstalledHome(seedHome, home);
       let cmd;
-      const env = { PATH: sessionPath(metadata.kyro.version) };
       const metricsLog = join(root, `metrics-${stage.id}`);
       if (fake) {
         const argv = ['node', '/tools/fake-agent.mjs', stage.id, options.fakeScenario ?? 'success'];
         cmd = sandbox ? sandboxCommand({ work, home, tools }, argv)
           : { bin: process.execPath, args: [join(tools, 'fake-agent.mjs'), stage.id, options.fakeScenario ?? 'success'] };
       } else {
-        startMetrics(metricsLog);
-        Object.assign(env, {
-          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1',
-          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1',
-        });
-        // Credential stays in the child environment, never in argv (including bwrap argv).
-        cmd = sandboxCommand({ work, home, tools, metricsLog, network: true, env, secretFd: true },
-          ['/tools/bin/claude', ...claudeArgs(options.model, dollars(remaining))]);
+        cmd = claudeSession({ work, home, tools, metricsLog, kyroVersion: metadata.kyro.version,
+          model: options.model, budgetMicros: remaining });
       }
       const input = stagePrompt(readFileSync(join(ticket.root, stage.prompt), 'utf8'), options.arm);
       appendRecord(journal, { kind: 'session_start', runId: id, stage: stage.id, budgetUsd: dollars(remaining) }, redact);
       sessionInFlight = true;
       const session = await runSession({
         ...cmd, cwd: work, env: cleanEnv(home),
-        secret: token,
+        secret: token, requireBypass: true,
         input,
         timeoutMs: options.timeoutMs, budgetMicros: remaining,
         log: join(artifacts, `${stage.id}.stream.jsonl`), redact, fullSuite: ticket.fullSuite,
@@ -276,6 +333,7 @@ export async function runBenchmark(options) {
       sessions.push(session);
       sessionInFlight = false;
       appendRecord(journal, { kind: 'session', runId: id, session }, redact);
+      if (session.status === 'harness_error') insist(false, session.failureMessage);
       if (fake) { session.fullSuiteRuns = session.hasResult ? 1 : 0; session.kyroCliCalls = 0; }
       else if (session.exitCode === 0 || session.hasResult || session.modelIds.length) Object.assign(session, readMetrics(metricsLog));
       const snapshot = join(artifacts, `stage-${stage.id}`);
