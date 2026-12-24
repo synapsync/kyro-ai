@@ -168,7 +168,7 @@ If nothing changes, Kyro stays more expensive than two lines in `CLAUDE.md`, wit
 
 ## Execution blueprint
 
-Implementation is delegated to Sol 6.1 and QA to Astra, with briefs in English. The orchestrator writes only Kyro artifacts and verifies results. Each workstream runs its focused checks; the full `npm run check` runs once per workstream, at integration.
+Implementation is delegated to Sol 6.2 (medium effort) or Astra 6.3 and QA to Astra, with briefs in English (T1.1 started on Sol 6.1). Maker and reviewer are always different agents. The orchestrator writes only Kyro artifacts and verifies results. Each workstream runs its focused checks; the full `npm run check` runs once per workstream, at integration.
 
 ```text
 WS0 ─► WS1 ─► G1 ─► WS2 ─► WS3 ─► WS4 ─► WS5 ─► WS6 ─► G2 ─► release
@@ -195,6 +195,7 @@ WS0 ─► WS1 ─► G1 ─► WS2 ─► WS3 ─► WS4 ─► WS5 ─► WS6 
   2. A project policy file sets those categories; command-line options win over it.
   3. `--staged` checks the content staged in git, plus the user docs and the agent skill.
 - **Pilot size:** control and 7.1.0, two repetitions: 4 runs, 12 sessions. Every run works on an isolated clone without a remote.
+- **Pilot approval (owner, 2026-12-23):** `ghostfile check` as the feature and a hard limit of 40 USD in total. Owner's words: "si, ghostfile check me sirve, aprobado los 40 USD". This does not cover the full run, which still needs G1.
 - **What the pilot is for:** real cost, a working runner and a usable feature. It is not one of the 12 tickets and supports no claim about Kyro. Session 1 alone stands in for a medium ticket; the cost of small tickets is extrapolated and therefore rougher.
 - **Pilot product:** the best implementation is reviewed and offered to ghostfile as a pull request. Merging there publishes to npm, so it needs separate approval.
 - **Gate G1 (owner):** the pilot's cost is used to estimate the full run, and the owner approves the budget. No held-out ticket has been opened.
