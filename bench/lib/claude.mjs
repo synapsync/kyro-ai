@@ -44,7 +44,10 @@ export function streamParser(fullSuite) {
       if (!event || typeof event !== 'object' || Array.isArray(event)) { warnings.invalidEvents++; return; }
       if (result && event.type !== 'result') warnings.trailingEvents++;
       if (event.type === 'system' && event.subtype === 'init') {
-        if (!initialized) permissionMode = typeof event.permissionMode === 'string' ? event.permissionMode : null;
+        // Preserve the first init that failed to report bypassPermissions.
+        if (!initialized || permissionMode === 'bypassPermissions') {
+          permissionMode = typeof event.permissionMode === 'string' ? event.permissionMode : null;
+        }
         initialized = true;
         if (event.model) modelIds.add(event.model);
       }

@@ -207,7 +207,7 @@ export function privateStorage(location = defaultStorage()) {
 }
 
 function originalRun(summary, runId) {
-  insist(typeof runId === 'string' && /^[a-z0-9-]+$/.test(runId), 'Provide the original --run-id');
+  insist(typeof runId === 'string' && /^[a-z0-9+-]+(?:\.[a-z0-9+-]+)*$/.test(runId), 'Provide the original --run-id');
   return readFileSync(summary, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line))
     .find(record => record.runId === runId && (record.kind === 'run' || !record.kind));
 }

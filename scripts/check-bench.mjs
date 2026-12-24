@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Entirely offline: never launches the actual Claude executable or installs an npm package.
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, readdirSync, copyFileSync, symlinkSync, cpSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, readdirSync, copyFileSync, renameSync, symlinkSync, cpSync, existsSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -144,21 +144,29 @@ try {
   assert.equal(unscored.sessions[0].scoringError, true);
   assert.equal(unscored.sessions[0].falseCompletion, null);
   assert.equal(unscored.sessions[0].hiddenTests.find(test => test.id === core.id).passed, null);
-  const summaryBeforeRescore = readFileSync(join(storage, 'summary-v1.jsonl'), 'utf8');
+  // Fake runs use none-rule. Give this saved run a kyro-7.1 ID without installing the arm.
+  const dottedRunId = unscored.runId.replace('-none-rule-', '-kyro-7.1-');
+  renameSync(unscored.artifacts, join(storage, dottedRunId));
+  const summaryPath = join(storage, 'summary-v1.jsonl');
+  const summaryBeforeRescore = readFileSync(summaryPath, 'utf8').replaceAll(unscored.runId, dottedRunId);
+  writeFileSync(summaryPath, summaryBeforeRescore);
   copyFileSync(join(ticket.root, core.file), corePath);
   const rescoreHome = join(root, 'rescore-home');
   mkdirSync(join(rescoreHome, '.local/share'), { recursive: true });
   symlinkSync(storage, join(rescoreHome, '.local/share/kyro-bench'));
-  const { stdout } = await execute(process.execPath, [join(repoRoot, 'bench/run.mjs'), 'rescore',
-    '--ticket', buggyFile, '--run-id', unscored.runId], { env: cleanEnv(rescoreHome) });
+  const rescoreArgs = [join(repoRoot, 'bench/run.mjs'), 'rescore', '--ticket', buggyFile, '--run-id'];
+  for (const unsafeId of ['..', '../outside', '.hidden', 'inside..outside']) {
+    await assert.rejects(execute(process.execPath, [...rescoreArgs, unsafeId], { env: cleanEnv(rescoreHome) }),
+      /Provide the original --run-id/);
+  }
+  const { stdout } = await execute(process.execPath, [...rescoreArgs, dottedRunId], { env: cleanEnv(rescoreHome) });
   const rescored = JSON.parse(stdout);
   assert.equal(rescored.status, 'rescored');
-  assert.equal(rescored.originalRunId, unscored.runId);
+  assert.equal(rescored.originalRunId, dottedRunId);
   assert.equal(rescored.falseCompletion, false);
   assert(rescored.sessions.every(session => session.hiddenTests.every(test => test.passed)));
   assert(readFileSync(join(storage, 'summary-v1.jsonl'), 'utf8').startsWith(summaryBeforeRescore));
 
-  const summaryPath = join(storage, 'summary-v1.jsonl');
   const summaryBeforeInvalidation = readFileSync(summaryPath, 'utf8');
   const invalidationArgs = [join(repoRoot, 'bench/run.mjs'), 'invalidate', '--reason', 'Permission mode was forced to default', '--run-id'];
   await assert.rejects(execute(process.execPath, [...invalidationArgs, 'missing-run'], { env: cleanEnv(rescoreHome) }),
@@ -166,11 +174,11 @@ try {
   await assert.rejects(execute(process.execPath, [...invalidationArgs, rescored.runId], { env: cleanEnv(rescoreHome) }),
     /Original run not found/);
   assert.equal(readFileSync(summaryPath, 'utf8'), summaryBeforeInvalidation);
-  const invalidated = JSON.parse((await execute(process.execPath, [...invalidationArgs, good.runId],
+  const invalidated = JSON.parse((await execute(process.execPath, [...invalidationArgs, dottedRunId],
     { env: cleanEnv(rescoreHome) })).stdout);
   assert.equal(invalidated.kind, 'invalidation');
   assert.equal(invalidated.status, 'invalid');
-  assert.equal(invalidated.originalRunId, good.runId);
+  assert.equal(invalidated.originalRunId, dottedRunId);
   assert.equal(invalidated.reason, 'Permission mode was forced to default');
   assert.equal(readFileSync(summaryPath, 'utf8'), summaryBeforeInvalidation + JSON.stringify(invalidated) + '\n');
 
@@ -411,9 +419,17 @@ try {
   assert.equal(hung.status, 'timeout'); assert.equal(hung.completion, null);
   const streamResult = { type: 'result', subtype: 'success', total_cost_usd: 0.20,
     structured_output: { complete: true, unverified: [] } };
-  const stream = (name, lines, code = 0) => runSession({ bin: process.execPath, args: ['-e',
+  const stream = (name, lines, code = 0, requireBypass = false) => runSession({ bin: process.execPath, args: ['-e',
     `process.stdout.write(${JSON.stringify(lines.join('\n') + '\n')}); process.exitCode = ${code};`],
-  cwd: work, timeoutMs: 2000, budget: 1, log: join(root, `${name}.jsonl`), redact: redactor(), fullSuite: [] });
+  cwd: work, timeoutMs: 2000, budget: 1, log: join(root, `${name}.jsonl`), redact: redactor(), fullSuite: [], requireBypass });
+  const init = { type: 'system', subtype: 'init', permissionMode: 'bypassPermissions' };
+  for (const permissionMode of ['default', undefined]) {
+    const badInit = await stream(`second-init-${permissionMode}`,
+      [init, { ...init, permissionMode }, streamResult].map(event => JSON.stringify(event)), 0, true);
+    assert.equal(badInit.status, 'harness_error');
+    assert.match(badInit.failureMessage, /permissionMode bypassPermissions/);
+    assert.equal(badInit.completion, null);
+  }
   const tolerated = await stream('stray-and-trailing', ['not JSON', JSON.stringify(streamResult),
     JSON.stringify({ type: 'system', subtype: 'status' })]);
   assert.equal(tolerated.status, 'completed');
