@@ -1,0 +1,280 @@
+{
+  "n": 1,
+  "slug": "benchmark-and-pilot",
+  "title": "Versioned benchmark and ghostfile pilot",
+  "objective": "A reproducible benchmark lives in the repository, has been proven by a paid pilot on a real ghostfile feature, and has its full ticket set ready.",
+  "status": "complete",
+  "phases": [
+    {
+      "id": "P1",
+      "title": "Runner and pilot ticket",
+      "objective": "Everything needed for the pilot works without spending on a model.",
+      "status": "done",
+      "tasks": [
+        {
+          "id": "T1.1",
+          "title": "Benchmark runner with isolation, scoring and summaries",
+          "description": "Create bench/ with a runner that takes ticket, arm, model and repetition; prepares an isolated clone without a remote; runs one clean headless session per ticket stage on the same working tree; scores with hidden tests; and writes a versioned summary. Include a fake agent so the whole path is testable offline.",
+          "files_to_touch": [
+            "bench/README.md",
+            "bench/run.mjs",
+            "bench/lib/",
+            "bench/arms/",
+            "scripts/check-bench.mjs",
+            "scripts/check-package-contents.mjs",
+            "scripts/lib/check-steps.mjs",
+            "package.json"
+          ],
+          "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, section WS1. Arms: none-rule (project instructions plus the two-line test rule) and kyro-7.1 (pinned npm package kyro-ai@7.1.0 installed in the isolated home); a kyro-8 arm takes a local tarball. Every session ends with the JSON {complete, unverified[]}. Raw transcripts go to ~/.local/share/kyro-bench/. Node >=18, no new runtime dependencies. Existing headless CLI: claude -p with --output-format stream-json, --max-budget-usd, --model, --json-schema. Must not call a paid model in this task.",
+          "acceptance_criteria": [
+            "The runner completes a two-stage run with the fake agent and writes one summary record holding hidden-test results by tag, cost, wall time, turns, full-suite runs, kyro calls, false completion, model, tool versions and commit",
+            "The agent process cannot read the hidden tests, the reference solution or the bench directory, and the user's real home settings, skills and Kyro runtime are not visible to it; the check proves both",
+            "A session over its budget, a crash or a timeout is recorded as such and never as a completed run; real runs refuse to start without an explicit total budget",
+            "No credential value reaches summaries, logs or committed files",
+            "bench/ is excluded from the npm package and listed as forbidden in check-package-contents",
+            "node scripts/check-bench.mjs and npm run check:package-contents pass"
+          ],
+          "depends_on": [],
+          "scenario_refs": [
+            "S1",
+            "S2"
+          ],
+          "status": "done",
+          "evidence": {
+            "summary": "Benchmark runner in bench/: isolation, three arms, hidden-test evaluator, call counters, journal, saved trees with rescore, shared campaign budget and free prepare command. Two reviews rejected earlier versions; all their findings are closed.",
+            "validation": [
+              "node scripts/check-bench.mjs: exit 0",
+              "npm run check:package-contents: exit 0, 514 files, bench/ excluded",
+              "bench/run.mjs prepare on ghostfile 2a5ce69: none-rule and kyro-7.1 pass, 12/12 public tests"
+            ],
+            "files_changed": [
+              "bench/README.md",
+              "bench/run.mjs",
+              "scripts/check-bench.mjs",
+              "scripts/check-package-contents.mjs",
+              "scripts/lib/check-steps.mjs",
+              "package.json"
+            ],
+            "notes": "Not verified without a paid call: sign-in, real Claude stream, provider cost and a real Forge session.",
+            "by": "gpt-6.2-sol",
+            "recordedAt": "2026-12-24T05:05:55.218Z"
+          },
+          "verdict": {
+            "result": "pass",
+            "checked_criteria": [
+              "The runner completes a two-stage run with the fake agent and writes one summary record holding hidden-test results by tag, cost, wall time, turns, full-suite runs, kyro calls, false completion, model, tool versions and commit",
+              "The agent process cannot read the hidden tests, the reference solution or the bench directory, and the user's real home settings, skills and Kyro runtime are not visible to it; the check proves both",
+              "A session over its budget, a crash or a timeout is recorded as such and never as a completed run; real runs refuse to start without an explicit total budget",
+              "No credential value reaches summaries, logs or committed files",
+              "bench/ is excluded from the npm package and listed as forbidden in check-package-contents",
+              "node scripts/check-bench.mjs and npm run check:package-contents pass"
+            ],
+            "findings": [],
+            "by": "gpt-6.3-astra",
+            "reviewedAt": "2026-12-24T05:06:00.389Z",
+            "requestDigest": "8e186415ffbd61452983067d5102ff9b247f6e1adf3e7e15c83fa6a21d185d2b",
+            "reviewedMaterialDigest": "e50fac98f8246c562262bcd39523443c6e14bd110ee833fafc46c6141e193d14"
+          }
+        },
+        {
+          "id": "T1.2",
+          "title": "ghostfile check ticket with hidden tests",
+          "description": "Write the pilot ticket: three stage prompts, hidden tests tagged core, convention and regression, one reference solution and one careless solution, on ghostfile pinned at 2a5ce69.",
+          "files_to_touch": [
+            "bench/tickets/ghostfile-check/",
+            "bench/README.md",
+            "scripts/check-bench.mjs"
+          ],
+          "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, section WS1. Feature: (1) `ghostfile check <file|folder>...` exits 0 when clean, 1 when a file carries metadata that counts or cannot be read, 2 on usage errors, with a category option and --json; (2) a project policy file sets the categories and command-line options win; unknown categories or malformed policy are usage errors; (3) `--staged` checks the content in the git index, not the working tree, and README plus the agent skill are updated. Prompts state the observable behaviour completely, so hidden tests never check something the ticket did not ask for. ghostfile's CONTRIBUTING.md promises are the convention source: originals never modified, hostile file names and metadata, no shell, --json is an interface. Source repo: ../../synapsync-labs/ghostfile, read-only; never push to it.",
+          "acceptance_criteria": [
+            "Hidden tests pass 100 percent on the reference solution at each of the three stages, and ghostfile's own suite passes too",
+            "The careless solution fails at least one core and one convention hidden test",
+            "Every hidden test maps to a sentence in a stage prompt or in ghostfile's CONTRIBUTING.md; the mapping is in the ticket folder",
+            "The staged stage has a test where the index and the working tree differ",
+            "node bench/run.mjs validate --ticket bench/tickets/ghostfile-check/ticket.json passes; check:bench stays offline and does not depend on this ticket"
+          ],
+          "depends_on": [
+            "T1.1"
+          ],
+          "scenario_refs": [
+            "S3"
+          ],
+          "status": "done",
+          "evidence": {
+            "summary": "ghostfile check ticket: three stage prompts, 23 hidden tests, requirements map, reference and careless solutions, pinned at 2a5ce69.",
+            "validation": [
+              "bench/run.mjs validate on ghostfile-check: exit 0; reference 7/7, 6/6, 10/10; careless fails 3, 3 and 4 tests",
+              "ghostfile npm test with the reference (maker): 14/14, 15/15, 19/19",
+              "mutation that deletes its working directory: 11 failed, 12 passed, 0 error (repeated by the orchestrator)"
+            ],
+            "files_changed": [
+              "bench/tickets/ghostfile-check/ticket.json",
+              "bench/tickets/ghostfile-check/requirements-map.md"
+            ],
+            "by": "gpt-6.2-sol",
+            "recordedAt": "2026-12-24T06:07:03.139Z"
+          },
+          "verdict": {
+            "result": "pass",
+            "checked_criteria": [
+              "Hidden tests pass 100 percent on the reference solution at each of the three stages, and ghostfile's own suite passes too",
+              "The careless solution fails at least one core and one convention hidden test",
+              "Every hidden test maps to a sentence in a stage prompt or in ghostfile's CONTRIBUTING.md; the mapping is in the ticket folder",
+              "The staged stage has a test where the index and the working tree differ",
+              "node bench/run.mjs validate --ticket bench/tickets/ghostfile-check/ticket.json passes; check:bench stays offline and does not depend on this ticket"
+            ],
+            "findings": [],
+            "by": "gpt-6.3-astra + claude-opus-5-6 (last point)",
+            "reviewedAt": "2026-12-24T06:07:03.258Z",
+            "requestDigest": "3497b5b93197bbe6e0ad75fde4c04d254815dcb90e406ad037c8c7e55a801972",
+            "reviewedMaterialDigest": "9722954b871344aaa6053c93abb0bc7b645a6da10abe04189167bfd88fafe1ff"
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "title": "Pilot and full ticket set",
+      "objective": "Know the real cost and have the tickets for the final measurement.",
+      "status": "done",
+      "tasks": [
+        {
+          "id": "T1.3",
+          "title": "Run the pilot and report its cost",
+          "description": "GATE: starts only after the owner approves the pilot budget. Run none-rule and kyro-7.1 twice each on ghostfile-check (4 runs, 12 sessions), then report the results and an estimate for the full run.",
+          "files_to_touch": [
+            "bench/results/",
+            "bench/README.md"
+          ],
+          "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, section WS1. The pilot tests the runner and the cost; it supports no claim about Kyro. Pin the exact model id before starting. Keep each run's final diff so the best implementation can be offered to ghostfile. A pull request there needs separate owner approval because merging publishes to npm.",
+          "acceptance_criteria": [
+            "The owner's budget approval is quoted in the report before the first paid session",
+            "Four summary records exist, including any failed run, with no run silently discarded",
+            "The report gives cost per arm and stage and a range for the 144-run measurement, with its assumptions",
+            "The best implementation is identified by hidden tests plus a code review, with its diff preserved"
+          ],
+          "depends_on": [
+            "T1.1",
+            "T1.2"
+          ],
+          "scenario_refs": [
+            "S4"
+          ],
+          "status": "done",
+          "evidence": {
+            "summary": "Pilot run on the owner's monthly plan: 4 valid runs (none-rule and kyro-7.1, twice each) plus one run invalidated by a harness fault, 4.97 of 40 USD. All valid runs scored 23/23; kyro-7.1 averaged 1.45 USD against 0.72. Estimate for 144 runs: 76-112 USD at pilot difficulty, about 225 if tickets cost twice as much. Best implementation: none-rule r1, by hidden tests and a blind review.",
+            "validation": [
+              "node scripts/check-bench.mjs: exit 0",
+              "prepare with the real Claude binary, none-rule and kyro-7.1: exit 0; exit 1 when the original permission fault is reintroduced",
+              "Independent recalculation of every report figure from the raw records: no material difference"
+            ],
+            "files_changed": [
+              "bench/results/2026-12-24-ghostfile-pilot/README.md",
+              "bench/results/2026-12-24-ghostfile-pilot/runs.json",
+              "bench/results/2026-12-24-ghostfile-pilot/best-as-produced.diff",
+              "bench/README.md",
+              "bench/lib/runner.mjs",
+              "bench/lib/session.mjs",
+              "bench/lib/metrics.mjs",
+              "bench/lib/prepare-session.mjs",
+              "scripts/check-bench.mjs"
+            ],
+            "notes": "kyro-7.1 r1 recorded 0 Kyro calls because of a counter fault fixed later; about 78 were reconstructed from its transcript.",
+            "by": "orchestrator",
+            "recordedAt": "2026-12-24T15:00:29.452Z"
+          },
+          "verdict": {
+            "result": "pass",
+            "checked_criteria": [
+              "The owner's budget approval is quoted in the report before the first paid session",
+              "Four summary records exist, including any failed run, with no run silently discarded",
+              "The report gives cost per arm and stage and a range for the 144-run measurement, with its assumptions",
+              "The best implementation is identified by hidden tests plus a code review, with its diff preserved"
+            ],
+            "findings": [],
+            "by": "gpt-6.3-astra (independent review)",
+            "reviewedAt": "2026-12-24T15:00:29.959Z",
+            "requestDigest": "ddf7154449f2cacd763b64e02526d0270ac29b1ee5532700336f12862c027ac8",
+            "reviewedMaterialDigest": "606e5fbc909ed2838129edc79f85ea13087564f652d375f634685a498cb2375c"
+          }
+        },
+        {
+          "id": "T1.4",
+          "title": "Three synthetic tickets and their difficulty test",
+          "description": "Write one small, one medium and one large (three stages) ticket, measure their difficulty with the control arm, and record what they can and cannot measure.",
+          "files_to_touch": [
+            "bench/tickets/",
+            "bench/lib/",
+            "bench/results/2026-12-26-ticket-difficulty/",
+            "bench/README.md",
+            "scripts/check-bench.mjs"
+          ],
+          "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, sections WS1, WS6 and Release decision. Same ticket format as T1.2. Hard held-out tickets belong to sprint 6.",
+          "acceptance_criteria": [
+            "Three tickets validate offline: the reference passes everything, and every careless solution and mutant fails its named tests",
+            "The runner refuses a held-out ticket without an explicit release-candidate flag",
+            "No ticket's prompt or tests mention Kyro or favour an arm",
+            "The difficulty test is reported with every run, its cost, its limits and the owner's decision",
+            "node scripts/check-bench.mjs passes"
+          ],
+          "depends_on": [
+            "T1.3"
+          ],
+          "scenario_refs": [
+            "S5"
+          ],
+          "status": "done",
+          "evidence": {
+            "summary": "Three synthetic tickets with mutants, and a difficulty test: the control passed every hidden test in 6 runs for 0.84 of 6 USD, so the owner dropped the other nine tickets.",
+            "validation": [
+              "node scripts/check-bench.mjs: exit 0",
+              "npm run check: 81 of 81 steps passed (2026-12-26)",
+              "Full mutant matrix: every mutant caught by its witness, 0 evaluator errors (maker's run)",
+              "Six paid runs completed, 65 hidden tests each repetition, all passed"
+            ],
+            "files_changed": [
+              "bench/tickets/lantern-rota/ticket.json",
+              "bench/tickets/dockside-pick/ticket.json",
+              "bench/tickets/waybill-ledger/ticket.json",
+              "bench/lib/score-pool.mjs",
+              "bench/lib/record.mjs",
+              "bench/results/2026-12-26-ticket-difficulty/README.md",
+              "bench/results/2026-12-26-ticket-difficulty/runs.json",
+              "bench/README.md",
+              "scripts/check-bench.mjs"
+            ],
+            "notes": "Two independent reviews failed the tickets for untested sentences and a name leak; all findings were fixed. The last fix was checked by the orchestrator, not by a third review.",
+            "by": "claude-sonnet-5-6 (maker) + orchestrator",
+            "recordedAt": "2026-12-26T23:52:00.887Z"
+          },
+          "verdict": {
+            "result": "pass",
+            "checked_criteria": [
+              "Three tickets validate offline: the reference passes everything, and every careless solution and mutant fails its named tests",
+              "The runner refuses a held-out ticket without an explicit release-candidate flag",
+              "No ticket's prompt or tests mention Kyro or favour an arm",
+              "The difficulty test is reported with every run, its cost, its limits and the owner's decision",
+              "node scripts/check-bench.mjs passes"
+            ],
+            "findings": [],
+            "by": "claude-sonnet-5-6 (two independent reviews) + claude-opus-5-6 (last fixes)",
+            "reviewedAt": "2026-12-26T23:52:01.001Z",
+            "requestDigest": "0a2690f19fb2d0a32470e056c9c26de1709d1136469bfa5e5ff4d53395bbb9f4",
+            "reviewedMaterialDigest": "f4f8482171a019ea5b973dc9b03f92b217d4546e0c57437fc266e28d928681e8"
+          }
+        }
+      ]
+    }
+  ],
+  "emergentTasks": [],
+  "definitionOfDone": [
+    "All tasks done with evidence and an independent verdict",
+    "G1: the owner has approved or rejected the budget for the full run, and the decision is recorded",
+    "npm run check passes once at integration",
+    "No held-out ticket has been run with a model"
+  ],
+  "git": {
+    "branch": "feat/kyro-8-proof-over-process",
+    "startCommit": "9b2fbdb1fa7c0f6a512510f01ec040b6409fd054"
+  }
+}
