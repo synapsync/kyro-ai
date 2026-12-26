@@ -183,7 +183,8 @@ WS0 ─► WS1 ─► G1 ─► WS2 ─► WS3 ─► WS4 ─► WS5 ─► WS6 
 ### WS1: benchmark in the repository
 
 - **Deliver** `bench/`, excluded from the npm package and listed in `check:package-contents` as forbidden:
-  - 12 synthetic tickets on small repositories: 4 small (1–2 files), 4 medium (3–6 files), 4 large (three clean sessions each). Half of each size is held out.
+  - Three synthetic tickets on small repositories: small, medium and large (three clean sessions). *Changed by the owner on 2026-12-26; the plan had 12.* The control passed every hidden test in six runs, so nine more of the same kind would add cost and no information. See `bench/results/2026-12-26-ticket-difficulty/README.md`.
+  - One or two long, hard tickets, held out, written in WS6 before the release.
   - Hidden tests per ticket, tagged `core`, `convention` and `regression`, each validated against a reference solution and a careless one.
   - A runner that isolates HOME and the Kyro version, hides the repository from the agent, caps the budget per session and records the model, versions and commit.
   - Results as versioned summaries. Raw transcripts go to `~/.local/share/kyro-bench/`, not to a cache directory.
@@ -196,9 +197,9 @@ WS0 ─► WS1 ─► G1 ─► WS2 ─► WS3 ─► WS4 ─► WS5 ─► WS6 
   3. `--staged` checks the content staged in git, plus the user docs and the agent skill.
 - **Pilot size:** control and 7.1.0, two repetitions: 4 runs, 12 sessions. Every run works on an isolated clone without a remote.
 - **Pilot approval (owner, 2026-12-23):** `ghostfile check` as the feature and a hard limit of 40 USD in total. Owner's words: "si, ghostfile check me sirve, aprobado los 40 USD". This does not cover the full run, which still needs G1.
-- **What the pilot is for:** real cost, a working runner and a usable feature. It is not one of the 12 tickets and supports no claim about Kyro. Session 1 alone stands in for a medium ticket; the cost of small tickets is extrapolated and therefore rougher.
+- **What the pilot is for:** real cost, a working runner and a usable feature. It is not a synthetic ticket and supports no claim about Kyro. Session 1 alone stands in for a medium ticket; the cost of small tickets is extrapolated and therefore rougher.
 - **Pilot product:** the best implementation is reviewed and offered to ghostfile as a pull request. Merging there publishes to npm, so it needs separate approval.
-- **Gate G1 (owner):** the pilot's cost is used to estimate the full run, and the owner approves the budget. No held-out ticket has been opened.
+- **Gate G1 (owner):** closed on 2026-12-26. The 144-run measurement is replaced by the smaller one in WS6. No budget is approved for it yet; the owner approves it before the first paid session.
 
 ### WS2: `kyro verify`
 
@@ -241,19 +242,22 @@ WS0 ─► WS1 ─► G1 ─► WS2 ─► WS3 ─► WS4 ─► WS5 ─► WS6 
 
 ### WS6: measure and decide
 
-- **Do:** freeze the candidate, then run the three arms on all 12 tickets with 4 repetitions: 144 runs, or 240 sessions because large tickets have three. Then the Codex confirmation on the large tickets.
-- **Analyse** by ticket, with confidence intervals that resample tickets, and report development and held-out tickets separately.
+- **Do:**
+  1. Write the one or two hard tickets. The control must fail at least one core hidden test in some calibration runs; otherwise the ticket cannot measure quality. Calibration runs use the control only, need approved budget and are excluded from the final results.
+  2. Freeze the candidate, the number of repetitions and the budget.
+  3. Run the three arms on the three synthetic tickets, `ghostfile-check` and the hard tickets.
+- **Analyse** per ticket and report every run. With this few tickets no interval can generalise to other work; the report says so. The Codex confirmation is optional and needs its own approval.
 - **Gate G2:** the rules below.
 
 ### Release decision
 
 | Rule | Requirement | If it fails |
 | --- | --- | --- |
-| **R1, small and medium work** | Median cost at most 1.15× the control; hidden-test score not more than 3 points lower at the 90 % confidence bound | `quick` is not released, and Forge recommends working without Kyro at that size |
-| **R2, large work** | Better than the control on hidden tests **or** false completion, with a 95 % interval that excludes zero, at no more than 1.5× the cost | No performance claim. The owner chooses between releasing 8.0 as a verification and record tool, or rethinking the sprint cycle |
-| **R3, against 7.1.0** | Hidden-test score not lower, and fewer turns and lower cost | Fix or withdraw the responsible workstream; repeat |
+| **R1, small and medium work** (`lantern-rota`, `dockside-pick`) | Median cost at most 1.15× the control on each ticket, and no hidden test fails that the control passes | `quick` is not released, and Forge recommends working without Kyro at that size |
+| **R2, large work** (the hard tickets) | More hidden tests passed or fewer false completions than the control on every hard ticket, at no more than 1.5× the cost | No quality claim. The owner chooses between releasing 8.0 as a verification and record tool, or rethinking the sprint cycle |
+| **R3, against 7.1.0** (all tickets) | No ticket scores lower, and median cost and turns are lower on every ticket | Fix or withdraw the responsible workstream; repeat |
 
-Twelve tickets give limited statistical power. An inconclusive R2 counts as a failure for public claims, not as proof that Kyro has no value.
+*Rules changed on 2026-12-26 with the ticket set, before any Kyro 8 run. The earlier ones used confidence intervals over 12 tickets.* Passing R2 on one or two tickets supports a statement about those tickets only, never a general performance claim.
 
 ## Acceptance and validation matrix
 

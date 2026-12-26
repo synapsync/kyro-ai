@@ -409,7 +409,8 @@ Preparation and scoring have bounded process time/output; sessions have a
 
 The real-project pilot is reported in
 [results/2026-12-24-ghostfile-pilot](results/2026-12-24-ghostfile-pilot/README.md).
-The twelve tickets, statistical analysis, Codex confirmation and release
+The ticket set was reduced after the
+[difficulty test](results/2026-12-26-ticket-difficulty/README.md). The hard tickets and the release
 decision are later work. No performance claim follows
 from this fixture. Keep held-out tickets unopened until an explicit release
 candidate run, and keep the release rules fixed before measuring it.
