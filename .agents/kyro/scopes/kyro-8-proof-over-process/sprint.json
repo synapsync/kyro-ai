@@ -257,6 +257,27 @@
         "given": "a completed process v2 task without its own verdict",
         "when": "Lens shows the scope",
         "then": "it is neither pending review nor approved, and its proof label is visible"
+      },
+      {
+        "id": "S22",
+        "requirement": "R1",
+        "given": "a prepared kyro-8 sandbox",
+        "when": "the agent runs kyro verify on a task",
+        "then": "the declared public checks run and leave an executed receipt"
+      },
+      {
+        "id": "S23",
+        "requirement": "R1",
+        "given": "a hard ticket",
+        "when": "a correct solution uses a design different from the reference",
+        "then": "every hidden test passes"
+      },
+      {
+        "id": "S24",
+        "requirement": "R16",
+        "given": "no approved budget",
+        "when": "a paid run would start",
+        "then": "it does not start"
       }
     ],
     "nonGoals": [
@@ -305,13 +326,13 @@
         "n": 5,
         "slug": "migration-docs-lens",
         "title": "Migration, docs and Kyro Lens",
-        "state": "active"
+        "state": "closed"
       },
       {
         "n": 6,
         "slug": "measure-and-decide",
         "title": "Full measurement and release decision",
-        "state": "planned"
+        "state": "active"
       }
     ]
   },
@@ -395,148 +416,131 @@
         "dirty": false
       },
       "checkpointSha256": "1fd7f773bce7d25eca3da8c1c4e7b776246e1e5a09a4aa74c159c7c47e4320f4"
+    },
+    {
+      "n": 5,
+      "slug": "migration-docs-lens",
+      "outcome": "shipped",
+      "closedAt": "2026-12-27",
+      "archive": "archive/sprint-005-migration-docs-lens.md",
+      "snapshot": "archive/sprint-005-migration-docs-lens.json",
+      "checkpoint": "archive/sprint-005-migration-docs-lens.checkpoint.json",
+      "recommendations": [
+        "Sprint 6: prepare the kyro-8 arm and the hard tickets first; ask for budget only when they are reviewed."
+      ],
+      "git": {
+        "branch": "feat/kyro-8-proof-over-process",
+        "startCommit": "23b1d01a9c2eef9368c95a8bbe1ba6193c04ce4a",
+        "endCommit": "51ba683bc5071cb326982d36cfe1fff10d0baa60",
+        "dirty": false
+      },
+      "checkpointSha256": "cd20352d2339c1cd217d5b6c070f980aba5804d60a8eaea7de4e6ef68ec49905"
     }
   ],
   "previousSprint": {
-    "n": 4,
-    "slug": "process-by-size",
-    "outcome": "shipped",
-    "summary": "Small changes need 2 or 3 kyro calls with the same guarantees; the independent review found two bypasses, both fixed and replayed."
-  },
-  "activeSprint": {
     "n": 5,
     "slug": "migration-docs-lens",
-    "title": "Migration, docs and Kyro Lens",
-    "objective": "Users and teams can move from 7.x to 8.0 knowing what changes, and Kyro Lens shows the new records truthfully.",
-    "status": "complete",
+    "outcome": "shipped",
+    "summary": "Users can move to 8.0 with a tested guide and Lens shows the new records; the independent review failed both tasks first, and every blocking failure was fixed and replayed."
+  },
+  "activeSprint": {
+    "n": 6,
+    "slug": "measure-and-decide",
+    "title": "Measure and decide",
+    "objective": "The owner decides on the 8.0 release with a fair measurement of cost and quality against no workflow and Kyro 7.1.0.",
+    "status": "planned",
     "phases": [
       {
         "id": "P1",
-        "title": "Users, teams and Lens",
-        "objective": "Explain the change and display it.",
-        "status": "done",
+        "title": "Prepare",
+        "objective": "Everything that costs nothing to run.",
+        "status": "pending",
         "tasks": [
           {
-            "id": "T5.1",
-            "title": "Migration notes, docs and team floor",
-            "description": "Write the 7.x to 8.0 migration guide and changelog, align the docs with the shipped behaviour, warn teams that share a scope with older runtimes, and fix the human status output found while reviewing.",
+            "id": "T6.1",
+            "title": "A fair kyro-8 benchmark arm",
+            "description": "Give the kyro-8 arm what a real project would have: a version 2 validation.json for each ticket and approval of its checks inside the sandbox. Keep the other arms unchanged and record the setup in the results.",
             "files_to_touch": [
-              "CHANGELOG.md",
-              "README.md",
-              "docs/",
-              "src/cli/commands/doctor.ts",
-              "src/cli/commands/plan.ts",
-              "src/cli/commands/status.ts",
-              "src/cli/core/",
-              "scripts/check-process-v2.mjs",
-              "scripts/check-levels.mjs"
+              "bench/lib/arms.mjs",
+              "bench/tickets/",
+              "bench/README.md",
+              "scripts/check-bench.mjs"
             ],
-            "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, law L6, decision D9, section WS5. No version bump and no release: the changelog entry stays unreleased. Performance claims are not allowed; only measured results with their limits. Known defects to fix here: status text prints Blockers: [object Object]; a scope whose only task is disposed routes to await_scope_completion while its sprint is still active.",
+            "context": "Plan section WS6. Today installArm sets up no declared checks and no trust, so the agent cannot use executed proof or quick. The declared checks may contain only the ticket's own public commands, never hints about hidden tests. The other arms must be told the same public commands in the same way they are today.",
             "acceptance_criteria": [
-              "A migration guide covers what changes for new sprints, what stays for 7.x sprints in progress, validation.json v2 with trust, the levels, CI, and how to go back",
-              "Every command and flag shown in the docs exists and every documented example is accepted by the CLI, proven by a check",
-              "The docs state what executed proof, trust, waivers and receipts do not guarantee",
-              "A scope with a process v2 sprint and no sufficient team.minPackageVersion produces an advisory with the exact fix, and a sufficient one does not",
-              "Human status output shows readable blockers, and a sprint with only disposed tasks routes to its close",
-              "Focused checks and the docs checks pass"
+              "In a prepared kyro-8 sandbox, kyro verify runs the ticket's declared public checks without a trust prompt, for all four tickets",
+              "The declared checks reveal nothing about hidden tests, and every arm can read the same public test commands",
+              "The none-rule and kyro-7.1 arms are unchanged",
+              "The run record names the declared checks, the trust digest and the candidate tarball hash",
+              "A free prepare and the offline check pass, and nothing reaches the real home directory"
             ],
             "depends_on": [],
             "scenario_refs": [
-              "S20"
+              "S22"
             ],
-            "status": "done",
-            "evidence": {
-              "summary": "Migration guide, changelog, docs aligned with 8.0, advisory for teams on older runtimes, readable blockers. Unknown quick and adapters subcommands are refused.",
-              "validation": [
-                "node scripts/check-docs-examples.mjs: exit 0",
-                "npm run check on 535c840: 85 of 85 steps passed (run by the orchestrator)"
-              ],
-              "files_changed": [
-                "docs/migrating-to-8.md",
-                "README.md",
-                "CHANGELOG.md",
-                "scripts/check-docs-examples.mjs",
-                "src/cli/commands/quick.ts",
-                "src/cli/commands/adapters.ts",
-                "src/cli/commands/close-sprint.ts"
-              ],
-              "notes": "7.1.0 reports a scope completed as abandoned under 8.0 as diverged; documented, not fixed. Windows and Node 18 not run.",
-              "by": "claude-sonnet-5-6 (maker)",
-              "recordedAt": "2026-12-27T09:10:53.380Z"
-            },
-            "verdict": {
-              "result": "pass",
-              "checked_criteria": [
-                "A migration guide covers what changes for new sprints, what stays for 7.x sprints in progress, validation.json v2 with trust, the levels, CI, and how to go back",
-                "Every command and flag shown in the docs exists and every documented example is accepted by the CLI, proven by a check",
-                "The docs state what executed proof, trust, waivers and receipts do not guarantee",
-                "A scope with a process v2 sprint and no sufficient team.minPackageVersion produces an advisory with the exact fix, and a sufficient one does not",
-                "Human status output shows readable blockers, and a sprint with only disposed tasks routes to its close",
-                "Focused checks and the docs checks pass"
-              ],
-              "findings": [],
-              "by": "claude-sonnet-5-6 (independent review: failed first); claude-opus-5-6 replayed the blocking failures after the fixes",
-              "reviewedAt": "2026-12-27T09:10:53.601Z",
-              "requestDigest": "3fe4c14243e0ac3b0052fa549b214cf25304e0e2d5d70af6829f8f16d4df0341",
-              "reviewedMaterialDigest": "718091a0bb00a44e841010b384fd4c9f47076345dd13842acd96282b190a1068"
-            }
+            "status": "pending",
+            "evidence": null,
+            "verdict": null
           },
           {
-            "id": "T5.2",
-            "title": "Kyro Lens reads and shows Kyro 8",
-            "description": "In the Kyro Lens repository, on a separate branch and worktree: show level, executed or reported proof, final review results per criterion, waivers and abandoned completions, and keep 7.x scopes as they are.",
+            "id": "T6.2",
+            "title": "One or two hard held-out tickets",
+            "description": "Write one or two tickets over several sessions that a capable agent without a workflow can plausibly get wrong, with hidden tests, a reference solution and careless solutions.",
             "files_to_touch": [
-              "kyro-lens: src/",
-              "kyro-lens: api/",
-              "kyro-lens: docs/",
-              "kyro-lens: CHANGELOG.md"
+              "bench/tickets/",
+              "bench/README.md",
+              "scripts/check-bench.mjs"
             ],
-            "context": "Plan: law L1, decision D10, section WS5. Repository ../kyro-lens, which has uncommitted work of the owner on develop: do not touch that checkout. Lens has its own project rules and design documents. The format source is this repository's src/cli/types and schemas. No release and no push without approval.",
+            "context": "Plan sections WS1 and WS6. Earlier tickets were too easy: the control passed every hidden test. Difficulty must come from requirements kept across sessions, late changes and interactions, stated in the prompts, not from ambiguity or tricks. Calibration uses the control only, needs an approved budget and is excluded from the final results.",
             "acceptance_criteria": [
-              "Lens reads 7.x and 8.0 fixtures produced by the real CLI, live and closed",
-              "A done process v2 task without a verdict is not shown as pending review, nor as approved",
-              "Proof is shown as executed or reported; a waived review is never shown as approved",
-              "The final review shows each criterion with its result and reference, and who reviewed, independent or same session",
-              "An unknown process version is shown as unsupported instead of being guessed",
-              "The Lens typecheck, tests and build pass"
+              "Every hidden test follows from text the agent can read, shown by a mapping from test to requirement",
+              "The reference passes every hidden test and each careless solution fails the tests meant for it",
+              "Hidden tests accept a correct solution with a different design",
+              "In approved calibration runs the control fails at least one core hidden test in some run, or the ticket is discarded"
             ],
             "depends_on": [],
             "scenario_refs": [
-              "S21"
+              "S23"
             ],
-            "status": "done",
-            "evidence": {
-              "summary": "Kyro Lens reads and shows Kyro 8 sprints; 7.x output is unchanged. Local branch feat/kyro-8 at b1f74f2 in a private clone, not published.",
-              "validation": [
-                "Lens on a copy of b1f74f2: tsc -b exit 0; vitest 1437 passed, 2 skipped (run by the orchestrator)",
-                "Lens npm run build: exit 0 (maker's run)",
-                "7.x output compared with a24eb00: identical (run by the orchestrator)"
-              ],
-              "files_changed": [
-                "kyro-lens: src/domain/process.ts",
-                "kyro-lens: src/components/kyro/process.tsx",
-                "kyro-lens: src/data/parse.ts"
-              ],
-              "notes": "Not looked at in a browser. Task and sprint titles still show invisible characters raw, as in 7.x.",
-              "by": "claude-sonnet-5-6 (maker)",
-              "recordedAt": "2026-12-27T09:10:53.493Z"
-            },
-            "verdict": {
-              "result": "pass",
-              "checked_criteria": [
-                "Lens reads 7.x and 8.0 fixtures produced by the real CLI, live and closed",
-                "A done process v2 task without a verdict is not shown as pending review, nor as approved",
-                "Proof is shown as executed or reported; a waived review is never shown as approved",
-                "The final review shows each criterion with its result and reference, and who reviewed, independent or same session",
-                "An unknown process version is shown as unsupported instead of being guessed",
-                "The Lens typecheck, tests and build pass"
-              ],
-              "findings": [],
-              "by": "claude-sonnet-5-6 (independent review: failed first); claude-opus-5-6 replayed the blocking failures after the fixes",
-              "reviewedAt": "2026-12-27T09:10:53.791Z",
-              "requestDigest": "b4b6bae0b0fbf4eb1603fcb8e0d0632d77563359347279bbae5a2c0d197743dc",
-              "reviewedMaterialDigest": "2cf8f10ee89c6bd28cbb3d78c9dfb5ed36ada63b26b4316f48e2ee40cedc9ee6"
-            }
+            "status": "pending",
+            "evidence": null,
+            "verdict": null
+          }
+        ]
+      },
+      {
+        "id": "P2",
+        "title": "Measure",
+        "objective": "Paid runs, only with approved budget.",
+        "status": "pending",
+        "tasks": [
+          {
+            "id": "T6.3",
+            "title": "Live trial, measurement and release decision",
+            "description": "Run a short trial of the kyro-8 arm on the two small tickets, then freeze the candidate and run the three arms. Report every run and apply the release rules.",
+            "files_to_touch": [
+              "bench/results/",
+              "README.md",
+              "docs/"
+            ],
+            "context": "Rules R1 to R3 in the plan, fixed on 2026-12-26 before any Kyro 8 run, must not change after a run starts. The trial decides whether the candidate is ready to freeze; if the candidate changes after it, the trial runs are excluded. Every paid step needs the owner's budget approval first.",
+            "acceptance_criteria": [
+              "The owner approved the budget before the first paid session, and spending stayed within it",
+              "A live agent followed the process v2 prompts from start to close, or the deviations are listed",
+              "Every run is reported, including failures and invalid runs, per ticket and arm",
+              "R1, R2 and R3 are each answered with the measured numbers and their limits",
+              "The owner decides on the release"
+            ],
+            "depends_on": [
+              "T6.1",
+              "T6.2"
+            ],
+            "scenario_refs": [
+              "S24"
+            ],
+            "status": "pending",
+            "evidence": null,
+            "verdict": null
           }
         ]
       }
@@ -544,13 +548,13 @@
     "emergentTasks": [],
     "definitionOfDone": [
       "All tasks done with evidence and an independent verdict",
-      "One independent review of the whole sprint",
+      "One independent review of the prepared benchmark before paid runs",
       "npm run check passes once at integration",
-      "Lens typecheck, tests and build pass"
+      "The owner has the measured result and decides on the release"
     ],
     "git": {
       "branch": "feat/kyro-8-proof-over-process",
-      "startCommit": "23b1d01a9c2eef9368c95a8bbe1ba6193c04ce4a"
+      "startCommit": "51ba683bc5071cb326982d36cfe1fff10d0baa60"
     }
   },
   "debt": [
@@ -601,11 +605,11 @@
     }
   ],
   "handoff": {
-    "nextAction": "qa_or_close",
-    "nextTaskId": null,
+    "nextAction": "execute_task",
+    "nextTaskId": "T6.1",
     "blockers": [],
-    "note": "Task T5.2 passed checker review.",
-    "lastUpdated": "2026-12-27T09:10:53.791Z"
+    "note": "Sprint 6 planned; ready to execute.",
+    "lastUpdated": "2026-12-27"
   },
   "author": {
     "name": "Roimer Peraza",

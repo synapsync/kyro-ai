@@ -1,0 +1,1152 @@
+{
+  "schemaVersion": 1,
+  "kind": "kyro.sprint-close-checkpoint",
+  "checkpointId": "13f7a29cb373ac8874f02b9d0e03fabd2b0c46362d25ad5036af0f6b22ba90a6",
+  "createdAt": "2026-12-27T09:10:55.131Z",
+  "identity": {
+    "scope": "kyro-8-proof-over-process",
+    "sprintN": 5,
+    "sprintSlug": "migration-docs-lens"
+  },
+  "close": {
+    "outcome": "shipped",
+    "note": null,
+    "summary": "Users can move to 8.0 with a tested guide and Lens shows the new records; the independent review failed both tasks first, and every blocking failure was fixed and replayed.",
+    "recommendations": [
+      "Sprint 6: prepare the kyro-8 arm and the hard tickets first; ask for budget only when they are reviewed."
+    ],
+    "learnings": [
+      "Run every documented procedure to its end with the released old version, not only command by command.",
+      "A viewer must read the proof before it claims coverage; a delivered state does not imply it."
+    ],
+    "git": {
+      "branch": "feat/kyro-8-proof-over-process",
+      "endCommit": "51ba683bc5071cb326982d36cfe1fff10d0baa60",
+      "dirty": false
+    }
+  },
+  "paths": {
+    "legacySnapshot": ".agents/kyro/scopes/kyro-8-proof-over-process/archive/sprint-005-migration-docs-lens.json",
+    "narrative": ".agents/kyro/scopes/kyro-8-proof-over-process/archive/sprint-005-migration-docs-lens.md"
+  },
+  "beforeClose": {
+    "schemaVersion": 4,
+    "scope": "kyro-8-proof-over-process",
+    "title": "Kyro 8.0: proof over process",
+    "status": "planning",
+    "objective": "Kyro executes and records the project's own checks, judges each sprint once and independently, scales its process to the change, and ships only if a versioned benchmark supports it.",
+    "successCriteria": [
+      "Every check Kyro reports as passed was executed by Kyro, with exit code, duration and the digest of the code it ran on.",
+      "A standard sprint has one review that judges every acceptance criterion; no criterion is marked as checked by default.",
+      "A small change needs at most 3 kyro calls after the request; a standard 4-task sprint needs at most 12, preflight included.",
+      "The benchmark can be reproduced from a clean clone of this repository.",
+      "The release decision follows rules R1-R3 of the plan, fixed before the full run."
+    ],
+    "spec": {
+      "requirements": [
+        {
+          "id": "R1",
+          "statement": "A versioned, repository-only benchmark compares a no-workflow control, Kyro 7.1.0 and the 8.0 candidate with hidden tests, cost, turns, full-suite runs, kyro calls and false completion.",
+          "priority": "must",
+          "rationale": "D1: measure before building; otherwise no 8.0 claim has a comparable number. The former material in ~/.cache was lost. Validation: a pilot run from a clean clone by QA."
+        },
+        {
+          "id": "R2",
+          "statement": "Kyro never says verified about something it only heard: proof is labelled executed or reported everywhere it is shown.",
+          "priority": "must",
+          "rationale": "L1. record-evidence and close-validation store caller statements today. D4: kyro verify runs and records in one call; record-evidence remains as reported. Validation: check:verify and a Lens fixture."
+        },
+        {
+          "id": "R3",
+          "statement": "Every acceptance criterion has at least one source of proof: an executed check that covers it or an explicit judgement in the final review.",
+          "priority": "must",
+          "rationale": "L2. review.ts autoChecked marks all criteria on a pass today. Validation: process v2 suite."
+        },
+        {
+          "id": "R4",
+          "statement": "Executed proof belongs to a code tree: changed code makes the final verification stale; the same check on the same tree is reused.",
+          "priority": "must",
+          "rationale": "L3. Prevents stale approvals and repeated suites. Validation: process v2 suite."
+        },
+        {
+          "id": "R5",
+          "statement": "Kyro runs only checks declared in validation.json and trusted on this machine; a repository can never grant itself trust.",
+          "priority": "must",
+          "rationale": "L4, D2, D3: argument lists instead of shell strings; trust bound to the digest of the definitions; KYRO_TRUST_CHECKS_DIGEST for CI. Tradeoff: one approval per change. Validation: check:verify."
+        },
+        {
+          "id": "R6",
+          "statement": "A failed, timed-out or signaled check never records a pass and leaves sprint.json unchanged; a check that edits the tree cannot support the final verification.",
+          "priority": "must",
+          "rationale": "Failure guarantees of the plan. Validation: check:verify."
+        },
+        {
+          "id": "R7",
+          "statement": "Every process level uses the existing SprintFile; no parallel state model and no scratch JSON for small work.",
+          "priority": "must",
+          "rationale": "L5. Kyro Work was removed in 7.0.0 as the slowest and costliest path. Validation: WS4 replay plus doctor --artifacts."
+        },
+        {
+          "id": "R8",
+          "statement": "Closed 7.x history verifies unchanged, and a sprint started under 7.x finishes under 7.x rules.",
+          "priority": "must",
+          "rationale": "L6, D9: activeSprint.process {version:2, level} marks new sprints; absent means 7.x. Shared scopes need team.minPackageVersion 8.0.0. Validation: check:lossless-checkpoints and close-policy fixtures."
+        },
+        {
+          "id": "R9",
+          "statement": "New close data enters the checkpoint's frozen close inputs.",
+          "priority": "must",
+          "rationale": "L7 and project convention arch-frozen-close-inputs. Validation: check:lossless-checkpoints."
+        },
+        {
+          "id": "R10",
+          "statement": "Standard and roadmap sprints require one final review with a result per criterion (met, not_met, not_verifiable); a human may waive it with a recorded reason, never shown as approved.",
+          "priority": "must",
+          "rationale": "D6, D7: reuses activeSprint.qa and record-qa, whose freshness rules exist and are tested. Validation: process v2 suite."
+        },
+        {
+          "id": "R11",
+          "statement": "High-risk tasks keep their own review and their dependants wait for it.",
+          "priority": "must",
+          "rationale": "D8: security, permissions, money, data migrations and public contracts; building on a wrong foundation is the expensive case. Validation: process v2 suite."
+        },
+        {
+          "id": "R12",
+          "statement": "nextAction values do not change.",
+          "priority": "must",
+          "rationale": "D10: Kyro Lens and other readers keep working. Validation: Lens fixtures."
+        },
+        {
+          "id": "R13",
+          "statement": "The levels quick, standard and roadmap scale the process; quick skips the reviewer only when executed checks cover every criterion.",
+          "priority": "must",
+          "rationale": "D11. Forge proposes a level with a reason and the user can change it. Validation: WS4 replay."
+        },
+        {
+          "id": "R14",
+          "statement": "Raw check output stays in a gitignored local folder; shared state holds only receipts.",
+          "priority": "must",
+          "rationale": "D5: output can contain secrets and would bloat shared state. Validation: check:verify."
+        },
+        {
+          "id": "R15",
+          "statement": "Users get migration notes and Kyro Lens shows level, executed or reported proof and results per criterion.",
+          "priority": "must",
+          "rationale": "WS5. Validation: Lens reads 7.x and 8.0 fixtures."
+        },
+        {
+          "id": "R16",
+          "statement": "Paid benchmark runs and the release each need explicit owner approval (gates G1 and G2).",
+          "priority": "must",
+          "rationale": "Money and publication are the owner's decisions. Validation: recorded decision before the run."
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S1",
+          "requirement": "R1",
+          "given": "a clean clone of the repository",
+          "when": "following bench/README.md with the fake agent",
+          "then": "a run completes, is scored and produces a summary"
+        },
+        {
+          "id": "S2",
+          "requirement": "R1",
+          "given": "a session that crashes, times out or exceeds its budget",
+          "when": "the runner summarises it",
+          "then": "the outcome is recorded as such and never as completed"
+        },
+        {
+          "id": "S3",
+          "requirement": "R1",
+          "given": "the reference and the careless solutions of a ticket",
+          "when": "the hidden tests run",
+          "then": "the reference passes all and the careless one fails a core test"
+        },
+        {
+          "id": "S4",
+          "requirement": "R16",
+          "given": "no recorded budget approval",
+          "when": "a paid run is requested",
+          "then": "it does not start"
+        },
+        {
+          "id": "S5",
+          "requirement": "R1",
+          "given": "a held-out ticket",
+          "when": "the runner is called without the release-candidate flag",
+          "then": "it refuses"
+        },
+        {
+          "id": "S6",
+          "requirement": "R5",
+          "given": "a repository with check definitions and its own trust file",
+          "when": "kyro verify runs on a machine that never approved them",
+          "then": "nothing executes and CHECKS_NOT_TRUSTED is returned"
+        },
+        {
+          "id": "S7",
+          "requirement": "R14",
+          "given": "a check whose output contains a secret",
+          "when": "the check runs",
+          "then": "the output stays in the gitignored runs folder and only its hash is in shared state"
+        },
+        {
+          "id": "S8",
+          "requirement": "R6",
+          "given": "a task with a failing check",
+          "when": "kyro verify runs for that task",
+          "then": "the exit code is not zero and sprint.json is byte-identical"
+        },
+        {
+          "id": "S9",
+          "requirement": "R2",
+          "given": "evidence stored by record-evidence",
+          "when": "status or context-pack shows it",
+          "then": "it reads reported"
+        },
+        {
+          "id": "S10",
+          "requirement": "R4",
+          "given": "a final verification on a tree",
+          "when": "a source file changes before the close",
+          "then": "the close refuses as stale"
+        },
+        {
+          "id": "S11",
+          "requirement": "R8",
+          "given": "a sprint planned by 7.1 and in progress",
+          "when": "8.0 continues and closes it",
+          "then": "the 7.x rules apply and its checkpoint verifies"
+        },
+        {
+          "id": "S12",
+          "requirement": "R11",
+          "given": "a high-risk task with evidence and no review",
+          "when": "asking for the next task",
+          "then": "its dependants stay blocked and review_task is routed"
+        },
+        {
+          "id": "S13",
+          "requirement": "R3",
+          "given": "a review that omits one acceptance criterion",
+          "when": "it is recorded",
+          "then": "record-qa refuses and names the criterion"
+        },
+        {
+          "id": "S14",
+          "requirement": "R10",
+          "given": "a v2 sprint whose review was waived by a human with a reason",
+          "when": "it closes",
+          "then": "the record says waived and never approved"
+        },
+        {
+          "id": "S15",
+          "requirement": "R9",
+          "given": "an interrupted v2 close",
+          "when": "it is retried",
+          "then": "it resumes from the same frozen inputs, review and verification included"
+        },
+        {
+          "id": "S16",
+          "requirement": "R13",
+          "given": "a two-file change whose checks cover every criterion",
+          "when": "it goes through quick",
+          "then": "it completes in at most 3 kyro calls without a reviewer"
+        },
+        {
+          "id": "S17",
+          "requirement": "R13",
+          "given": "a quick change with a criterion no check covers",
+          "when": "finishing it",
+          "then": "it does not close and the criterion is named"
+        },
+        {
+          "id": "S18",
+          "requirement": "R7",
+          "given": "a completed quick change",
+          "when": "doctor --artifacts reads its scope",
+          "then": "it passes like any other scope"
+        },
+        {
+          "id": "S19",
+          "requirement": "R13",
+          "given": "a quick change that turns out larger",
+          "when": "it grows into standard",
+          "then": "its evidence is kept and the final review is required"
+        },
+        {
+          "id": "S20",
+          "requirement": "R15",
+          "given": "a team that shares a scope with a 7.x runtime",
+          "when": "a process v2 sprint exists and minPackageVersion is lower",
+          "then": "doctor explains the risk and the exact fix"
+        },
+        {
+          "id": "S21",
+          "requirement": "R15",
+          "given": "a completed process v2 task without its own verdict",
+          "when": "Lens shows the scope",
+          "then": "it is neither pending review nor approved, and its proof label is visible"
+        }
+      ],
+      "nonGoals": [
+        "Host hooks for Claude and Codex (8.1)",
+        "General prompt diet (8.1); prompts touched here must not grow",
+        "MCP 2026-07-28 support",
+        "Running checks through MCP",
+        "Parallel execution or a workflow engine",
+        "New repair or remediation features",
+        "Bun runtime"
+      ],
+      "openQuestions": []
+    },
+    "clarifications": [],
+    "conventions": [],
+    "adrs": [],
+    "roadmap": {
+      "plannedSprintCount": 6,
+      "sizingRationale": "Six sprints because each has its own verifiable outcome and all change the same lifecycle code or the baseline, so they run in order: 1 benchmark and pilot -> 2 kyro verify -> 3 final review (needs receipts) -> 4 process by size (needs both) -> 5 migration, docs and Lens (needs the final format) -> 6 full measurement and release decision. The pilot precedes features to keep the 7.1.0 baseline clean. Gate G1 (budget) is in sprint 1 and gate G2 (release) in sprint 6. This scope runs on the installed 7.1.0 runtime and does not use unreleased 8.0 verbs on its own state.",
+      "sprints": [
+        {
+          "n": 1,
+          "slug": "benchmark-and-pilot",
+          "title": "Versioned benchmark and ghostfile pilot",
+          "state": "closed"
+        },
+        {
+          "n": 2,
+          "slug": "kyro-verify",
+          "title": "kyro verify: executed evidence",
+          "state": "closed"
+        },
+        {
+          "n": 3,
+          "slug": "final-review",
+          "title": "One final review per sprint",
+          "state": "closed"
+        },
+        {
+          "n": 4,
+          "slug": "process-by-size",
+          "title": "Process by size",
+          "state": "closed"
+        },
+        {
+          "n": 5,
+          "slug": "migration-docs-lens",
+          "title": "Migration, docs and Kyro Lens",
+          "state": "active"
+        },
+        {
+          "n": 6,
+          "slug": "measure-and-decide",
+          "title": "Full measurement and release decision",
+          "state": "planned"
+        }
+      ]
+    },
+    "ledger": [
+      {
+        "n": 1,
+        "slug": "benchmark-and-pilot",
+        "outcome": "shipped",
+        "closedAt": "2026-12-26",
+        "archive": "archive/sprint-001-benchmark-and-pilot.md",
+        "snapshot": "archive/sprint-001-benchmark-and-pilot.json",
+        "checkpoint": "archive/sprint-001-benchmark-and-pilot.checkpoint.json",
+        "recommendations": [
+          "Build kyro verify first and measure the call count and cost against the pilot.",
+          "Write one or two hard held-out tickets in sprint 6; the control must fail some calibration runs."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "9b2fbdb1fa7c0f6a512510f01ec040b6409fd054",
+          "endCommit": "c07cda40afebf6d0cc06f647ef23655352a5f56b",
+          "dirty": false
+        },
+        "checkpointSha256": "08a95b7fb43af1aa02fbc3a797c143667f1724dc6d059c413f301e4677bb2bda"
+      },
+      {
+        "n": 2,
+        "slug": "kyro-verify",
+        "outcome": "shipped",
+        "closedAt": "2026-12-27",
+        "archive": "archive/sprint-002-kyro-verify.md",
+        "snapshot": "archive/sprint-002-kyro-verify.json",
+        "checkpoint": "archive/sprint-002-kyro-verify.checkpoint.json",
+        "recommendations": [
+          "Run check:verify on Windows and macOS CI before any release.",
+          "Sprint 3: keep the completion rule in one module and leave 7.x sprints untouched."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "c07cda40afebf6d0cc06f647ef23655352a5f56b",
+          "endCommit": "9f49290338fcb484824dee1a0c1eb33a2ae64ff8",
+          "dirty": false
+        },
+        "checkpointSha256": "942184d054d03c798ec9dcc82345225c2d4f81e53b6891b5a6c3446bb3a2da94"
+      },
+      {
+        "n": 3,
+        "slug": "final-review",
+        "outcome": "shipped",
+        "closedAt": "2026-12-27",
+        "archive": "archive/sprint-003-final-review.md",
+        "snapshot": "archive/sprint-003-final-review.json",
+        "checkpoint": "archive/sprint-003-final-review.checkpoint.json",
+        "recommendations": [
+          "Sprint 4: reuse the close and verification code for quick; do not add a second path.",
+          "Try the prompts with a live agent before the full measurement."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "9f49290338fcb484824dee1a0c1eb33a2ae64ff8",
+          "endCommit": "ee0381ad57148d58b112938b46d9b5a42741e2ce",
+          "dirty": false
+        },
+        "checkpointSha256": "18eb5643da54338daac7657aa0ae5a76bbd7f1e6dfc95a8756975a670d4ef448"
+      },
+      {
+        "n": 4,
+        "slug": "process-by-size",
+        "outcome": "shipped",
+        "closedAt": "2026-12-27",
+        "archive": "archive/sprint-004-process-by-size.md",
+        "snapshot": "archive/sprint-004-process-by-size.json",
+        "checkpoint": "archive/sprint-004-process-by-size.checkpoint.json",
+        "recommendations": [
+          "Sprint 5: fix the unreadable blockers and the routing of a sprint with only disposed tasks.",
+          "Sprint 6: measure quick on the small tickets first; it decides whether quick ships."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "ee0381ad57148d58b112938b46d9b5a42741e2ce",
+          "endCommit": "23b1d01a9c2eef9368c95a8bbe1ba6193c04ce4a",
+          "dirty": false
+        },
+        "checkpointSha256": "1fd7f773bce7d25eca3da8c1c4e7b776246e1e5a09a4aa74c159c7c47e4320f4"
+      }
+    ],
+    "previousSprint": {
+      "n": 4,
+      "slug": "process-by-size",
+      "outcome": "shipped",
+      "summary": "Small changes need 2 or 3 kyro calls with the same guarantees; the independent review found two bypasses, both fixed and replayed."
+    },
+    "activeSprint": {
+      "n": 5,
+      "slug": "migration-docs-lens",
+      "title": "Migration, docs and Kyro Lens",
+      "objective": "Users and teams can move from 7.x to 8.0 knowing what changes, and Kyro Lens shows the new records truthfully.",
+      "status": "complete",
+      "phases": [
+        {
+          "id": "P1",
+          "title": "Users, teams and Lens",
+          "objective": "Explain the change and display it.",
+          "status": "done",
+          "tasks": [
+            {
+              "id": "T5.1",
+              "title": "Migration notes, docs and team floor",
+              "description": "Write the 7.x to 8.0 migration guide and changelog, align the docs with the shipped behaviour, warn teams that share a scope with older runtimes, and fix the human status output found while reviewing.",
+              "files_to_touch": [
+                "CHANGELOG.md",
+                "README.md",
+                "docs/",
+                "src/cli/commands/doctor.ts",
+                "src/cli/commands/plan.ts",
+                "src/cli/commands/status.ts",
+                "src/cli/core/",
+                "scripts/check-process-v2.mjs",
+                "scripts/check-levels.mjs"
+              ],
+              "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, law L6, decision D9, section WS5. No version bump and no release: the changelog entry stays unreleased. Performance claims are not allowed; only measured results with their limits. Known defects to fix here: status text prints Blockers: [object Object]; a scope whose only task is disposed routes to await_scope_completion while its sprint is still active.",
+              "acceptance_criteria": [
+                "A migration guide covers what changes for new sprints, what stays for 7.x sprints in progress, validation.json v2 with trust, the levels, CI, and how to go back",
+                "Every command and flag shown in the docs exists and every documented example is accepted by the CLI, proven by a check",
+                "The docs state what executed proof, trust, waivers and receipts do not guarantee",
+                "A scope with a process v2 sprint and no sufficient team.minPackageVersion produces an advisory with the exact fix, and a sufficient one does not",
+                "Human status output shows readable blockers, and a sprint with only disposed tasks routes to its close",
+                "Focused checks and the docs checks pass"
+              ],
+              "depends_on": [],
+              "scenario_refs": [
+                "S20"
+              ],
+              "status": "done",
+              "evidence": {
+                "summary": "Migration guide, changelog, docs aligned with 8.0, advisory for teams on older runtimes, readable blockers. Unknown quick and adapters subcommands are refused.",
+                "validation": [
+                  "node scripts/check-docs-examples.mjs: exit 0",
+                  "npm run check on 535c840: 85 of 85 steps passed (run by the orchestrator)"
+                ],
+                "files_changed": [
+                  "docs/migrating-to-8.md",
+                  "README.md",
+                  "CHANGELOG.md",
+                  "scripts/check-docs-examples.mjs",
+                  "src/cli/commands/quick.ts",
+                  "src/cli/commands/adapters.ts",
+                  "src/cli/commands/close-sprint.ts"
+                ],
+                "notes": "7.1.0 reports a scope completed as abandoned under 8.0 as diverged; documented, not fixed. Windows and Node 18 not run.",
+                "by": "claude-sonnet-5-6 (maker)",
+                "recordedAt": "2026-12-27T09:10:53.380Z"
+              },
+              "verdict": {
+                "result": "pass",
+                "checked_criteria": [
+                  "A migration guide covers what changes for new sprints, what stays for 7.x sprints in progress, validation.json v2 with trust, the levels, CI, and how to go back",
+                  "Every command and flag shown in the docs exists and every documented example is accepted by the CLI, proven by a check",
+                  "The docs state what executed proof, trust, waivers and receipts do not guarantee",
+                  "A scope with a process v2 sprint and no sufficient team.minPackageVersion produces an advisory with the exact fix, and a sufficient one does not",
+                  "Human status output shows readable blockers, and a sprint with only disposed tasks routes to its close",
+                  "Focused checks and the docs checks pass"
+                ],
+                "findings": [],
+                "by": "claude-sonnet-5-6 (independent review: failed first); claude-opus-5-6 replayed the blocking failures after the fixes",
+                "reviewedAt": "2026-12-27T09:10:53.601Z",
+                "requestDigest": "3fe4c14243e0ac3b0052fa549b214cf25304e0e2d5d70af6829f8f16d4df0341",
+                "reviewedMaterialDigest": "718091a0bb00a44e841010b384fd4c9f47076345dd13842acd96282b190a1068"
+              }
+            },
+            {
+              "id": "T5.2",
+              "title": "Kyro Lens reads and shows Kyro 8",
+              "description": "In the Kyro Lens repository, on a separate branch and worktree: show level, executed or reported proof, final review results per criterion, waivers and abandoned completions, and keep 7.x scopes as they are.",
+              "files_to_touch": [
+                "kyro-lens: src/",
+                "kyro-lens: api/",
+                "kyro-lens: docs/",
+                "kyro-lens: CHANGELOG.md"
+              ],
+              "context": "Plan: law L1, decision D10, section WS5. Repository ../kyro-lens, which has uncommitted work of the owner on develop: do not touch that checkout. Lens has its own project rules and design documents. The format source is this repository's src/cli/types and schemas. No release and no push without approval.",
+              "acceptance_criteria": [
+                "Lens reads 7.x and 8.0 fixtures produced by the real CLI, live and closed",
+                "A done process v2 task without a verdict is not shown as pending review, nor as approved",
+                "Proof is shown as executed or reported; a waived review is never shown as approved",
+                "The final review shows each criterion with its result and reference, and who reviewed, independent or same session",
+                "An unknown process version is shown as unsupported instead of being guessed",
+                "The Lens typecheck, tests and build pass"
+              ],
+              "depends_on": [],
+              "scenario_refs": [
+                "S21"
+              ],
+              "status": "done",
+              "evidence": {
+                "summary": "Kyro Lens reads and shows Kyro 8 sprints; 7.x output is unchanged. Local branch feat/kyro-8 at b1f74f2 in a private clone, not published.",
+                "validation": [
+                  "Lens on a copy of b1f74f2: tsc -b exit 0; vitest 1437 passed, 2 skipped (run by the orchestrator)",
+                  "Lens npm run build: exit 0 (maker's run)",
+                  "7.x output compared with a24eb00: identical (run by the orchestrator)"
+                ],
+                "files_changed": [
+                  "kyro-lens: src/domain/process.ts",
+                  "kyro-lens: src/components/kyro/process.tsx",
+                  "kyro-lens: src/data/parse.ts"
+                ],
+                "notes": "Not looked at in a browser. Task and sprint titles still show invisible characters raw, as in 7.x.",
+                "by": "claude-sonnet-5-6 (maker)",
+                "recordedAt": "2026-12-27T09:10:53.493Z"
+              },
+              "verdict": {
+                "result": "pass",
+                "checked_criteria": [
+                  "Lens reads 7.x and 8.0 fixtures produced by the real CLI, live and closed",
+                  "A done process v2 task without a verdict is not shown as pending review, nor as approved",
+                  "Proof is shown as executed or reported; a waived review is never shown as approved",
+                  "The final review shows each criterion with its result and reference, and who reviewed, independent or same session",
+                  "An unknown process version is shown as unsupported instead of being guessed",
+                  "The Lens typecheck, tests and build pass"
+                ],
+                "findings": [],
+                "by": "claude-sonnet-5-6 (independent review: failed first); claude-opus-5-6 replayed the blocking failures after the fixes",
+                "reviewedAt": "2026-12-27T09:10:53.791Z",
+                "requestDigest": "b4b6bae0b0fbf4eb1603fcb8e0d0632d77563359347279bbae5a2c0d197743dc",
+                "reviewedMaterialDigest": "2cf8f10ee89c6bd28cbb3d78c9dfb5ed36ada63b26b4316f48e2ee40cedc9ee6"
+              }
+            }
+          ]
+        }
+      ],
+      "emergentTasks": [],
+      "definitionOfDone": [
+        "All tasks done with evidence and an independent verdict",
+        "One independent review of the whole sprint",
+        "npm run check passes once at integration",
+        "Lens typecheck, tests and build pass"
+      ],
+      "git": {
+        "branch": "feat/kyro-8-proof-over-process",
+        "startCommit": "23b1d01a9c2eef9368c95a8bbe1ba6193c04ce4a"
+      }
+    },
+    "debt": [
+      {
+        "id": "debt-1",
+        "title": "kyro verify has never run on Windows or macOS",
+        "origin": 2,
+        "priority": "high",
+        "status": "deferred",
+        "targetSprint": 6,
+        "note": "Still unproven: the branch is not pushed, so no Windows CI ran, and the CI has no macOS job. Needs the owner's approval to push."
+      },
+      {
+        "id": "debt-2",
+        "title": "No live agent has followed the process v2 prompts",
+        "origin": 3,
+        "priority": "medium",
+        "status": "open",
+        "targetSprint": 6,
+        "note": "Call counts come from scripted replays. A short paid session with the candidate is needed before the full measurement."
+      },
+      {
+        "id": "debt-3",
+        "title": "kyro doctor hangs when HOME contains '..'",
+        "origin": 5,
+        "priority": "low",
+        "status": "open",
+        "targetSprint": 6,
+        "note": ""
+      },
+      {
+        "id": "debt-4",
+        "title": "record-evidence --help still offers the refused disposition blocked",
+        "origin": 5,
+        "priority": "low",
+        "status": "open",
+        "targetSprint": 6,
+        "note": "check:flag-parsing pins the help text by hash."
+      },
+      {
+        "id": "debt-5",
+        "title": "Nobody has looked at the Kyro 8 views of Lens in a browser",
+        "origin": 5,
+        "priority": "medium",
+        "status": "open",
+        "targetSprint": 6,
+        "note": "The owner should see them before the Lens branch is published."
+      }
+    ],
+    "handoff": {
+      "nextAction": "qa_or_close",
+      "nextTaskId": null,
+      "blockers": [],
+      "note": "Task T5.2 passed checker review.",
+      "lastUpdated": "2026-12-27T09:10:53.791Z"
+    },
+    "author": {
+      "name": "Roimer Peraza",
+      "email": "joisephdev@gmail.com",
+      "source": "git",
+      "capturedAt": "2026-12-24T04:12:17.611Z"
+    }
+  },
+  "intendedAfterClose": {
+    "schemaVersion": 4,
+    "scope": "kyro-8-proof-over-process",
+    "title": "Kyro 8.0: proof over process",
+    "status": "planning",
+    "objective": "Kyro executes and records the project's own checks, judges each sprint once and independently, scales its process to the change, and ships only if a versioned benchmark supports it.",
+    "successCriteria": [
+      "Every check Kyro reports as passed was executed by Kyro, with exit code, duration and the digest of the code it ran on.",
+      "A standard sprint has one review that judges every acceptance criterion; no criterion is marked as checked by default.",
+      "A small change needs at most 3 kyro calls after the request; a standard 4-task sprint needs at most 12, preflight included.",
+      "The benchmark can be reproduced from a clean clone of this repository.",
+      "The release decision follows rules R1-R3 of the plan, fixed before the full run."
+    ],
+    "spec": {
+      "requirements": [
+        {
+          "id": "R1",
+          "statement": "A versioned, repository-only benchmark compares a no-workflow control, Kyro 7.1.0 and the 8.0 candidate with hidden tests, cost, turns, full-suite runs, kyro calls and false completion.",
+          "priority": "must",
+          "rationale": "D1: measure before building; otherwise no 8.0 claim has a comparable number. The former material in ~/.cache was lost. Validation: a pilot run from a clean clone by QA."
+        },
+        {
+          "id": "R2",
+          "statement": "Kyro never says verified about something it only heard: proof is labelled executed or reported everywhere it is shown.",
+          "priority": "must",
+          "rationale": "L1. record-evidence and close-validation store caller statements today. D4: kyro verify runs and records in one call; record-evidence remains as reported. Validation: check:verify and a Lens fixture."
+        },
+        {
+          "id": "R3",
+          "statement": "Every acceptance criterion has at least one source of proof: an executed check that covers it or an explicit judgement in the final review.",
+          "priority": "must",
+          "rationale": "L2. review.ts autoChecked marks all criteria on a pass today. Validation: process v2 suite."
+        },
+        {
+          "id": "R4",
+          "statement": "Executed proof belongs to a code tree: changed code makes the final verification stale; the same check on the same tree is reused.",
+          "priority": "must",
+          "rationale": "L3. Prevents stale approvals and repeated suites. Validation: process v2 suite."
+        },
+        {
+          "id": "R5",
+          "statement": "Kyro runs only checks declared in validation.json and trusted on this machine; a repository can never grant itself trust.",
+          "priority": "must",
+          "rationale": "L4, D2, D3: argument lists instead of shell strings; trust bound to the digest of the definitions; KYRO_TRUST_CHECKS_DIGEST for CI. Tradeoff: one approval per change. Validation: check:verify."
+        },
+        {
+          "id": "R6",
+          "statement": "A failed, timed-out or signaled check never records a pass and leaves sprint.json unchanged; a check that edits the tree cannot support the final verification.",
+          "priority": "must",
+          "rationale": "Failure guarantees of the plan. Validation: check:verify."
+        },
+        {
+          "id": "R7",
+          "statement": "Every process level uses the existing SprintFile; no parallel state model and no scratch JSON for small work.",
+          "priority": "must",
+          "rationale": "L5. Kyro Work was removed in 7.0.0 as the slowest and costliest path. Validation: WS4 replay plus doctor --artifacts."
+        },
+        {
+          "id": "R8",
+          "statement": "Closed 7.x history verifies unchanged, and a sprint started under 7.x finishes under 7.x rules.",
+          "priority": "must",
+          "rationale": "L6, D9: activeSprint.process {version:2, level} marks new sprints; absent means 7.x. Shared scopes need team.minPackageVersion 8.0.0. Validation: check:lossless-checkpoints and close-policy fixtures."
+        },
+        {
+          "id": "R9",
+          "statement": "New close data enters the checkpoint's frozen close inputs.",
+          "priority": "must",
+          "rationale": "L7 and project convention arch-frozen-close-inputs. Validation: check:lossless-checkpoints."
+        },
+        {
+          "id": "R10",
+          "statement": "Standard and roadmap sprints require one final review with a result per criterion (met, not_met, not_verifiable); a human may waive it with a recorded reason, never shown as approved.",
+          "priority": "must",
+          "rationale": "D6, D7: reuses activeSprint.qa and record-qa, whose freshness rules exist and are tested. Validation: process v2 suite."
+        },
+        {
+          "id": "R11",
+          "statement": "High-risk tasks keep their own review and their dependants wait for it.",
+          "priority": "must",
+          "rationale": "D8: security, permissions, money, data migrations and public contracts; building on a wrong foundation is the expensive case. Validation: process v2 suite."
+        },
+        {
+          "id": "R12",
+          "statement": "nextAction values do not change.",
+          "priority": "must",
+          "rationale": "D10: Kyro Lens and other readers keep working. Validation: Lens fixtures."
+        },
+        {
+          "id": "R13",
+          "statement": "The levels quick, standard and roadmap scale the process; quick skips the reviewer only when executed checks cover every criterion.",
+          "priority": "must",
+          "rationale": "D11. Forge proposes a level with a reason and the user can change it. Validation: WS4 replay."
+        },
+        {
+          "id": "R14",
+          "statement": "Raw check output stays in a gitignored local folder; shared state holds only receipts.",
+          "priority": "must",
+          "rationale": "D5: output can contain secrets and would bloat shared state. Validation: check:verify."
+        },
+        {
+          "id": "R15",
+          "statement": "Users get migration notes and Kyro Lens shows level, executed or reported proof and results per criterion.",
+          "priority": "must",
+          "rationale": "WS5. Validation: Lens reads 7.x and 8.0 fixtures."
+        },
+        {
+          "id": "R16",
+          "statement": "Paid benchmark runs and the release each need explicit owner approval (gates G1 and G2).",
+          "priority": "must",
+          "rationale": "Money and publication are the owner's decisions. Validation: recorded decision before the run."
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S1",
+          "requirement": "R1",
+          "given": "a clean clone of the repository",
+          "when": "following bench/README.md with the fake agent",
+          "then": "a run completes, is scored and produces a summary"
+        },
+        {
+          "id": "S2",
+          "requirement": "R1",
+          "given": "a session that crashes, times out or exceeds its budget",
+          "when": "the runner summarises it",
+          "then": "the outcome is recorded as such and never as completed"
+        },
+        {
+          "id": "S3",
+          "requirement": "R1",
+          "given": "the reference and the careless solutions of a ticket",
+          "when": "the hidden tests run",
+          "then": "the reference passes all and the careless one fails a core test"
+        },
+        {
+          "id": "S4",
+          "requirement": "R16",
+          "given": "no recorded budget approval",
+          "when": "a paid run is requested",
+          "then": "it does not start"
+        },
+        {
+          "id": "S5",
+          "requirement": "R1",
+          "given": "a held-out ticket",
+          "when": "the runner is called without the release-candidate flag",
+          "then": "it refuses"
+        },
+        {
+          "id": "S6",
+          "requirement": "R5",
+          "given": "a repository with check definitions and its own trust file",
+          "when": "kyro verify runs on a machine that never approved them",
+          "then": "nothing executes and CHECKS_NOT_TRUSTED is returned"
+        },
+        {
+          "id": "S7",
+          "requirement": "R14",
+          "given": "a check whose output contains a secret",
+          "when": "the check runs",
+          "then": "the output stays in the gitignored runs folder and only its hash is in shared state"
+        },
+        {
+          "id": "S8",
+          "requirement": "R6",
+          "given": "a task with a failing check",
+          "when": "kyro verify runs for that task",
+          "then": "the exit code is not zero and sprint.json is byte-identical"
+        },
+        {
+          "id": "S9",
+          "requirement": "R2",
+          "given": "evidence stored by record-evidence",
+          "when": "status or context-pack shows it",
+          "then": "it reads reported"
+        },
+        {
+          "id": "S10",
+          "requirement": "R4",
+          "given": "a final verification on a tree",
+          "when": "a source file changes before the close",
+          "then": "the close refuses as stale"
+        },
+        {
+          "id": "S11",
+          "requirement": "R8",
+          "given": "a sprint planned by 7.1 and in progress",
+          "when": "8.0 continues and closes it",
+          "then": "the 7.x rules apply and its checkpoint verifies"
+        },
+        {
+          "id": "S12",
+          "requirement": "R11",
+          "given": "a high-risk task with evidence and no review",
+          "when": "asking for the next task",
+          "then": "its dependants stay blocked and review_task is routed"
+        },
+        {
+          "id": "S13",
+          "requirement": "R3",
+          "given": "a review that omits one acceptance criterion",
+          "when": "it is recorded",
+          "then": "record-qa refuses and names the criterion"
+        },
+        {
+          "id": "S14",
+          "requirement": "R10",
+          "given": "a v2 sprint whose review was waived by a human with a reason",
+          "when": "it closes",
+          "then": "the record says waived and never approved"
+        },
+        {
+          "id": "S15",
+          "requirement": "R9",
+          "given": "an interrupted v2 close",
+          "when": "it is retried",
+          "then": "it resumes from the same frozen inputs, review and verification included"
+        },
+        {
+          "id": "S16",
+          "requirement": "R13",
+          "given": "a two-file change whose checks cover every criterion",
+          "when": "it goes through quick",
+          "then": "it completes in at most 3 kyro calls without a reviewer"
+        },
+        {
+          "id": "S17",
+          "requirement": "R13",
+          "given": "a quick change with a criterion no check covers",
+          "when": "finishing it",
+          "then": "it does not close and the criterion is named"
+        },
+        {
+          "id": "S18",
+          "requirement": "R7",
+          "given": "a completed quick change",
+          "when": "doctor --artifacts reads its scope",
+          "then": "it passes like any other scope"
+        },
+        {
+          "id": "S19",
+          "requirement": "R13",
+          "given": "a quick change that turns out larger",
+          "when": "it grows into standard",
+          "then": "its evidence is kept and the final review is required"
+        },
+        {
+          "id": "S20",
+          "requirement": "R15",
+          "given": "a team that shares a scope with a 7.x runtime",
+          "when": "a process v2 sprint exists and minPackageVersion is lower",
+          "then": "doctor explains the risk and the exact fix"
+        },
+        {
+          "id": "S21",
+          "requirement": "R15",
+          "given": "a completed process v2 task without its own verdict",
+          "when": "Lens shows the scope",
+          "then": "it is neither pending review nor approved, and its proof label is visible"
+        }
+      ],
+      "nonGoals": [
+        "Host hooks for Claude and Codex (8.1)",
+        "General prompt diet (8.1); prompts touched here must not grow",
+        "MCP 2026-07-28 support",
+        "Running checks through MCP",
+        "Parallel execution or a workflow engine",
+        "New repair or remediation features",
+        "Bun runtime"
+      ],
+      "openQuestions": []
+    },
+    "clarifications": [],
+    "conventions": [],
+    "adrs": [],
+    "roadmap": {
+      "plannedSprintCount": 6,
+      "sizingRationale": "Six sprints because each has its own verifiable outcome and all change the same lifecycle code or the baseline, so they run in order: 1 benchmark and pilot -> 2 kyro verify -> 3 final review (needs receipts) -> 4 process by size (needs both) -> 5 migration, docs and Lens (needs the final format) -> 6 full measurement and release decision. The pilot precedes features to keep the 7.1.0 baseline clean. Gate G1 (budget) is in sprint 1 and gate G2 (release) in sprint 6. This scope runs on the installed 7.1.0 runtime and does not use unreleased 8.0 verbs on its own state.",
+      "sprints": [
+        {
+          "n": 1,
+          "slug": "benchmark-and-pilot",
+          "title": "Versioned benchmark and ghostfile pilot",
+          "state": "closed"
+        },
+        {
+          "n": 2,
+          "slug": "kyro-verify",
+          "title": "kyro verify: executed evidence",
+          "state": "closed"
+        },
+        {
+          "n": 3,
+          "slug": "final-review",
+          "title": "One final review per sprint",
+          "state": "closed"
+        },
+        {
+          "n": 4,
+          "slug": "process-by-size",
+          "title": "Process by size",
+          "state": "closed"
+        },
+        {
+          "n": 5,
+          "slug": "migration-docs-lens",
+          "title": "Migration, docs and Kyro Lens",
+          "state": "closed"
+        },
+        {
+          "n": 6,
+          "slug": "measure-and-decide",
+          "title": "Full measurement and release decision",
+          "state": "planned"
+        }
+      ]
+    },
+    "ledger": [
+      {
+        "n": 1,
+        "slug": "benchmark-and-pilot",
+        "outcome": "shipped",
+        "closedAt": "2026-12-26",
+        "archive": "archive/sprint-001-benchmark-and-pilot.md",
+        "snapshot": "archive/sprint-001-benchmark-and-pilot.json",
+        "checkpoint": "archive/sprint-001-benchmark-and-pilot.checkpoint.json",
+        "recommendations": [
+          "Build kyro verify first and measure the call count and cost against the pilot.",
+          "Write one or two hard held-out tickets in sprint 6; the control must fail some calibration runs."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "9b2fbdb1fa7c0f6a512510f01ec040b6409fd054",
+          "endCommit": "c07cda40afebf6d0cc06f647ef23655352a5f56b",
+          "dirty": false
+        },
+        "checkpointSha256": "08a95b7fb43af1aa02fbc3a797c143667f1724dc6d059c413f301e4677bb2bda"
+      },
+      {
+        "n": 2,
+        "slug": "kyro-verify",
+        "outcome": "shipped",
+        "closedAt": "2026-12-27",
+        "archive": "archive/sprint-002-kyro-verify.md",
+        "snapshot": "archive/sprint-002-kyro-verify.json",
+        "checkpoint": "archive/sprint-002-kyro-verify.checkpoint.json",
+        "recommendations": [
+          "Run check:verify on Windows and macOS CI before any release.",
+          "Sprint 3: keep the completion rule in one module and leave 7.x sprints untouched."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "c07cda40afebf6d0cc06f647ef23655352a5f56b",
+          "endCommit": "9f49290338fcb484824dee1a0c1eb33a2ae64ff8",
+          "dirty": false
+        },
+        "checkpointSha256": "942184d054d03c798ec9dcc82345225c2d4f81e53b6891b5a6c3446bb3a2da94"
+      },
+      {
+        "n": 3,
+        "slug": "final-review",
+        "outcome": "shipped",
+        "closedAt": "2026-12-27",
+        "archive": "archive/sprint-003-final-review.md",
+        "snapshot": "archive/sprint-003-final-review.json",
+        "checkpoint": "archive/sprint-003-final-review.checkpoint.json",
+        "recommendations": [
+          "Sprint 4: reuse the close and verification code for quick; do not add a second path.",
+          "Try the prompts with a live agent before the full measurement."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "9f49290338fcb484824dee1a0c1eb33a2ae64ff8",
+          "endCommit": "ee0381ad57148d58b112938b46d9b5a42741e2ce",
+          "dirty": false
+        },
+        "checkpointSha256": "18eb5643da54338daac7657aa0ae5a76bbd7f1e6dfc95a8756975a670d4ef448"
+      },
+      {
+        "n": 4,
+        "slug": "process-by-size",
+        "outcome": "shipped",
+        "closedAt": "2026-12-27",
+        "archive": "archive/sprint-004-process-by-size.md",
+        "snapshot": "archive/sprint-004-process-by-size.json",
+        "checkpoint": "archive/sprint-004-process-by-size.checkpoint.json",
+        "recommendations": [
+          "Sprint 5: fix the unreadable blockers and the routing of a sprint with only disposed tasks.",
+          "Sprint 6: measure quick on the small tickets first; it decides whether quick ships."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "ee0381ad57148d58b112938b46d9b5a42741e2ce",
+          "endCommit": "23b1d01a9c2eef9368c95a8bbe1ba6193c04ce4a",
+          "dirty": false
+        },
+        "checkpointSha256": "1fd7f773bce7d25eca3da8c1c4e7b776246e1e5a09a4aa74c159c7c47e4320f4"
+      },
+      {
+        "n": 5,
+        "slug": "migration-docs-lens",
+        "outcome": "shipped",
+        "closedAt": "2026-12-27",
+        "archive": "archive/sprint-005-migration-docs-lens.md",
+        "snapshot": "archive/sprint-005-migration-docs-lens.json",
+        "checkpoint": "archive/sprint-005-migration-docs-lens.checkpoint.json",
+        "recommendations": [
+          "Sprint 6: prepare the kyro-8 arm and the hard tickets first; ask for budget only when they are reviewed."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "23b1d01a9c2eef9368c95a8bbe1ba6193c04ce4a",
+          "endCommit": "51ba683bc5071cb326982d36cfe1fff10d0baa60",
+          "dirty": false
+        },
+        "checkpointSha256": "cd20352d2339c1cd217d5b6c070f980aba5804d60a8eaea7de4e6ef68ec49905"
+      }
+    ],
+    "previousSprint": {
+      "n": 5,
+      "slug": "migration-docs-lens",
+      "outcome": "shipped",
+      "summary": "Users can move to 8.0 with a tested guide and Lens shows the new records; the independent review failed both tasks first, and every blocking failure was fixed and replayed."
+    },
+    "activeSprint": null,
+    "debt": [
+      {
+        "id": "debt-1",
+        "title": "kyro verify has never run on Windows or macOS",
+        "origin": 2,
+        "priority": "high",
+        "status": "deferred",
+        "targetSprint": 6,
+        "note": "Still unproven: the branch is not pushed, so no Windows CI ran, and the CI has no macOS job. Needs the owner's approval to push."
+      },
+      {
+        "id": "debt-2",
+        "title": "No live agent has followed the process v2 prompts",
+        "origin": 3,
+        "priority": "medium",
+        "status": "open",
+        "targetSprint": 6,
+        "note": "Call counts come from scripted replays. A short paid session with the candidate is needed before the full measurement."
+      },
+      {
+        "id": "debt-3",
+        "title": "kyro doctor hangs when HOME contains '..'",
+        "origin": 5,
+        "priority": "low",
+        "status": "open",
+        "targetSprint": 6,
+        "note": ""
+      },
+      {
+        "id": "debt-4",
+        "title": "record-evidence --help still offers the refused disposition blocked",
+        "origin": 5,
+        "priority": "low",
+        "status": "open",
+        "targetSprint": 6,
+        "note": "check:flag-parsing pins the help text by hash."
+      },
+      {
+        "id": "debt-5",
+        "title": "Nobody has looked at the Kyro 8 views of Lens in a browser",
+        "origin": 5,
+        "priority": "medium",
+        "status": "open",
+        "targetSprint": 6,
+        "note": "The owner should see them before the Lens branch is published."
+      }
+    ],
+    "handoff": {
+      "nextAction": "plan_sprint",
+      "nextTaskId": null,
+      "blockers": [],
+      "note": "Sprint 5 (migration-docs-lens) closed as shipped. Scope remains open for planning.",
+      "lastUpdated": "2026-12-27"
+    },
+    "author": {
+      "name": "Roimer Peraza",
+      "email": "joisephdev@gmail.com",
+      "source": "git",
+      "capturedAt": "2026-12-24T04:12:17.611Z"
+    }
+  },
+  "projectScopeBefore": {
+    "id": "kyro-8-proof-over-process",
+    "title": "Kyro 8.0: proof over process",
+    "status": "active"
+  },
+  "projectScopeAfter": {
+    "id": "kyro-8-proof-over-process",
+    "title": "Kyro 8.0: proof over process",
+    "status": "planning"
+  },
+  "digests": {
+    "beforeClose": "6aa355484ff2492ecf77a446233e4029e07ec97f128a8eb8bdc5d5ae1e1e8ade",
+    "intendedAfterClose": "526a81b61b4ff99cac097d6413a38a1ea8481a797a7e3015f0f04655a4e9b799",
+    "projectScopeBefore": "8f238bd8796bc5faf89c50071d03318a41a91827e16dcd91c581bc6859b21b6a",
+    "projectScopeAfter": "1eb28c720a1bdc4ed912a1a445787b1bdb30400d90ec1e26e1b45e28bdfc815f",
+    "legacySnapshot": "186aca0e08da937a17295e7186675f528eaabac97c1fd1cdaeab5fb087683b4c",
+    "narrative": "e43088fb41545be52ba2062bc304d29fb7cf5d83ee81643a99676dabdd31b73b"
+  }
+}
