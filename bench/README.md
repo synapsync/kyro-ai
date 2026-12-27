@@ -260,9 +260,9 @@ only `none-rule`.
 ### Declared checks for `kyro-8`
 
 A real Kyro 8 project has a version 2 `validation.json` and a person who approved
-it. Without them the agent cannot use `kyro verify` or close a quick change on
-executed proof. An arm file with `"declaredChecks": true` (only `kyro-8`) gets
-both after installation, through the candidate itself:
+it. Without them the agent cannot use `kyro verify` to record executed proof. An
+arm file with `"declaredChecks": true` (only `kyro-8`) gets both after
+installation, through the candidate itself:
 
 1. `kyro verify --init` proposes the map from the ticket's own project files. The
    harness writes nothing into it. For the current four tickets that is `test`
@@ -287,10 +287,10 @@ contain that digest are copied, never through a link; no conversation, memory,
 trust file or other home content moves. Each session records `receiptsCarried`.
 
 `prepare` proves the setup for free on a disposable copy of the workspace: a
-quick change starts in one stage home and finishes in another, is refused with
-`CHECKS_NOT_TRUSTED` without the variable, and leaves an executed receipt for
-every check with it. `prepare` output and run records carry `declaredChecks`
-(digest and map) next to `kyroTarballSha256`.
+standard one-task sprint is planned in one stage home and verified in another,
+is refused with `CHECKS_NOT_TRUSTED` without the variable, and leaves an
+executed receipt for every check with it. `prepare` output and run records carry
+`declaredChecks` (digest and map) next to `kyroTarballSha256`.
 
 **Changed definitions or scripts.** The harness never approves again. If an agent
 or a stage edits `validation.json`, its digest no longer matches and Kyro refuses
@@ -412,9 +412,9 @@ not proof of an OAuth subscription charge). Each session's
 
 `fullSuiteRuns` is the **total** number of full-suite runs: `agentFullSuiteRuns`
 (started by the agent) plus `kyroFullSuiteRuns` (started by Kyro, as `kyro verify`
-and `kyro quick finish` do). Compare and publish the total, never the agent's
-number alone. Kyro 7.1 runs no tests, so records made before these two fields
-existed already hold the total.
+does). Compare and publish the total, never the agent's number alone. Kyro 7.1
+runs no tests, so records made before these two fields existed already hold the
+total.
 
 `fullSuiteRuns` and `kyroCliCalls` count invocations that reach the sandbox's
 PATH wrappers. Both arms use the same `node`, `npm` and `npx` wrappers. The
@@ -518,7 +518,10 @@ Preparation and scoring have bounded process time/output; sessions have a
 The real-project pilot is reported in
 [results/2026-12-24-ghostfile-pilot](results/2026-12-24-ghostfile-pilot/README.md).
 The ticket set was reduced after the
-[difficulty test](results/2026-12-26-ticket-difficulty/README.md). The hard tickets and the release
-decision are later work. No performance claim follows
-from this fixture. Keep held-out tickets unopened until an explicit release
-candidate run, and keep the release rules fixed before measuring it.
+[difficulty test](results/2026-12-26-ticket-difficulty/README.md). The Kyro 8
+trial, `kiln-studio` calibration and head-to-head comparison against 7.1 are
+reported in
+[results/2026-12-27-kyro-8-measurement](results/2026-12-27-kyro-8-measurement/README.md).
+No performance claim beyond those measured runs follows from this fixture. Keep
+held-out tickets unopened until an explicit release candidate run, and keep the
+release rules fixed before measuring it.
