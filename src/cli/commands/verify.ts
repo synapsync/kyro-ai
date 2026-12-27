@@ -18,6 +18,7 @@ import { printCommandHelp } from '../help';
 import { withStateWriterLock } from '../pipeline/state-writer-lock';
 import type { CheckRun, SprintFile, Task, TaskEvidence } from '../types';
 import { withTaskEvidence } from './record-evidence';
+import { assertRecordable } from '../core/recordable';
 import { buildNextTaskBrief, printNextTaskBrief } from './review';
 import { runVerifyFinal } from './verify-final';
 import { runVerifyInit, runVerifyTrust } from './verify-setup';
@@ -80,6 +81,7 @@ function assertOneMode(args: VerifyArgs): void {
 async function verifyTask(args: VerifyArgs): Promise<void> {
   const scope = resolveScope(args.scope);
   const before = readTask(scope, args.taskId);
+  assertRecordable(scope, before.sprint, before.task, Boolean(args.notes?.trim()));
   const loaded = loadChecks();
   const { selected, warnings } = selectTaskChecks(before.task, loaded.map);
   for (const warning of warnings) console.log(`! ${escapeInvisible(warning)}`);
@@ -145,6 +147,7 @@ function recordRuns(scope: string, args: VerifyArgs, before: ReadTask, definitio
   const repeated = fresh.task.status === 'done' && !args.summary && !args.notes && args.files.length === 0
     && canonicalJson(previous?.runs ?? null) === canonicalJson(runs);
   if (repeated) return { sprint: fresh.sprint, changed: false };
+  assertRecordable(scope, fresh.sprint, fresh.task, Boolean(args.notes?.trim()));
 
   const notes = args.notes?.trim();
   const evidence: TaskEvidence = {

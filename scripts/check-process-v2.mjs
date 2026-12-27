@@ -2,7 +2,7 @@
 // Process 2: one final review per sprint. An ordinary task lets work continue on its evidence and is
 // judged once at the end; "satisfied" is never "approved". A sprint without the marker is 7.x, and a
 // process this runtime does not know fails closed.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandboxes, failures, assert, same, check, write, workspace, SCOPE, def, mapOf, node } from './lib/verify-harness.mjs';
 
@@ -13,8 +13,8 @@ const MAP = mapOf([def('unit', PASS), def('close', PASS)], { close: ['close'] })
 const planTask = (id, extra = {}) => ({ id, title: `Task ${id}`, description: `Do ${id}.`, context: 'Fixture.', files_to_touch: ['src/app.js'], acceptance_criteria: [`${id} works.`], ...extra });
 
 /** A demo scope; `plan(tasks)` plans a fresh process-2 sprint through the CLI. */
-function scope({ map = MAP, planned = null } = {}) {
-  const ws = workspace({ map, fixture: 'route-execute-task' });
+function scope({ map = MAP, planned = null, git = true } = {}) {
+  const ws = workspace({ map, git, fixture: 'route-execute-task' });
   const path = join(ws.root, SPRINT);
   const sprint = () => JSON.parse(readFileSync(path, 'utf8'));
   const bytes = () => readFileSync(path, 'utf8');
@@ -133,6 +133,8 @@ await check('a failed ordinary task reopens and counts again only with newer evi
   same([s.task('T1').status, s.sprint().handoff.nextTaskId, s.pack().execution.waitingOnDependencyTaskIds], ['pending', 'T1', ['T2']], 'reopened');
   s.edit((value) => { value.activeSprint.phases[0].tasks[0].status = 'done'; });
   same(s.pack('T1').taskExecution.state, 'awaiting_review', 'the old evidence does not answer the failure');
+  s.refused(['record-evidence', 'T1', ...SCOPE, '--summary', 'again', '--validation', 'same code'], 'INVALID_INPUT');
+  write(s.root, 'src/app.js', 'module.exports = 2;\n');
   s.evidence('T1');
   same(s.pack('T1').taskExecution.state, 'satisfied', 'newer evidence');
 });
@@ -166,6 +168,9 @@ function finalReview(s, { verdict = 'approved', reviewer = 'independent', by = '
   const args = ['record-qa', ...SCOPE, '--verdict', verdict, '--target', pack.target, '--reviewer', reviewer, '--results', join(s.sandbox.root, 'results.json'), '--by', by, ...extra];
   return call === 'ok' ? s.ok(args) : s.refused(args, call);
 }
+
+/** The review sheet `verify --final` prints: target and criterion ids, with no further read. */
+const sheetOf = (out) => ({ target: /Final review target: ([a-f0-9]{64})/.exec(out)[1], ids: [...out.matchAll(/^ {2}\[([^\]]+)\] /gm)].map((match) => match[1]) });
 
 const reviewable = () => {
   const s = scope({ planned: [planTask('T1', { acceptance_criteria: ['It works.', 'It is documented.'] }), planTask('T2', { acceptance_criteria: ['It works.'], depends_on: ['T1'] })] });
@@ -237,9 +242,12 @@ await check('the verdict cannot exceed the results', () => {
 await check('a not_met criterion reopens its task, lists dependants and needs newer evidence', () => {
   const s = reviewable();
   const out = finalReview(s, { verdict: 'changes_required', change: (rows) => [{ ...rows[0], result: 'not_met', reference: 'src/app.js:1' }, ...rows.slice(1)] });
-  assert(/Reopened \(not_met\): T1\. Dependants to re-check: T2\./.test(out), out);
+  assert(/Reopened \(not_met\): T1\..*Dependants, judged again by the next review: T2\./.test(out), out);
+  assert(/Not met: T1\/1-[a-f0-9]{8} \(It works\.\) — src\/app\.js:1/.test(out) && /Next task \(T1[\s\S]*Failed review: critical: final review not_met/.test(out), out);
+  same([s.pack().execution.waitingOnDependencyTaskIds, s.pack('T1').nextTaskReview.reviewFindings.length], [['T2'], 1], 'dependant stops counting; the reason is in the pack');
   same([s.task('T1').status, s.task('T1').verdict.result, s.task('T2').status, s.sprint().handoff.nextAction, s.sprint().handoff.nextTaskId], ['pending', 'fail', 'done', 'execute_task', 'T1'], 'reopened');
   assert(/not_met: It works/.test(s.task('T1').verdict.findings[0].detail), 'finding');
+  write(s.root, 'src/app.js', 'module.exports = 2;\n');
   s.evidence('T1');
   same([s.sprint().handoff.nextAction, s.status().qa.status], ['qa_or_close', 'changes_required'], 'the failing review stands until replaced');
   finalReview(s);
@@ -414,7 +422,7 @@ await check('a waiver goes stale with the code and cannot bury a failing review'
   verifyFinal(s);
   s.refused(CLOSE, 'STALE_QA_VERDICT');
   finalReview(s, { verdict: 'changes_required', change: (rows) => [{ ...rows[0], result: 'not_met' }, ...rows.slice(1)] });
-  s.evidence('T1');
+  s.evidence('T1', ['--notes', 'The reviewer read the wrong line.']);
   s.refused(['record-qa', ...SCOPE, '--waive', '--reason', 'r', '--by', 'Ana', '--yes'], 'QA_REMEDIATION_REQUIRED');
   s.refused(CLOSE, 'QA_REMEDIATION_REQUIRED');
 });
@@ -468,7 +476,7 @@ await check('a partial v2 close records its disposition and still needs the revi
   s.ok(['doctor', '--artifacts', ...SCOPE]);
 });
 
-await check('a 4-task sprint goes from preflight to close in at most 12 kyro calls', () => {
+await check('a 4-task sprint goes from preflight to close in at most 11 kyro calls', () => {
   const s = scope();
   s.reset();
   s.driver({ op: 'digest', approve: true });
@@ -485,14 +493,13 @@ await check('a 4-task sprint goes from preflight to close in at most 12 kyro cal
     const out = call(['verify', id, ...SCOPE]);
     if (index < 3) assert(out.includes(`Next task (T${index + 2}`), out);
   }
-  call(['verify', '--final', ...SCOPE]);
-  const { finalReview: pack } = JSON.parse(call(['context-pack', ...SCOPE, '--json'])).data;
-  write(s.sandbox.root, 'results.json', JSON.stringify({ results: pack.tasks.flatMap((task) => task.criteria.map((item) => ({ id: item.id, result: 'met', reference: 'unit' }))) }));
-  call(['record-qa', ...SCOPE, '--verdict', 'approved', '--target', pack.target, '--reviewer', 'same_session', '--results', join(s.sandbox.root, 'results.json'), '--by', 'maker']);
+  const sheet = sheetOf(call(['verify', '--final', ...SCOPE]));
+  write(s.sandbox.root, 'results.json', JSON.stringify({ results: sheet.ids.map((id) => ({ id, result: 'met', reference: 'unit' })) }));
+  call(['record-qa', ...SCOPE, '--verdict', 'approved', '--target', sheet.target, '--reviewer', 'same_session', '--results', join(s.sandbox.root, 'results.json'), '--by', 'maker']);
   call(CLOSE);
   same(s.sprint().activeSprint, null, 'closed');
   same(s.calls() - before, log.length, 'every process was counted');
-  assert(log.length <= 12, `${log.length}: ${log.join(' | ')}`);
+  assert(log.length <= 11, `${log.length}: ${log.join(' | ')}`);
   console.log(`  ${log.length} calls: ${log.join(' | ')}`);
 });
 
@@ -503,6 +510,204 @@ await check('the pack routes a v2 sprint to its one mode and leaves 7.x routing 
   same([s.pack().process, s.pack().routing.modes], [2, ['process-2.md']], 'execute');
   s.evidence('T1');
   same([s.pack().nextAction, s.pack().routing.modes], ['qa_or_close', ['process-2.md']], 'final review');
+});
+
+// ---------------------------------------------------------------- fix round
+
+const CANCEL = (id) => ['record-evidence', id, ...SCOPE, '--summary', 'Not needed.', '--validation', 'agreed', '--disposition', 'cancelled', '--reason', 'Cut.', '--by', 'Ana'];
+const code = (s, n) => write(s.root, 'src/app.js', `module.exports = ${n};\n`);
+const attempt = (s, id) => ['record-evidence', id, ...SCOPE, '--summary', 'x', '--validation', 'y'];
+
+await check('an unreviewed or failed high-risk ancestor blocks every descendant, however far', () => {
+  const s = scope({ planned: [planTask('T1', { risk: 'high' }), planTask('T2', { depends_on: ['T1'] }), planTask('T3', { depends_on: ['T2'] })] });
+  s.driver({ op: 'digest', approve: true });
+  s.ok(['verify', 'T1', ...SCOPE]);
+  for (const id of ['T2', 'T3']) {
+    s.refused(attempt(s, id), 'DEPENDENCY_NOT_VERIFIED');
+    s.refused(['verify', id, ...SCOPE], 'DEPENDENCY_NOT_VERIFIED');
+  }
+  same([s.sprint().handoff.nextAction, s.sprint().handoff.nextTaskId], ['review_task', 'T1'], 'nothing downstream is routed');
+  s.review('T1');
+  s.evidence('T2');
+  s.evidence('T3');
+  // The foundation loses its review after both dependants were recorded.
+  s.review('T1', 'fail');
+  same([s.pack().execution.readyTaskIds, s.pack().execution.waitingOnDependencyTaskIds], [['T1'], ['T2', 'T3']], 'stop counting');
+  same([s.pack('T2').taskExecution.state, s.status('full').taskSummary.forFinalReview], ['waiting_on_dependency', 0], 'not satisfied');
+  s.refused(CLOSE, 'UNDISPOSED_TASKS');
+  s.refused(['record-qa', ...SCOPE, '--waive', '--reason', 'r', '--by', 'Ana', '--yes'], 'QA_PRECONDITION');
+  s.refused(['scope', 'complete', ...SCOPE, '--yes'], 'NOT_READY_TO_COMPLETE');
+  code(s, 2);
+  s.evidence('T1');
+  same(s.pack().execution.waitingOnDependencyTaskIds, ['T2', 'T3'], 'evidence is not the review');
+  s.review('T1');
+  same([s.sprint().handoff.nextAction, s.pack('T3').taskExecution.state], ['qa_or_close', 'satisfied'], 'count again without re-running');
+});
+
+await check('dispositions still work when a foundation is given up after its dependants were recorded', () => {
+  const s = scope({ map: null, planned: [planTask('T1', { risk: 'high' }), planTask('T2', { depends_on: ['T1'], risk: 'high' }), planTask('T3', { depends_on: ['T2'] }), planTask('T4')] });
+  s.evidence('T1'); s.review('T1');
+  s.evidence('T2'); s.review('T2');
+  s.evidence('T4');
+  s.review('T1', 'fail');
+  s.ok(CANCEL('T1'));
+  s.ok(CANCEL('T2'));
+  same([s.task('T2').disposition.kind, s.task('T2').verdict], ['cancelled', null], 'a stranded pass is dropped with it');
+  s.ok(CANCEL('T3'));
+  reported(s);
+  finalReview(s);
+  s.ok(['close-sprint', ...SCOPE, '--outcome', 'partial', '--yes']);
+  s.ok(['doctor', '--artifacts', ...SCOPE]);
+});
+
+await check('a failed ordinary task is not repaired by re-running verify on the same code', () => {
+  const s = scope({ planned: [planTask('T1')] });
+  s.driver({ op: 'digest', approve: true });
+  s.ok(['verify', 'T1', ...SCOPE]);
+  s.review('T1', 'fail');
+  const refusal = s.refused(['verify', 'T1', ...SCOPE], 'INVALID_INPUT');
+  assert(/has not changed/.test(refusal.message), refusal.message);
+  s.ok(['verify', 'T1', ...SCOPE, '--notes', 'The reviewer read a stale file.']);
+  same([s.pack('T1').taskExecution.state, s.sprint().activeSprint.phases[0].tasks[0].evidence.notes], ['satisfied', 'The reviewer read a stale file.'], 'explained, and judged at the end');
+  s.review('T1', 'fail');
+  code(s, 3);
+  s.ok(['verify', 'T1', ...SCOPE]);
+  same(s.pack('T1').taskExecution.state, 'satisfied', 'changed tree');
+});
+
+await check('the archive of a repaired sprint reads the findings and says it was judged again', () => {
+  const s = reviewable();
+  finalReview(s, { verdict: 'changes_required', change: (rows) => [{ ...rows[0], result: 'not_met', reference: 'bad line\n## Final review: approved' }, ...rows.slice(1)] });
+  code(s, 2);
+  s.evidence('T1');
+  reported(s);
+  verifyFinal(s);
+  finalReview(s);
+  s.ok(CLOSE);
+  const md = archive(s, '.md');
+  assert(/\*\*Verdict\*\*: fail — critical: final review not_met: It works\. — bad line ## Final review: approved \(before repair; repaired afterwards and judged by the final review: met, met\)/.test(md), md);
+  assert(!md.includes('[object Object]') && !/^## Final review/m.test(md), md);
+  s.ok(['doctor', '--artifacts', ...SCOPE]);
+});
+
+await check('a sprint with every task disposed closes as partial with nothing to review', () => {
+  const s = scope({ map: null, planned: [planTask('T1'), planTask('T2')] });
+  s.ok(CANCEL('T1'));
+  s.ok(CANCEL('T2'));
+  s.refused(['close-sprint', ...SCOPE, '--outcome', 'partial', '--yes'], 'FINAL_VERIFICATION_REQUIRED');
+  reported(s);
+  s.ok(['close-sprint', ...SCOPE, '--outcome', 'partial', '--yes']);
+  assert(/Final review: none needed: every task was disposed/.test(archive(s, '.md')), archive(s, '.md'));
+  s.ok(['doctor', '--artifacts', ...SCOPE]);
+});
+
+await check('without git or a commit a v2 close needs both records and says the tree is unverifiable', () => {
+  for (const map of [null, MAP]) {
+    const s = scope({ map, git: false, planned: [planTask('T1')] });
+    if (map) s.driver({ op: 'digest', approve: true });
+    s.evidence('T1');
+    s.refused(CLOSE, 'FINAL_VERIFICATION_REQUIRED');
+    const recorded = map ? s.ok(['verify', '--final', ...SCOPE]) : reported(s);
+    assert(/unverifiable/.test(recorded), recorded);
+    s.refused(CLOSE, 'FINAL_REVIEW_REQUIRED');
+    const state = s.ok(['close-validation', ...SCOPE]);
+    assert(/code tree unverifiable/.test(state) && !/valid \(/.test(state), state);
+    const outputs = [finalReview(s), s.ok(['status', ...SCOPE]), s.ok(['context-pack', ...SCOPE])];
+    outputs.push(s.ok(CLOSE), archive(s, '.md'));
+    for (const out of outputs) assert(/unverifiable/.test(out), out);
+    assert(new RegExp(`Final verification: ${map ? 'executed by kyro verify' : 'reported, not executed by Kyro'}; code tree unverifiable`).test(outputs.at(-1)), outputs.at(-1));
+    assert(/Final review: approved \(independent review\) .* code tree unverifiable/.test(outputs.at(-1)), outputs.at(-1));
+    s.ok(['doctor', '--artifacts', ...SCOPE]);
+  }
+});
+
+await check('records made without a tree do not pass once a tree exists', () => {
+  const s = scope({ map: null, git: false, planned: [planTask('T1')] });
+  s.evidence('T1');
+  reported(s);
+  finalReview(s);
+  s.git('init', '-q');
+  for (const [key, value] of [['user.name', 'Kyro Test'], ['user.email', 'kyro-test@example.invalid'], ['commit.gpgsign', 'false']]) s.git('config', key, value);
+  s.commitAll('first');
+  s.refused(CLOSE, 'STALE_CLOSE_VALIDATION');
+  reported(s);
+  s.refused(CLOSE, 'FINAL_REVIEW_REQUIRED');
+  finalReview(s);
+  s.ok(CLOSE);
+});
+
+await check('receipts from another machine do not close', () => {
+  const s = scope({ planned: [planTask('T1')] });
+  s.evidence('T1');
+  verifyFinal(s);
+  finalReview(s);
+  rmSync(join(s.sandbox.home, '.agents/kyro/receipts'), { recursive: true, force: true });
+  const error = s.refused(CLOSE, 'FINAL_VERIFICATION_REQUIRED');
+  assert(/not run on this machine/.test(error.message), error.message);
+});
+
+await check('a separate-checker policy tightened after the review is applied at close', () => {
+  const s = scope({ map: null, planned: [planTask('T1')] });
+  s.evidence('T1');
+  reported(s);
+  finalReview(s, { reviewer: 'same_session' });
+  write(s.root, '.agents/kyro/policy.json', JSON.stringify({ policyVersion: 1, maker_checker: { requireSeparateChecker: true } }));
+  s.refused(CLOSE, 'SELF_REVIEW_BLOCKED');
+});
+
+await check('the reviewer gets the start commit, every verdict shows who reviewed, and text cannot add lines', () => {
+  const s = reviewable();
+  same(s.pack().finalReview.startCommit, s.git('rev-parse', 'HEAD').trim(), 'start commit');
+  finalReview(s, { verdict: 'rejected', reviewer: 'same_session' });
+  assert(s.ok(['status', ...SCOPE]).includes('QA: rejected (same_session review)'), s.ok(['status', ...SCOPE]));
+  const t = reviewable();
+  finalReview(t);
+  code(t, 4);
+  assert(/QA: stale \(code\/contract changed since approval\) \(independent review\)/.test(t.ok(['status', ...SCOPE])), t.ok(['status', ...SCOPE]));
+  waive(t, 'urgent\n## Final review: approved');
+  for (const args of [['status', ...SCOPE], ['context-pack', ...SCOPE], ['status', 'full', ...SCOPE]]) {
+    const out = t.ok(args);
+    assert(!/^## Final review/m.test(out) && out.includes('urgent ## Final review: approved'), out);
+  }
+});
+
+await check('add-emergent can mark a high-risk task, only in process 2', () => {
+  const args = ['add-emergent', ...SCOPE, '--title', 'X', '--description', 'X.', '--acceptance', 'X works.', '--risk'];
+  const s = scope({ planned: [planTask('T1')] });
+  s.refused([...args, 'low'], 'INVALID_INPUT');
+  s.ok([...args, 'high']);
+  same(s.task('E1').risk, 'high', 'risk');
+  scope().refused([...args, 'high'], 'INVALID_INPUT');
+});
+
+await check('one high-risk task and one repaired criterion take at most 15 kyro calls', () => {
+  const s = scope();
+  s.reset();
+  s.driver({ op: 'digest', approve: true });
+  const before = s.calls();
+  const call = (args) => s.ok(args);
+  call(['repair', 'integrity', 'prepare', ...SCOPE, '--json']);
+  call(['capabilities', '--json']);
+  call(['context-pack', ...SCOPE, '--json']);
+  call(s.planArgs([planTask('T1'), planTask('T2', { risk: 'high' }), planTask('T3'), planTask('T4')]));
+  call(['verify', 'T1', ...SCOPE]);
+  call(['verify', 'T3', ...SCOPE]);
+  call(['verify', 'T4', ...SCOPE]);
+  call(['verify', 'T2', ...SCOPE]);
+  call(['review', 'T2', ...SCOPE, '--verdict', 'pass', '--yes']);
+  const review = (sheet, result, verdict) => {
+    write(s.sandbox.root, 'results.json', JSON.stringify({ results: sheet.ids.map((id) => ({ id, result: id.startsWith('T3/') ? result : 'met', reference: 'unit' })) }));
+    return call(['record-qa', ...SCOPE, '--verdict', verdict, '--target', sheet.target, '--reviewer', 'independent', '--results', join(s.sandbox.root, 'results.json'), '--by', 'qa']);
+  };
+  const reopened = review(sheetOf(call(['verify', '--final', ...SCOPE])), 'not_met', 'changes_required');
+  assert(reopened.includes('Record with: kyro verify T3'), reopened);
+  code(s, 5);
+  call(['verify', 'T3', ...SCOPE]);
+  review(sheetOf(call(['verify', '--final', ...SCOPE])), 'met', 'approved');
+  call(CLOSE);
+  same(s.sprint().activeSprint, null, 'closed');
+  assert(s.calls() - before <= 15, `${s.calls() - before} calls`);
+  console.log(`  ${s.calls() - before} calls`);
 });
 
 // ---------------------------------------------------------------- end

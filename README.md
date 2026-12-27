@@ -8,7 +8,7 @@ An agent that plans in a chat window forgets the plan when the session ends, mar
 
 - **State lives in the project.** Plans, tasks, evidence, reviews and debt are JSON and Markdown under `.agents/kyro/`, committed with the code.
 - **The CLI owns the writes.** Agents call `kyro` verbs; the CLI checks the schema and the transition, takes a lock, and writes. Hand edits are detected.
-- **Makers do not approve themselves.** Recorded evidence is a claim. A separate review, and optionally an independent QA pass, decides whether it holds.
+- **Makers do not approve themselves.** Recorded evidence is a claim. One final review per sprint, against every criterion, decides whether it holds.
 - **Closed work stays closed.** Closing a sprint writes a checkpoint with SHA-256 digests of the scope before and after, plus the git range of the code.
 - **One install, several hosts.** Claude Code, Codex, OpenCode and Pi use the same skills and the same state.
 

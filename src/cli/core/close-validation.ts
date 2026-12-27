@@ -49,6 +49,8 @@ export interface CloseValidationStampRecord extends WorktreeFingerprint {
   runs?: CheckRun[];
   /** Process 2, reported stamps: the content tree at record time, so a commit alone does not stale it. */
   contentTreeDigest?: string;
+  /** Process 2 without git or a commit: nothing ties this record to a code tree; the commit fields are null. */
+  treeless?: true;
   /** The whole check map the final verification ran; a changed map stales the stamp. */
   definitionsDigest?: string;
 }
@@ -56,6 +58,7 @@ export interface CloseValidationStampRecord extends WorktreeFingerprint {
 /** The executed part of a stamp; null for a reported one (`close-validation --record`). */
 function executedProof(record: CloseValidationStampRecord): { treeDigest: string; definitionsDigest: string; runs: CheckRun[] } | null {
   const { treeDigest, runs, definitionsDigest } = record;
+  if (record.treeless) return null;
   if (typeof treeDigest !== 'string' || !DIGEST.test(treeDigest) || !Array.isArray(runs) || runs.length === 0) return null;
   if (typeof definitionsDigest !== 'string' || !DIGEST.test(definitionsDigest)) return null;
   return runs.every((run) => isCheckRun(run) && passed(run) && !run.treeChanged && run.treeBefore === treeDigest && run.treeAfter === treeDigest) ? { treeDigest, definitionsDigest, runs } : null;
@@ -155,6 +158,7 @@ export function inspectCloseValidationStamp(
     return emptyView('missing', activeSprint.n, `stamp belongs to sprint ${record.sprintN} (${record.sprintSlug})`);
   }
 
+  const treelessRuns = record.treeless && Array.isArray(record.runs) && record.runs.length > 0 && record.runs.every((run) => isCheckRun(run) && passed(run)) ? record.runs : [];
   const view: CloseValidationStampView = {
     ...emptyView('stale', record.sprintN, null),
     recordedAt: record.recordedAt,
@@ -163,9 +167,15 @@ export function inspectCloseValidationStamp(
     commands: record.commands,
     integrationStatus: record.integrationStatus,
     note: record.note,
-    proof: executedProof(record) ? 'executed' : 'reported',
-    ...(executedProof(record)?.runs.some((run) => !isLocalReceipt(run, cwd)) ? { notRunHere: true as const } : {}),
+    proof: executedProof(record) || treelessRuns.length > 0 ? 'executed' : 'reported',
+    ...((executedProof(record)?.runs ?? treelessRuns).some((run) => !isLocalReceipt(run, cwd)) ? { notRunHere: true as const } : {}),
   };
+  if (record.treeless) {
+    if (record.definitionsDigest && currentDefinitions(cwd) !== record.definitionsDigest) return { ...view, reason: 'validation.json changed since the final verification' };
+    // Once a tree exists the record is out of date; until then it is never `valid`, only unverifiable.
+    if (captureWorktreeFingerprint(cwd)) return { ...view, reason: 'recorded without a verifiable code tree; record it again' };
+    return { ...view, headCommit: null, worktreeDigest: null, status: 'unavailable', treeless: true, reason: `code tree unverifiable: ${describeMissingGitCapture(cwd)}` };
+  }
   const verified = executedProof(record);
   if (verified && currentDefinitions(cwd) !== verified.definitionsDigest) return { ...view, reason: 'validation.json changed since the final verification' };
   const current = captureWorktreeFingerprint(cwd);
@@ -206,6 +216,7 @@ function describeStamp(view: CloseValidationStampView): string {
       ? `stale — changed since validation: ${view.changedFilesSinceStamp.join(', ')}`
       : `stale — ${view.reason ?? 'worktree diverged'}`;
   }
+  if (view.treeless) return `recorded, code tree unverifiable (commands: ${view.commands.join(' && ')})`;
   return view.status === 'unavailable' ? `unavailable (${view.reason})` : 'missing';
 }
 
@@ -279,8 +290,9 @@ function isStampRecord(value: unknown): value is CloseValidationStampRecord {
     && Number.isInteger(value.sprintN)
     && typeof value.sprintSlug === 'string'
     && typeof value.recordedAt === 'string'
-    && typeof value.headCommit === 'string' && COMMIT.test(value.headCommit)
-    && typeof value.worktreeDigest === 'string' && DIGEST.test(value.worktreeDigest)
+    && (value.treeless === true
+      || (typeof value.headCommit === 'string' && COMMIT.test(value.headCommit)
+        && typeof value.worktreeDigest === 'string' && DIGEST.test(value.worktreeDigest)))
     && isObject(value.files) && Object.values(value.files).every(isFileState)
     && Array.isArray(value.commands) && value.commands.length > 0 && value.commands.every((command) => typeof command === 'string')
     && (INTEGRATION_VALIDATION_STATUSES as readonly unknown[]).includes(value.integrationStatus)

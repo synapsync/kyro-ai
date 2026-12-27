@@ -15,6 +15,7 @@ import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type 
 import { describeMissingGitCapture } from '../core/git-capture';
 import { resolveScope } from '../core/scope-resolution';
 import { emitToolCommandRun } from '../core/trace';
+import { reviewSheetTextIfReady } from '../core/review-sheet';
 import { isProcessV2 } from '../core/process';
 import { captureContentTreeDigest } from '../core/qa-state';
 import { resolveManagedPath } from '../fs';
@@ -63,7 +64,8 @@ function runRecord(scope: string, args: CloseValidationArgs): void {
   if (commands.length === 0) throw new KyroCoreError('INVALID_INPUT', '--record requires at least one non-empty --command.', 'Pass --command "<cmd>" for each validation command that passed on this tree.');
   const status = resolveStatus(args.status);
   const fingerprint = captureWorktreeFingerprint();
-  if (!fingerprint) {
+  const treeless = !fingerprint && isProcessV2(active);
+  if (!fingerprint && !treeless) {
     throw new KyroCoreError(
       'GIT_UNAVAILABLE',
       `Cannot record close validation for "${scope}": ${describeMissingGitCapture()}.`,
@@ -76,7 +78,8 @@ function runRecord(scope: string, args: CloseValidationArgs): void {
     sprintN: active.n,
     sprintSlug: active.slug,
     recordedAt: new Date().toISOString(),
-    ...fingerprint,
+    // A process-2 close is allowed without a tree; the record says so wherever it is shown.
+    ...(fingerprint ?? { headCommit: null as unknown as string, worktreeDigest: null as unknown as string, files: {}, treeless: true as const }),
     commands,
     integrationStatus: status,
     note: args.note,
@@ -89,7 +92,9 @@ function runRecord(scope: string, args: CloseValidationArgs): void {
   const outcome = args.dryRun ? 'preview' : 'applied';
   const { files, ...summary } = record;
   setCliMachineResult(outcome, { outcome, action: 'record', path: closeValidationPath(scope), proof: 'reported', ...summary, changedFileCount: Object.keys(files).length });
-  console.log(`Close validation ${args.dryRun ? 'preview' : 'recorded'} for ${scope} sprint ${active.n}: worktree ${record.worktreeDigest.slice(0, 12)}.`);
+  console.log(`Close validation ${args.dryRun ? 'preview' : 'recorded'} for ${scope} sprint ${active.n}: ${record.treeless ? 'code tree unverifiable (no git repository or commit)' : `worktree ${record.worktreeDigest.slice(0, 12)}`}.`);
+  const sheet = args.dryRun ? null : reviewSheetTextIfReady(scope);
+  if (sheet) console.log(sheet);
   if (args.dryRun) console.log('Dry run complete. No files changed.');
 }
 

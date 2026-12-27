@@ -20,7 +20,7 @@ The CLI prints `ERROR` / `Code` / `Remedy`; MCP returns the same envelope as
 | `POLICY_BLOCKED` | The portable guardrail policy blocked the operation. |
 | `CHECKER_FAILED` | The deterministic maker/checker refused a pass verdict. |
 | `SELF_REVIEW_BLOCKED` | `requireSeparateChecker` blocked a self-review. |
-| `DEPENDENCY_NOT_VERIFIED` | A pass was requested while a `depends_on` task is not verified. |
+| `DEPENDENCY_NOT_VERIFIED` | A pass was requested while a `depends_on` task is not verified, or (process 2) a task was recorded or verified while a dependency is not complete. |
 | `BLOCKING_FINDINGS` | Analyze reported CRITICAL/HIGH findings. |
 | `QA_PRECONDITION` | A sprint QA verdict needs every task verified or disposed (at least one verified). |
 | `QA_TARGET_DIVERGED` | The sprint contract or code no longer matches the audited `--target`. |

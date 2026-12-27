@@ -551,7 +551,8 @@ export function checkpointSchemaIssues(value: unknown, path: string): string[] {
   }
   if (close && 'reportedVerification' in close) {
     const reported = asRecord(close.reportedVerification);
-    if (!reported || typeof reported.recordedAt !== 'string' || !isStringArray(reported.commands)) {
+    if (!reported || typeof reported.recordedAt !== 'string' || !isStringArray(reported.commands)
+      || (reported.tree !== undefined && reported.tree !== 'unverifiable') || (reported.executed !== undefined && reported.executed !== true)) {
       issues.push(formatValidationIssue({ path, field: 'close.reportedVerification', message: 'must be { recordedAt, commands }' }));
     }
   }

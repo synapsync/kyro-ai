@@ -9,7 +9,7 @@ argument-hint: <scope or request>
 
 1. Read `.agents/kyro/project.json` + `.agents/kyro/local.json` if present. Unreadable/corrupt → stop.
 2. Resolve the active scope from `$ARGUMENTS`, `local.json.activeScope`, or the only directory under `.agents/kyro/scopes/`. Ambiguous or none → ask.
-3. A scope that does not exist yet — neither in `project.json` nor on disk — is creation, not corruption: skip `repair` and `context-pack`, load `skills/sprint-forge/assets/modes/INIT.md`, and never route it to recovery.
+3. A scope absent from `project.json` and disk is creation, not corruption: skip `repair` and `context-pack`, load `skills/sprint-forge/assets/modes/INIT.md`, and never route it to recovery.
 4. Only for an existing scope, silently run one chained read-only preflight:
    `{{KYRO_CLI}} repair integrity prepare --kyro-scope <scope> --json && {{KYRO_CLI}} capabilities --json && {{KYRO_CLI}} context-pack --kyro-scope <scope> --json`
    Never omit `--kyro-scope`. Read integrity first: findings/blockers → load `skills/sprint-forge/assets/modes/recover.md` and stop; capability failure → ABORT; else continue.
@@ -30,7 +30,7 @@ Apply `$ARGUMENTS` intent first.
 
 ## Route (on the pack's `nextAction`)
 
-`process: 2` pack: the execute, review, QA and close rows load only `skills/sprint-forge/assets/modes/process-2.md`.
+`process: 2`: execute to close loads only `skills/sprint-forge/assets/modes/process-2.md`.
 
 | `nextAction` / condition | Load next |
 |-----------|-----------|
@@ -48,7 +48,7 @@ Apply `$ARGUMENTS` intent first.
 
 ## Rules
 
-- Load only the routed mode plus helpers it names; never preload others.
+- Load only the routed mode and helpers it names.
 - Enforce `agents/orchestrator.md` gates only at gate moments.
 - Kyro state writes use their CLI verb (clarifications: `kyro clarify --from <file>`, never reading or writing `sprint.json`).
 - Register rules with `kyro rule add` (ask if global); never create `RULES.md` or hand-edit conventions.

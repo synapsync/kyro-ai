@@ -3,6 +3,9 @@ import { scopeRoot } from '../artifacts/paths';
 import { asTaskVerdict } from '../artifacts/schema';
 import { loadScopeSprint } from '../artifacts/load-sprint';
 import { resolveRoute } from '../routing';
+import type { CloseValidationStampView } from '../types';
+import { foldDeep } from '../core/errors';
+import { failedFindings } from './review';
 import { resolveManagedPath } from '../fs';
 import { listScopeNames } from '../artifacts/scopes';
 import { resolveScope as resolveKyroScope } from '../core/scope-resolution';
@@ -14,7 +17,7 @@ import { loadValidationMap, resolveSprintValidation, resolveValidation } from '.
 import { describeProof, localEvidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
 import { isProcessV2, isSatisfiedForFinalReview, needsOwnReview } from '../core/process';
-import { RESULTS_SHAPE, finalReviewTasks } from '../core/final-review';
+import { finalReviewSheet } from '../core/review-sheet';
 import { REVIEWER_INDEPENDENCE } from '../types';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
 import { inspectCloseValidationStamp, summarizeCloseStamp } from '../core/close-validation';
@@ -125,7 +128,7 @@ export function buildContextPack(scope: string, taskOption: string | null = null
     cliRecipes: buildCliRecipes(scope, sprint, task, effectiveHandoff),
     ...(packMode === 'scope' && qa ? { qa } : {}),
     ...(packMode === 'scope' && qa && isProcessV2(sprint.activeSprint)
-      ? { finalReview: { target: qa.auditTarget, reviewer: [...REVIEWER_INDEPENDENCE], results: RESULTS_SHAPE, tasks: finalReviewTasks(sprint.activeSprint!) } }
+      ? { finalReview: finalReviewSheet(sprint.activeSprint!, qa.auditTarget) }
       : {}),
     ...(evidence.length ? { evidence } : {}),
     objective: sprint.objective,
@@ -255,7 +258,7 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
       });
       break;
     case 'close_sprint':
-      if (isProcessV2(sprint.activeSprint) && inspectCloseValidationStamp(scope, sprint.activeSprint).status !== 'valid') {
+      if (isProcessV2(sprint.activeSprint) && !isRecorded(inspectCloseValidationStamp(scope, sprint.activeSprint))) {
         recipes.push(finalVerificationRecipe(cli, scopeFlag));
       }
       recipes.push({
@@ -424,9 +427,10 @@ function resolveReviewDebt(sprint: SprintFile, task: Task | null): { reviewPendi
   if (!task) return { reviewPending, nextTaskReview: null };
   const principles = readProjectState()?.principles ?? [];
   const checkerFindings = scopeFindingsToTask(collectCheckerFindings(sprint, principles), task.id).map((f) => `[${f.severity}] ${f.detail}`);
+  const reviewFindings = isProcessV2(active) ? failedFindings(task) : [];
   return {
     reviewPending,
-    nextTaskReview: { taskId: task.id, status: task.status, hasPassVerdict: hasPass(task), checkerFindings },
+    nextTaskReview: { taskId: task.id, status: task.status, hasPassVerdict: hasPass(task), checkerFindings, ...(reviewFindings.length > 0 ? { reviewFindings } : {}) },
   };
 }
 
@@ -474,7 +478,8 @@ function estimatePackTokens(pack: Omit<ContextPackOutput, 'estimatedTokens'>): n
   return Math.ceil(text.length / 4);
 }
 
-function printContextPackText(pack: ContextPackOutput): void {
+function printContextPackText(raw: ContextPackOutput): void {
+  const pack = foldDeep(raw);
   console.log(`Scope: ${pack.scope} (${pack.status})`);
   console.log(`Objective: ${pack.objective ?? '—'}`);
   console.log(`Next action: ${pack.nextAction ?? '—'}  Next task: ${pack.nextTaskId ?? '—'}`);
@@ -515,6 +520,7 @@ function printContextPackText(pack: ContextPackOutput): void {
   if (pack.nextTaskReview && pack.nextTaskReview.checkerFindings.length) {
     console.log(`Checker (${pack.nextTaskReview.taskId}): ${pack.nextTaskReview.checkerFindings.join(' | ')}`);
   }
+  if (pack.nextTaskReview?.reviewFindings) console.log(`Failed review (${pack.nextTaskReview.taskId}): ${pack.nextTaskReview.reviewFindings.join(' | ')}`);
   if (pack.handoffNote) console.log(`\nResume note: ${pack.handoffNote}`);
   if (pack.conventions.length) console.log(`Conventions: ${pack.conventions.map((c) => c.rule).join(' | ')}`);
   if (pack.adrs.length) console.log(`ADRs: ${pack.adrs.map((adr) => `${adr.id} ${adr.title} (${adr.status})`).join(' | ')}`);
@@ -526,4 +532,9 @@ function printContextPackText(pack: ContextPackOutput): void {
   }
   console.log(`\nBudget: ${pack.budgetClass} (${pack.reasoningTier}, ~${pack.estimatedTokens}/${pack.maxContextTokens} tokens)`);
   for (const w of pack.warnings) console.log(`! ${w}`);
+}
+
+/** A final verification on record: fresh, or (process 2) recorded where no code tree can be verified. */
+function isRecorded(stamp: CloseValidationStampView): boolean {
+  return stamp.status === 'valid' || stamp.treeless === true;
 }

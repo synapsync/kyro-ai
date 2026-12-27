@@ -1,6 +1,6 @@
 # QA or Close Mode
 
-The active sprint has completed task-level maker/checker review. Until a QA verdict is recorded, running the independent Kyro QA certification and closing without it are both valid.
+For sprints without `process` (7.x). The active sprint has completed task-level maker/checker review. Until a QA verdict is recorded, running the independent Kyro QA certification and closing without it are both valid.
 
 `kyro qa` below names the installed Kyro command/skill. It is **not** a shell subcommand of `{{KYRO_CLI}}`; invoke it through the host's command/skill resolution exactly as `kyro qa <scope>`.
 

@@ -1,4 +1,5 @@
 import { runAnalysis } from "../core/analysis";
+import { oneLine } from "../core/errors";
 import { buildVerificationMatrix } from "../core/verification-matrix";
 import type { MatrixLevel, VerificationMatrix } from "../core/verification-matrix";
 import type { AnalysisFinding, AnalysisSeverity, CliOptions } from "../types";
@@ -36,7 +37,7 @@ function printReport(scope: string, findings: AnalysisFinding[]): void {
     `Analysis of ${scope} — ${findings.length} finding(s)  (${counts})\n`,
   );
   for (const f of findings) {
-    console.log(`[${f.severity}] ${f.id} (${f.category}): ${f.detail}`);
+    console.log(oneLine(`[${f.severity}] ${f.id} (${f.category}): ${f.detail}`));
     console.log(`        ${f.remedy}`);
   }
 }

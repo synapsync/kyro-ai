@@ -25,7 +25,7 @@ Commands are the user-facing interface. Each command is defined as a markdown fi
 
 | Command | Primary Agent | Purpose |
 |---------|--------------|---------|
-| `/kyro:forge` | orchestrator | Full cycle: Analyze, Plan, Implement, Review, choose optional `kyro qa` or Close, then Close |
+| `/kyro:forge` | orchestrator | Full cycle: Analyze, Plan, Implement, one final review, then Close |
 | `/kyro:status` | orchestrator | Read-only project progress and debt summary |
 | `/kyro:task-context` | orchestrator | Read-only prompt generation for a fresh agent context |
 | `/kyro:idea` | direct skill | Optional evidence-grounded pre-scope planning |
@@ -114,8 +114,8 @@ ORCHESTRATOR
 3. **Gate 1** - User approves analysis.
 4. **Planning** - Orchestrator materializes the objective, roadmap, and active sprint into `sprint.json` via `kyro plan --from` (tool-owned; init and sprint modes).
 5. **Gate 2** - User approves the plan.
-6. **Implementation** - Orchestrator executes tasks, then records evidence and the checker verdict through tool-owned verbs (`kyro record-evidence`, `kyro review`) rather than hand-editing `sprint.json`.
-7. **QA-or-close decision** - After every task passes, the user may run the existing read-only `kyro qa <scope>` command/skill or close without QA. `kyro record-qa` persists the verdict: a failing one returns corrections to the task lifecycle and blocks close until re-QA, and a passing one goes stale when the contract or code changes.
+6. **Implementation** - Orchestrator executes tasks and records evidence through tool-owned verbs (`kyro verify`, `kyro record-evidence`; `kyro review` for high-risk tasks) rather than hand-editing `sprint.json`.
+7. **Final review** - Once every task is satisfied, the code is verified and one review judges every criterion (`kyro record-qa`), unless a human waives it. Sprints without `process` (7.x) instead offer QA or close: after every task passes, the user may run the existing read-only `kyro qa <scope>` command/skill or close without QA. `kyro record-qa` persists the verdict: a failing one returns corrections to the task lifecycle and blocks close until re-QA, and a passing one goes stale when the contract or code changes.
 8. **Review and Close** - Orchestrator records debt changes with `kyro debt`, runs retro, and closes the sprint with `kyro close-sprint` — writing a verbatim snapshot plus a human narrative to `archive/`.
 
 ---

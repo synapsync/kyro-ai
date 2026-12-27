@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asSevenX } from './lib/legacy-sprint.mjs';
 
 const repo = resolve(fileURLToPath(import.meta.url), '../..');
 const cli = resolve(repo, 'dist/cli.js');
@@ -38,6 +39,7 @@ try {
   for (let n = 1; n <= SPRINTS; n++) {
     writeFileSync(join(root, '.home', `sprint-${n}.json`), JSON.stringify(lean(n)));
     kyro('plan', '--from', join(root, '.home', `sprint-${n}.json`), '--kyro-scope', 'demo');
+    asSevenX(root, 'demo');
     kyro('record-evidence', 'T1.1', '--kyro-scope', 'demo', '--summary', 'Done.', '--validation', 'manual: ok');
     kyro('review', 'T1.1', '--kyro-scope', 'demo', '--verdict', 'pass', '--yes');
     kyro('close-sprint', '--kyro-scope', 'demo', '--outcome', 'shipped', '--yes');

@@ -1,6 +1,6 @@
 # SPRINT Mode — Router
 
-Lightweight index for sprint work. Do not load the full sprint protocol upfront.
+Lightweight index. Load nothing upfront.
 
 ## Route (on `sprint.json.handoff.nextAction`)
 
@@ -16,7 +16,7 @@ Lightweight index for sprint work. Do not load the full sprint protocol upfront.
 | `done` | Stop — already complete or retired. No mode. |
 | inconsistent | `recover.md` |
 
-A pack with `process: 2` uses `process-2.md` for execute, review, QA-or-close and close.
+`process: 2`: `process-2.md`, execute to close.
 
 ## Required read order
 

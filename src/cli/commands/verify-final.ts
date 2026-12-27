@@ -11,6 +11,8 @@ import {
   writeCloseValidationStamp,
 } from '../core/close-validation';
 import { KyroCoreError } from '../core/errors';
+import { isProcessV2 } from '../core/process';
+import { reviewSheetTextIfReady } from '../core/review-sheet';
 import { evidenceRuns } from '../core/evidence-proof';
 import { describeMissingGitCapture } from '../core/git-capture';
 import { captureContentTreeDigest } from '../core/qa-state';
@@ -57,7 +59,9 @@ export async function runVerifyFinal(requestedScope: string | null, dryRun: bool
     outcome: 'applied', scope, sprintN: active.n, path: closeValidationPath(scope), proof: 'executed',
     treeDigest: stamp, reused: outcome.reused, runs: outcome.runs,
   });
-  console.log(`Final verification passed (${outcome.runs.length} check(s), executed). Close stamp written for ${scope} sprint ${active.n}: tree ${stamp.slice(0, 12)}.`);
+  console.log(`Final verification passed (${outcome.runs.length} check(s), executed). Close stamp written for ${scope} sprint ${active.n}: ${stamp ? `tree ${stamp.slice(0, 12)}` : 'code tree unverifiable (no git repository or commit)'}.`);
+  const sheet = reviewSheetTextIfReady(scope);
+  if (sheet) console.log(sheet);
 }
 
 function readActive(scope: string): ActiveSprint {
@@ -72,16 +76,17 @@ function withdrawValidStamp(scope: string, active: ActiveSprint): void {
   });
 }
 
-function writeStamp(scope: string, before: ActiveSprint, loaded: LoadedChecks, runs: CheckRun[]): string {
+function writeStamp(scope: string, before: ActiveSprint, loaded: LoadedChecks, runs: CheckRun[]): string | null {
   const active = readActive(scope);
   if (active.n !== before.n || active.slug !== before.slug) throw new KyroCoreError('STATE_DIVERGED', 'No close stamp written: the active sprint changed while the checks ran.', 'Run kyro verify --final again.');
   if (loadChecks().digest !== loaded.digest) throw new KyroCoreError('STATE_DIVERGED', 'No close stamp written: validation.json changed while the checks ran.', 'Run kyro verify --final again.');
   const fingerprint = captureWorktreeFingerprint();
   const tree = captureContentTreeDigest();
-  if (!fingerprint || !tree) {
+  const treeless = !fingerprint && isProcessV2(active);
+  if ((!fingerprint || !tree) && !treeless) {
     throw new KyroCoreError('GIT_UNAVAILABLE', `The checks passed but no close stamp was written: the tree is unverifiable (${describeMissingGitCapture()}).`, 'A stamp needs a git repository with at least one commit; closing without one remains possible.');
   }
-  if (runs.some((run) => run.treeBefore !== tree || run.treeAfter !== tree)) {
+  if (!treeless && runs.some((run) => run.treeBefore !== tree || run.treeAfter !== tree)) {
     throw new KyroCoreError('STATE_DIVERGED', 'No close stamp written: the code tree changed while the checks ran.', 'Run kyro verify --final again on a settled tree.');
   }
   writeCloseValidationStamp({
@@ -90,14 +95,14 @@ function writeStamp(scope: string, before: ActiveSprint, loaded: LoadedChecks, r
     sprintN: active.n,
     sprintSlug: active.slug,
     recordedAt: new Date().toISOString(),
-    ...fingerprint,
+    ...(treeless ? { headCommit: null as unknown as string, worktreeDigest: null as unknown as string, files: {}, treeless: true as const } : fingerprint!),
     commands: runs.map((run) => renderArgv(run.argv)),
     integrationStatus: loaded.map.integration.length > 0 ? 'ran' : 'not_configured',
     note: null,
-    treeDigest: tree,
+    ...(treeless ? {} : { treeDigest: tree! }),
     runs,
     definitionsDigest: loaded.digest,
   });
   emitToolCommandRun(scope, 'cli', 'verify', { action: 'final', sprintN: active.n });
-  return tree;
+  return treeless ? null : tree;
 }

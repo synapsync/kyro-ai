@@ -9,6 +9,7 @@ import { setCliMachineResult } from '../core/cli-envelope';
 import { countClarificationMarkers } from '../core/analysis';
 import { resolveScope } from '../core/scope-resolution';
 import { emitGateApproved, emitToolCommandRun } from '../core/trace';
+import { assertRecordable, isStrandedWork } from '../core/recordable';
 import { buildNextTaskBrief, prepareSoloReview, printNextTaskBrief } from './review';
 import {
   TASK_DISPOSITION_KIND,
@@ -146,6 +147,7 @@ export function buildRecordEvidencePlan(scope: string, args: RecordEvidenceArgs)
     ? buildDisposition(sprint, located, args, recordedAt)
     : undefined;
   const status = resolveRecordedStatus(located, args, disposition);
+  if (!disposition && status === 'done') assertRecordable(scope, sprint, located.task, Boolean(args.notes?.trim()));
   const nextSprint = withRecordedEvidence(sprint, located, evidence, status, recordedAt, disposition);
   const plan: OperationPlan[] = [{ action: 'write', path: sprintJsonPath(scope), content: `${JSON.stringify(nextSprint, null, 2)}\n` }];
   return { sprint: nextSprint, plan };
@@ -167,10 +169,11 @@ function buildDisposition(
   if (args.statusExplicit && args.status === 'done') {
     throw new KyroCoreError('INVALID_INPUT', '--status done cannot be combined with --disposition.', 'A disposition is not verified completion. Omit --status, or use --status blocked.');
   }
-  if (located.task.status === 'done') {
+  const stranded = isStrandedWork(sprint, located.task);
+  if (located.task.status === 'done' && !stranded) {
     throw new KyroCoreError('INVALID_INPUT', `Task ${located.task.id} is already done and cannot take a disposition.`, 'Dispositions explain unfinished work. A completed task stays done+reviewed.');
   }
-  if (located.task.verdict?.result === 'pass') {
+  if (located.task.verdict?.result === 'pass' && !stranded) {
     throw new KyroCoreError('INVALID_INPUT', `Task ${located.task.id} already has a pass verdict and cannot take a disposition.`, 'A pass is verified completion. Do not dispose a passed task.');
   }
   const target = args.targetRaw === null ? undefined : parseDispositionTarget(args.targetRaw);
@@ -265,6 +268,8 @@ function withRecordedEvidence(
   task.status = status;
   if (disposition) {
     task.disposition = disposition;
+    // Only stranded work reaches here with a pass; a disposed task cannot carry one.
+    if (task.verdict?.result === 'pass') task.verdict = null;
   } else {
     delete task.disposition;
   }

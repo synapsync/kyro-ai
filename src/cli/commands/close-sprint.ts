@@ -9,7 +9,7 @@ import { buildManualCommand, commitCloseArtifacts, type CloseCommitResult } from
 import { compareSemverLike } from './doctor';
 import { resolveScope as resolveKyroScope } from '../core/scope-resolution';
 import { collectFindings } from '../core/analysis';
-import { KyroCoreError } from '../core/errors';
+import { foldDeep, KyroCoreError } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import {
   collectSprintTasks,
@@ -478,7 +478,10 @@ function assertCloseValidationNotStale(scope: string, active: ActiveSprint): voi
  * `Sprint N: undefined`, the failure that hand-rendered narratives produced. The agent supplies
  * only judgment text (learnings, recommendations) via args; structure comes from the snapshot.
  */
-function renderNarrative(sprint: SprintFile, active: ActiveSprint, args: SprintCloseInputs, closedAt: string, labelled = true): string {
+function renderNarrative(recorded: SprintFile, recordedActive: ActiveSprint, recordedArgs: SprintCloseInputs, closedAt: string, labelled = true): string {
+  // Process 2 folds every recorded text; a 7.x narrative must keep re-rendering byte for byte.
+  const processV2 = isProcessV2(recordedActive);
+  const [sprint, active, args] = processV2 ? [foldDeep(recorded), foldDeep(recordedActive), foldDeep(recordedArgs)] : [recorded, recordedActive, recordedArgs];
   const roadmapTitle = sprint.roadmap.sprints.find((s) => s.n === active.n)?.title;
   const title = roadmapTitle ?? active.title ?? active.objective;
   const nextN = active.n + 1;
@@ -547,7 +550,7 @@ function renderNarrative(sprint: SprintFile, active: ActiveSprint, args: SprintC
         lines.push('');
       }
       lines.push(...(labelled ? renderLabelledEvidence(task) : renderEvidence(task.evidence)));
-      lines.push(`**Verdict**: ${task.verdict || !isProcessV2(active) ? renderVerdict(task.verdict) : '_No per-task review._'}`);
+      lines.push(`**Verdict**: ${processV2 ? renderFinalVerdict(active, task) : renderVerdict(task.verdict)}`);
       lines.push('');
       lines.push('---');
     }
@@ -657,6 +660,19 @@ function renderVerdict(verdict: unknown): string {
   return String(verdict);
 }
 
+/** Process 2: readable findings, and that a task failed earlier was repaired and judged again. */
+function renderFinalVerdict(active: ActiveSprint, task: Task): string {
+  const verdict = task.verdict;
+  if (!verdict) return '_No per-task review._';
+  const findings = (verdict.findings ?? []).map((finding) => `${finding.severity}: ${finding.detail}`);
+  const line = renderVerdict({ ...verdict, findings });
+  if (verdict.result !== 'fail' || task.status !== 'done' || task.disposition) return line;
+  const judged = (active.qa?.criteria ?? []).filter((item) => item.taskId === task.id);
+  if (active.qa?.verdict === 'waived') return `${line} (before repair; the repair was not reviewed: the final review was waived)`;
+  if (judged.length === 0) return line;
+  return `${line} (before repair; repaired afterwards and judged by the final review: ${judged.map((item) => item.result).join(', ')})`;
+}
+
 function closePlanResult(sprint: SprintFile, transaction: SprintCloseTransaction): { sprint: SprintFile; plan: OperationPlan[]; snapshotPath: string; checkpointPath: string; transaction: SprintCloseTransaction } {
   const checkpoint = transaction.checkpoint;
   const plan: OperationPlan[] = [
@@ -759,9 +775,10 @@ function renderDisposition(task: Task): string | null {
 }
 
 function printCloseTruthSummary(transaction: SprintCloseTransaction): void {
-  const active = transaction.checkpoint.beforeClose.activeSprint;
+  const recorded = transaction.checkpoint.beforeClose.activeSprint;
   const outcome = transaction.checkpoint.close.outcome;
-  if (!active) return;
+  if (!recorded) return;
+  const active = foldDeep(recorded);
   const disposed = disposedCloseTasks(active);
   if (isProcessV2(active)) {
     const done = collectSprintTasks(active).filter((task) => isTaskComplete(active, task)).length;

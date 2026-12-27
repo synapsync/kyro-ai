@@ -50,7 +50,7 @@ Load only when the definition of an existing active task needs to change. The ag
 - Repeat checks appropriate to actual impact, not the entire product suite merely for every text edit.
 - Existing task review remains required; no new optional certification is introduced.
 - If prior QA assessed changed material, that report no longer approves the current material. Carry the known re-QA obligation in the update reason/handoff and subsequent `record-evidence --notes`, and repeat QA before close.
-- If no optional QA existed, do not introduce it just because of an edit. If prior QA is unknown after context loss, recover its report or ask; never invent an approval or an exemption.
+- If no optional QA existed, do not introduce it just because of an edit. If prior QA is unknown after context loss, recover its report or ask; never invent an approval or an exemption. (7.x; a process 2 sprint always needs its final review.)
 - `recertify` certifies scope-remediation chains, not routine task changes. Do not call it for this loop.
 
 For an implementation defect with an unchanged task definition, use the already-existing `review --verdict fail` → implement → validate → `record-evidence` → `review` loop on the same active task. Do not create an emergent task merely because that task was already done.

@@ -77,12 +77,14 @@ no roadmap       -> INIT.md
 plan_sprint      -> plan-sprint.md
 pending tasks    -> execute-task.md
 validation       -> review-task.md
-all tasks pass   -> qa-or-close.md (`kyro qa` or close without QA)
+all tasks pass   -> qa-or-close.md (7.x: `kyro qa` or close without QA)
 closeout         -> close-sprint.md
 roadmap exhausted -> ask: complete or expand
 already terminal -> stop (done)
 inconsistent     -> recover.md
 ```
+
+A process 2 sprint loads only `process-2.md` from execution to close; the rest of this paragraph describes 7.x sprints.
 
 `review_task` validates one task's evidence and acceptance criteria; it is the route for a task-level QA request. Execution runs first: `review_task` is routed once no task is ready, in dependency order. `qa_or_close` appears only after every task has passed review or carries a disposition (at least one passed) and offers optional independent `kyro qa <scope>` certification for the complete scope; `kyro record-qa` persists its verdict, and a fresh passing one routes on to `close_sprint`. QA is resolved by the host command/skill, not as a `{{KYRO_CLI}} qa` subcommand. Whether QA is approved or the user chooses to skip it, the agent must still obtain explicit human approval before invoking `close-sprint`.
 

@@ -3,8 +3,8 @@ name: kyro-sprint-executor
 description: >
   Manual-only. Strict end-to-end Kyro sprint execution: capability handshake,
   execute every ready task (context-pack → implement → validate → record-evidence), then review
-  them in dependency order, fail-closed on missing CLI verbs, optional Kyro QA, and user-approved
-  sprint close. Invoke explicitly when executing a Kyro sprint outside the full forge workflow.
+  them in dependency order (process 2: one final review), fail-closed on missing CLI verbs, and
+  user-approved sprint close. Invoke explicitly when executing a Kyro sprint outside the full forge workflow.
 license: Apache-2.0
 metadata:
   author: synapsync
@@ -31,22 +31,19 @@ Then resolve the scope (user input or `local.json.activeScope`; ambiguous → as
 
 Use the preflight's pack; later, re-route with `{{KYRO_CLI}} context-pack --kyro-scope <scope> --json` alone. If the pack exposes a blocker with `remedyCommand`, load `sprint-forge/assets/helpers/live-work.md` from the Kyro runtime. For an already-authorized local active-plan, scope-rule, or planned-roadmap remedy, consume it with the checkout `{{KYRO_CLI}}`, run `doctor --artifacts`, then obtain a fresh pack. Discard, project-policy, authority-expanding, or ambiguous remedies still require the user. Obey `nextAction` from that fresh pack:
 
-| nextAction | Do |
-|------------|----|
-| `execute_task` | Step 2 (execute) |
-| `review_task` | Step 2 (review the routed task) |
-| `clarify` | STOP — resolve every `[NEEDS CLARIFICATION: <gap>]` with the user first; `record-evidence`/`review` refuse while markers remain (`CLARIFICATION_REQUIRED`) |
-| `plan_sprint` | Planning is not this skill's job — report and stop |
-| `qa_or_close` | See QA or close below; QA is optional, and closing still requires user approval |
-| `close_sprint` | See Sprint close below |
-| `done` | Scope complete — report and stop |
+- `clarify`: STOP — resolve every `[NEEDS CLARIFICATION: <gap>]` with the user first; `record-evidence`/`review` refuse while markers remain (`CLARIFICATION_REQUIRED`).
+- `plan_sprint`: planning is not this skill's job — report and stop.
+- `done`: scope complete — report and stop.
+- `execute_task`, `review_task`, `qa_or_close`, `close_sprint`: Step 2.
 
 Never infer routing from file presence. Never open the full `sprint.json` to route.
 
-## Step 2 — Task loop
+## Step 2 — Execute to close
 
-- **Pack has `process: 2`:** load `sprint-forge/assets/modes/process-2.md` from the Kyro runtime and follow it for execute, review, QA and close. It overrides the per-task review below: one final review, and no `pass` verdict on an ordinary task. Emergent work, rule registration and the hard rules still apply.
-- **No `process`:** load `sprint-forge/assets/modes/executor-7x.md` (task loop and corrections), then continue below.
+Load exactly one file from the Kyro runtime and follow it through the sprint close:
+
+- **Pack has `process: 2`:** `sprint-forge/assets/modes/process-2.md` — execute, one final review, close. No `pass` verdict on an ordinary task. Emergent work, rule registration and the hard rules still apply.
+- **No `process`:** `sprint-forge/assets/modes/executor-7x.md` — task loop, corrections, QA or close, close validation and close.
 
 ## Emergent work and debt
 
@@ -64,29 +61,6 @@ When the user asks to register, save, or remember a rule **with Kyro**, interpre
 5. Scope + global: run the same command with `--global` only after explicit confirmation. Kyro writes scope `sprint.json.conventions[]` and shared `project.json.conventions[]`; future `context-pack` calls inherit the global rule.
 
 Never create `RULES.md`, `rules.md`, or another rule artifact. If `rule` is missing from `capabilities`, abort and request a runtime upgrade; never hand-edit Kyro state.
-
-## QA or close
-
-When routing reports `qa_or_close`:
-
-1. Run **Close validation** (below), then verify completeness with `{{KYRO_CLI}} status full --kyro-scope <scope>` and `{{KYRO_CLI}} analyze --kyro-scope <scope>`.
-2. Ask whether to run QA or close without QA. Both initial choices are valid.
-3. QA selected: invoke the installed command/skill `kyro qa <scope>` through the host — it is not a verb for the resolved CLI binary — and follow `sprint-forge/assets/modes/qa-or-close.md`: record the verdict with `record-qa`, then handle emergent work and mandatory re-QA after a failure.
-4. Close selected: continue to Sprint close below without recording an omission.
-
-## Close validation
-
-Once per sprint, follow the runtime's `sprint-forge/assets/protocols/close-validation.md`: reconcile the sprint's changes with git (`context-pack --sprint-file`), run `validation.sprint.commands` plus applicable task-created checks and focused checks for uncovered files, broaden with reason, and record the integration status in the close note. The aggregate runs at close only when declared in `close`, escalated, or justified. A failure blocks close.
-
-After it passes, stamp the tree: `{{KYRO_CLI}} close-validation --kyro-scope <scope> --record --command "<cmd>" [--status ran|reused|deferred]`. Reuse a `validation.closeStamp` that is `valid`; when `stale`, run checks for `changedFilesSinceStamp` and record again.
-
-## Sprint close (USER GATE)
-
-When routing reports `close_sprint`, or QA-or-close has selected the close path:
-
-1. Run **Close validation** unless it already passed on this state in QA-or-close (`validation.closeStamp.status` is `valid`). Verify completeness with `{{KYRO_CLI}} status full --kyro-scope <scope>`: no unfinished task without a disposition, no missing evidence or verdicts, no unresolved critical findings.
-2. **Ask the user for explicit approval.** Closing a sprint is a lifecycle gate — never proceed past it on your own.
-3. On approval: `{{KYRO_CLI}} close-sprint --kyro-scope <scope> --yes` (non-TTY shells require `--yes`; `--dry-run` previews instead). Never null `activeSprint` by hand. Confirm the CLI reports a successful close.
 
 ## Hard rules (non-negotiable)
 

@@ -9,7 +9,7 @@ Kyro checks that you checked the right criteria — not that the code is correct
 Enforced by `kyro analyze`:
 
 - `done` tasks must have valid evidence.
-- `done` tasks must have a valid verdict.
+- `done` tasks must have a valid verdict (process 2: only `"risk": "high"` ones).
 - `pass` verdicts must include every task `acceptance_criteria` entry in `checked_criteria`. Matching is normalization-insensitive (ignores backticks, surrounding/collapsed whitespace, and case), and `kyro review` fails fast with the exact expected list when a supplied `--checked-criterion`/`--waive-criterion` matches no acceptance criterion.
 - `pass` verdicts are blocked while non-negotiable principle gates are violated.
 - Verdict timestamps must not predate evidence timestamps.
@@ -112,6 +112,8 @@ Run the union of the awaiting tasks' focused checks once on the integrated tree.
 one post-sprint independent pass verifies task criteria in dependency order and emits the sprint QA
 certification. Do not start a per-task QA mid-sprint. `record-evidence --review` is inline task
 verification, not independent QA.
+
+The rest of this section describes sprints without `process` (7.x).
 
 When every phase and emergent task is verified or disposed (at least one verified), `kyro review` routes to `qa_or_close`, not directly to close. Forge then asks whether to invoke the existing read-only `kyro qa <scope>` command/skill or close without QA.
 

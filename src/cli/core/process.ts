@@ -61,3 +61,26 @@ export function parseTaskRisk(value: unknown, field: string): 'high' | undefined
   if (value === 'high') return 'high';
   throw new KyroCoreError('INVALID_INPUT', `Lean plan "${field}" must be "high" or absent.`, 'Set "risk": "high" only for a task that needs its own review; otherwise remove the field.');
 }
+
+/**
+ * Process 2: tasks with a dependency that is not complete, however far back (an unreviewed or failed
+ * high-risk ancestor, or one reopened). Their own work does not count until it is. 7.x runs ahead.
+ */
+export function brokenFoundationIds(active: ActiveSprint): Set<string> {
+  const broken = new Set<string>();
+  if (!isProcessV2(active)) return broken;
+  const tasks = [...(active.phases ?? []).flatMap((phase) => phase.tasks ?? []), ...(active.emergentTasks ?? [])];
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const task of tasks) {
+      if (broken.has(task.id)) continue;
+      const unmet = (task.depends_on ?? []).some((id) => {
+        const dependency = byId.get(id);
+        return !dependency || broken.has(id) || !isTaskComplete(active, dependency);
+      });
+      if (unmet) { broken.add(task.id); changed = true; }
+    }
+  }
+  return broken;
+}

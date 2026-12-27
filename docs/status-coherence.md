@@ -95,7 +95,7 @@ The maker/checker gate (`docs/maker-checker.md`) is instruction-owned for markin
 tool-owned for writing its verdict. To stop review debt from accumulating unseen until close,
 `context-pack` surfaces it on every pull:
 
-- `reviewPending`: ids of `done` tasks (phase and emergent) that lack a `pass` verdict.
+- `reviewPending`: ids of `done` tasks (phase and emergent) that still owe their own review: in 7.x, any without a current `pass`; in process 2, only `"risk": "high"` ones (the rest wait for the final review).
 - `nextTaskReview`: for a task pack, the task's status, whether it has a pass verdict, and the checker
   findings scoped to it.
 
@@ -105,7 +105,7 @@ The review gate blocks only on checker findings **scoped to the task under revie
 set. This makes accumulated review debt payable one task at a time: if `T1.1`, `T1.2`, `T2.1` are all
 `done` without verdicts, you can `kyro review T1.1`, then `T1.2`, and so on, prerequisites first (a
 pass needs verified `depends_on` tasks). `kyro analyze` keeps the
-global view and `close-sprint` still blocks on it, so nothing ships un-reviewed.
+global view and `close-sprint` still blocks on it. A process 2 close instead needs the final review or a recorded waiver.
 
 ## Waiving an obsoleted criterion
 

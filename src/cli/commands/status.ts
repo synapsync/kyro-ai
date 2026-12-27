@@ -6,9 +6,9 @@ import { unregisteredScopeFolders } from '../core/scopes';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, deriveScopeStatus, executionByTaskId, isTaskVerifiedComplete, taskExecutionInfo } from '../core/status';
 import { describeProof, localEvidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
-import { isProcessV2, isSatisfiedForFinalReview } from '../core/process';
+import { brokenFoundationIds, isProcessV2, isSatisfiedForFinalReview } from '../core/process';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
-import { KyroCoreError } from '../core/errors';
+import { foldDeep, KyroCoreError } from '../core/errors';
 import { flag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
 import { deriveScopeVerificationState } from '../remediation/plan';
 import { detectProjectStateBootstrapNeed, readProjectState } from '../state';
@@ -172,20 +172,20 @@ export function runStatusCommand(args: string[]): void {
   if (options.mode === STATUS_MODE.DEBT) {
     const report = buildDebtStatusReport(scope, sprint);
     if (options.json) console.log(JSON.stringify(report, null, 2));
-    else printDebtStatus(report);
+    else printDebtStatus(foldDeep(report));
     return;
   }
 
   if (options.mode === STATUS_MODE.FULL) {
     const report = buildFullStatusReport(scope, sprint);
     if (options.json) console.log(JSON.stringify(report, null, 2));
-    else printFullStatus(report);
+    else printFullStatus(foldDeep(report));
     return;
   }
 
   const report = buildBriefStatusReport(scope, sprint);
   if (options.json) console.log(JSON.stringify(report, null, 2));
-  else printBriefStatus(report);
+  else printBriefStatus(foldDeep(report));
 }
 
 interface StatusParseState extends StatusCommandOptions { explicitMode: boolean }
@@ -366,6 +366,7 @@ function collectSprintTasks(activeSprint: ActiveSprint | null): Task[] {
 
 function countTasksByStatus(tasks: Task[], sprint: SprintFile): TaskSummary {
   const dispositions: DispositionSummary = { deferred: 0, blocked: 0, superseded: 0, cancelled: 0 };
+  const broken = sprint.activeSprint ? brokenFoundationIds(sprint.activeSprint) : new Set<string>();
   for (const task of tasks) {
     if (task.disposition) dispositions[task.disposition.kind] += 1;
   }
@@ -377,7 +378,7 @@ function countTasksByStatus(tasks: Task[], sprint: SprintFile): TaskSummary {
     done: tasks.filter((task) => task.status === 'done').length,
     verified: tasks.filter((task) => isTaskVerifiedComplete(task) && !hasStaleReview(sprint, task)).length,
     ...(isProcessV2(sprint.activeSprint)
-      ? { forFinalReview: tasks.filter((task) => isSatisfiedForFinalReview(sprint.activeSprint, task)).length }
+      ? { forFinalReview: tasks.filter((task) => isSatisfiedForFinalReview(sprint.activeSprint, task) && !broken.has(task.id)).length }
       : {}),
     dispositions,
   };

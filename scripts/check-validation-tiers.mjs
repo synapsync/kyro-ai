@@ -456,7 +456,7 @@ check('policy consumers reference the validation protocol; executor close paths 
     [`${base}delegates/checker.md`]: '../protocols/validation.md',
     [`${base}helpers/reviewer.md`]: '../protocols/validation.md',
     'agents/orchestrator.md': 'assets/protocols/validation.md',
-    'internal/skills/kyro-sprint-executor/SKILL.md': 'sprint-forge/assets/protocols/close-validation.md',
+    [`${base}modes/executor-7x.md`]: 'sprint-forge/assets/protocols/close-validation.md',
   };
   for (const [path, ref] of Object.entries(consumers)) assert(read(path).includes(ref), `${path} must reference ${ref}`);
   const protocol = read(`${base}protocols/validation.md`);
@@ -471,10 +471,11 @@ check('policy consumers reference the validation protocol; executor close paths 
   assert(!/aggregate suite\)? passes|npm run check/.test(generator) && generator.includes('Proportional close validation'), 'sprint-generator DoD template must not require the aggregate');
   const docs = read('docs/validation-tiers.md');
   assert(!docs.includes('Scope packs return only `close`') && !docs.includes('close validation uses the project\'s full check') && docs.includes('Proportional to the sprint\'s change'), 'docs must describe proportional close');
-  const executor = read('internal/skills/kyro-sprint-executor/SKILL.md');
+  const executor = read(`${base}modes/executor-7x.md`);
   assert(executor.includes('## Close validation') && executor.includes('--sprint-file') && executor.includes('integration status'), 'executor must define proportional close validation');
   const qa = executor.slice(executor.indexOf('## QA or close'), executor.indexOf('## Close validation'));
-  const close = executor.slice(executor.indexOf('## Sprint close'), executor.indexOf('## Hard rules'));
+  const close = executor.slice(executor.indexOf('## Sprint close'));
+  assert(executor.indexOf('## QA or close') >= 0 && executor.indexOf('## Sprint close') >= 0, 'executor must keep both close sections');
   assert(qa.includes('**Close validation**') && close.includes('**Close validation**'), 'both executor close paths must run close validation');
 });
 

@@ -2,7 +2,7 @@ import { applyPlan, printPlan } from '../fs';
 import { sprintJsonPath } from '../artifacts/paths';
 import { loadScopeSprint, verifyWrittenSprint } from '../artifacts/load-sprint';
 import { setCliMachineResult } from '../core/cli-envelope';
-import { KyroCoreError } from '../core/errors';
+import { KyroCoreError, oneLine } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
 import { auditTargetDigest, captureContentTreeDigest, sprintDigest } from '../core/qa-state';
 import { resolveScope } from '../core/scope-resolution';
@@ -11,7 +11,7 @@ import { emitBlockedReason, emitToolCommandRun } from '../core/trace';
 import { evaluateGuard, makerCheckerPolicy } from '../core/policy';
 import { isProcessV2 } from '../core/process';
 import { RESULTS_SHAPE, assertSeparateReviewer, assertVerdictMatches, parseReviewer, readReviewResults, reviewGaps } from '../core/final-review';
-import { buildReviewPlanForSprint } from './review';
+import { buildNextTaskBrief, buildReviewPlanForSprint, printNextTaskBrief } from './review';
 import { printCommandHelp } from '../help';
 import { readProjectState } from '../state';
 import { QA_VERDICTS } from '../types';
@@ -94,14 +94,17 @@ function runRecord(args: RecordQaArgs): void {
   const reopened = reopenNotMet(scope, sprint, results ?? [], by);
   const next = withQa(scope, reopened.sprint, record, verdict, `Sprint QA recorded as ${verdict} by ${by}.`, record.recordedAt);
   const done = [`QA verdict ${verdict} recorded for ${scope}${reviewer ? ` (${reviewer} review)` : ''}. Next action: ${next.handoff.nextAction}.`];
-  if (reopened.taskIds.length > 0) done.push(`Reopened (not_met): ${reopened.taskIds.join(', ')}.${reopened.dependants.length > 0 ? ` Dependants to re-check: ${reopened.dependants.join(', ')}.` : ''}`);
+  if (reopened.taskIds.length > 0) done.push(`Reopened (not_met): ${reopened.taskIds.join(', ')}. Fix and record them again; add no new task for these.${reopened.dependants.length > 0 ? ` Dependants, judged again by the next review: ${reopened.dependants.join(', ')}.` : ''}`);
+  for (const item of (results ?? []).filter((entry) => entry.result === 'not_met')) done.push(`Not met: ${item.id} (${item.criterion}) — ${item.reference}`);
   for (const gap of reviewGaps(results ?? [])) done.push(`Not verifiable: ${gap.id} (${gap.criterion}) — ${gap.reference}`);
-  if (tree === null) done.push('Note: no git content tree could be captured, so later code changes cannot stale this verdict.');
+  if (tree === null) done.push('Code tree unverifiable: no git content tree could be captured, so later code changes cannot stale this verdict.');
+  const nextTask = finalReview ? buildNextTaskBrief(next) : null;
   writeQaTransition(scope, args.dryRun, next, {
     title: `Record ${verdict} QA verdict for scope ${scope}`,
     trace: { action: 'record', verdict, auditTarget: target },
     data: { ...record, auditTarget: target, ...(results ? { reopenedTaskIds: reopened.taskIds, dependantTaskIds: reopened.dependants } : {}) },
     done,
+    nextTask,
     advise: !finalReview,
   });
 }
@@ -241,6 +244,8 @@ interface QaWrite {
   data: Record<string, unknown>;
   /** Lines printed once the write is verified. */
   done: string[];
+  /** Process 2: the reopened task to work next, so no context-pack call is needed. */
+  nextTask?: ReturnType<typeof buildNextTaskBrief>;
   /** 7.x sprints only: an older runtime cannot complete a process-2 sprint at all. */
   advise?: boolean;
 }
@@ -261,6 +266,7 @@ function writeQaTransition(scope: string, dryRun: boolean, next: SprintFile, wri
     scope,
     action: write.trace.action,
     ...write.data,
+    ...(write.nextTask ? { nextTask: write.nextTask } : {}),
     nextAction: next.handoff.nextAction,
     nextTaskId: next.handoff.nextTaskId,
     affectedFiles: dryRun ? [] : [path],
@@ -268,7 +274,10 @@ function writeQaTransition(scope: string, dryRun: boolean, next: SprintFile, wri
     warnings: advisory ? [advisory] : [],
   });
   if (dryRun) console.log('Dry run complete. No files changed.');
-  else for (const line of write.done) console.log(line);
+  else {
+    for (const line of write.done) console.log(oneLine(line));
+    printNextTaskBrief(write.nextTask ?? null);
+  }
   if (advisory) console.log(`⚠ ${advisory}`);
 }
 

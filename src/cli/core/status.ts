@@ -1,7 +1,7 @@
 import type { ActiveSprint, Handoff, HandoffBlocker, Phase, QaStatus, SprintFile, Task, TaskBlockReason, TaskExecutionInfo, TaskExecutionState } from '../types';
 import type { KyroScopeStatus } from '../artifacts/schema';
 import { hasStaleReview } from './review-material';
-import { isProcessV2, isSatisfiedForFinalReview, isTaskComplete } from './process';
+import { brokenFoundationIds, isProcessV2, isSatisfiedForFinalReview, isTaskComplete } from './process';
 
 /**
  * Pure lifecycle-status derivation. These functions compute the *truth* of a phase/sprint/scope from
@@ -109,6 +109,12 @@ export function taskExecutionInfo(sprint: SprintFile): TaskExecutionInfo[] {
       const state = isFreshlyVerified(sprint, task) ? 'verified'
         : isSatisfiedForFinalReview(active, task) ? 'satisfied' : 'awaiting_review';
       info = { taskId: task.id, state, blockedByTaskIds: [], blockReason: null };
+      // Process 2: finished work on an unsettled dependency does not count until the dependency does.
+      if (isProcessV2(active) && isSettledState(state)) {
+        const gate = dependencyGate(task);
+        if (gate.blockedBy.size > 0) info = { taskId: task.id, state: 'blocked', blockedByTaskIds: [...gate.blockedBy].sort(), blockReason: gate.terminal ? 'terminal_dependency' : 'blocked_dependency' };
+        else if (gate.waiting) info = { taskId: task.id, state: 'waiting_on_dependency', blockedByTaskIds: [], blockReason: null };
+      }
     } else {
       const gate = dependencyGate(task);
       if (gate.blockedBy.size > 0) {
@@ -171,10 +177,9 @@ export function executedDownstreamTaskIds(sprint: SprintFile, taskId: string): s
     }
   }
   const states = executionByTaskId(sprint);
-  return tasks.filter((task) => {
-    const state = states.get(task.id)?.state;
-    return task.id !== taskId && reached.has(task.id) && (isSettledState(state) || state === 'awaiting_review');
-  }).map((task) => task.id);
+  return tasks.filter((task) => task.id !== taskId && reached.has(task.id)
+    && (states.get(task.id)?.state === 'awaiting_review' || (task.status === 'done' && !task.disposition)))
+    .map((task) => task.id);
 }
 
 /** Every task verified or disposed, with at least one verified: the QA-or-close decision point. */
@@ -286,7 +291,8 @@ export function normalizeStoredPhaseStatus(stored: string): DerivedPhaseStatus |
 
 /** Unfinished tasks that still lack a typed disposition — close must refuse these. */
 export function undisposedCloseTasks(active: ActiveSprint): Task[] {
-  return collectSprintTasks(active).filter((task) => !isTaskComplete(active, task) && !task.disposition);
+  const broken = brokenFoundationIds(active);
+  return collectSprintTasks(active).filter((task) => (broken.has(task.id) || !isTaskComplete(active, task)) && !task.disposition);
 }
 
 export function disposedCloseTasks(active: ActiveSprint): Task[] {
@@ -296,6 +302,7 @@ export function disposedCloseTasks(active: ActiveSprint): Task[] {
 /** Sprint-level close class. Callers still refuse undisposed tasks before persisting. */
 export function deriveSprintCloseOutcomeClass(active: ActiveSprint): 'completed' | 'partial' {
   const tasks = collectSprintTasks(active);
-  if (tasks.length === 0 || tasks.every((task) => isTaskComplete(active, task))) return 'completed';
+  const broken = brokenFoundationIds(active);
+  if (tasks.length === 0 || tasks.every((task) => !broken.has(task.id) && isTaskComplete(active, task))) return 'completed';
   return 'partial';
 }

@@ -26,6 +26,10 @@ export interface SprintCloseInputs {
 export interface CloseReportedVerification {
   recordedAt: string;
   commands: string[];
+  /** Present when nothing ties the record to a code tree (no git or commit). */
+  tree?: 'unverifiable';
+  /** Run by `kyro verify --final`, but on a tree that could not be captured. */
+  executed?: true;
 }
 
 export interface SprintClosePaths {

@@ -36,6 +36,8 @@ export interface NextTaskReview {
   status: TaskStatus;
   hasPassVerdict: boolean;
   checkerFindings: string[];
+  /** Process 2: why a failed review reopened the task. */
+  reviewFindings?: string[];
 }
 
 /** Copy-paste CLI recipe for the current handoff (context-pack agent UX). */
@@ -128,6 +130,8 @@ export interface CloseValidationStampView {
   note: string | null;
   changedFilesSinceStamp: string[];
   reason: string | null;
+  /** Recorded without a verifiable code tree (process 2); `status` is then `unavailable`. */
+  treeless?: true;
   /** `executed` only for a stamp written by `kyro verify --final`; absent without a readable stamp. */
   proof?: EvidenceProofKind;
   /** The executed receipts have no record in this machine's ledger. */
@@ -195,7 +199,7 @@ export interface ContextPackOutput {
   process?: 2;
   reviewPending: string[];
   /** Process 2, scope packs of a closable sprint: what the one final review must answer. */
-  finalReview?: { target: string; reviewer: string[]; results: string; tasks: Array<Record<string, unknown>> };
+  finalReview?: { target: string; startCommit: string | null; reviewer: string[]; results: string; tasks: Array<Record<string, unknown>> };
   nextTaskReview: NextTaskReview | null;
   conventions: ContextPackConvention[];
   adrs: ContextPackAdr[];

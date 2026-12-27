@@ -3,7 +3,7 @@ import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import type { Stats } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from './digest';
-import { KyroCoreError } from './errors';
+import { KyroCoreError, oneLine } from './errors';
 import { isKyroManagedPath, readGitHead, runGit } from './git-capture';
 import { reviewedMaterialDigest } from './review-material';
 import { collectSprintTasks, isPassingQaStatus, isSprintClosable } from './status';
@@ -259,14 +259,14 @@ export function inspectSprintQa(scope: string, sprint: SprintFile, cwd = process
 
 /** The one-line QA state shown by status and context-pack text output. */
 export function describeQaState(qa: QaEvaluation): string {
-  if (qa.status === 'waived') return `waived by ${qa.by} (not reviewed): ${qa.waivedReason}${qa.tree === 'unverifiable' ? ' (code tree unverifiable)' : ''}`;
-  if (qa.reviewer && (qa.status === 'approved' || qa.status === 'approved_with_notes')) {
-    return `${qa.status} (${qa.reviewer} review)${qa.tree === 'unverifiable' ? ' (code tree unverifiable)' : ''}`;
-  }
+  const unverifiable = qa.status !== 'not_run' && qa.tree === 'unverifiable' ? ' (code tree unverifiable)' : '';
+  if (qa.status === 'waived') return oneLine(`waived by ${qa.by} (not reviewed): ${qa.waivedReason}${unverifiable}`);
+  // Process 2 records say who reviewed, whatever the outcome.
+  const reviewer = qa.reviewer ? ` (${qa.reviewer} review)` : '';
   if (qa.status === 'stale') {
-    if (qa.tree !== 'unverifiable' || !qa.staleBecause.includes('tree')) return 'stale (code/contract changed since approval) — re-run QA';
-    return `stale (${qa.staleBecause.includes('sprint') ? 'contract changed, ' : ''}code tree unverifiable) — re-run QA`;
+    if (qa.tree !== 'unverifiable' || !qa.staleBecause.includes('tree')) return `stale (code/contract changed since approval)${reviewer} — re-run QA`;
+    return `stale (${qa.staleBecause.includes('sprint') ? 'contract changed, ' : ''}code tree unverifiable)${reviewer} — re-run QA`;
   }
-  if (qa.status === 'changes_required' || qa.status === 'rejected') return `${qa.status} — re-QA required`;
-  return qa.status !== 'not_run' && qa.tree === 'unverifiable' ? `${qa.status} (code tree unverifiable)` : qa.status;
+  if (qa.status === 'changes_required' || qa.status === 'rejected') return `${qa.status}${reviewer} — re-QA required${reviewer ? unverifiable : ''}`;
+  return `${qa.status}${reviewer}${unverifiable}`;
 }

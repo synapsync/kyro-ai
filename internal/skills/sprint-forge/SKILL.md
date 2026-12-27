@@ -115,7 +115,7 @@ For explicit debt acceptance/recovery, follow `commands/forge.md`: `scope comple
 | `await_scope_completion` | Ask: complete the finished scope, or explicitly expand it. Complete → `scope complete`; expand → then route as `plan_sprint`. |
 | `execute_task` | `modes/SPRINT.md`, `modes/execute-task.md` |
 | `review_task` | `modes/SPRINT.md`, `modes/review-task.md`, `helpers/reviewer.md` |
-| `qa_or_close` | `modes/SPRINT.md`, `modes/qa-or-close.md` — ask whether to run `kyro qa <scope>` or close without QA |
+| `qa_or_close` | `modes/SPRINT.md`, `modes/qa-or-close.md` — 7.x: ask whether to run `kyro qa <scope>` or close without QA |
 | `close_sprint` | `modes/SPRINT.md`, `modes/close-sprint.md`, `helpers/debt-tracker.md` + `helpers/learner.md` as needed |
 | `done` | Stop — already complete or retired. No work mode. |
 | status report | `modes/STATUS.md` |

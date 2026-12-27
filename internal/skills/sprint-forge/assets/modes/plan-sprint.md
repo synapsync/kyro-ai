@@ -29,7 +29,7 @@ Task criteria = behavior + a focused check (`validation.task`). Task `acceptance
 
 ## Process 2
 
-`plan` creates a process 2 sprint: continue with `process-2.md`. Set `"risk": "high"` only on a task that needs its own review before dependants start (security, data loss, migration).
+`plan` creates one: continue with `process-2.md`. Set `"risk": "high"` only where dependants must wait for its own review (security, data loss, migration).
 
 ## Apply through the CLI
 

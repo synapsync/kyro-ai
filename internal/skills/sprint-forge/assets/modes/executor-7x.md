@@ -1,13 +1,13 @@
 # Executor task loop — sprints without `process` (7.x)
 
-Loaded by `kyro-sprint-executor` only when the pack has no `process`. Stage numbers below are this file's.
+For `kyro-sprint-executor` packs with no `process`.
 
 ## Step 2 — Task loop (repeat until routing leaves `execute_task`/`review_task`)
 
-Routing executes every ready task first (stages 1–4; a `done` task already satisfies `depends_on`), then reviews in dependency order (stage 5). Do not stop for review or QA between tasks.
+Routing executes every ready task first (stages 1–4; a `done` task already satisfies `depends_on`), then reviews in dependency order (stage 5). Do not stop between tasks.
 
 1. **Pack**: `{{KYRO_CLI}} context-pack --kyro-scope <scope> --task --json` — the task is self-contained (`taskDescription`, `taskFiles`, `taskContext`, `taskAcceptanceCriteria`, `conventions`). Respect `depends_on`.
-2. **Implement**: the smallest coherent change that satisfies the acceptance criteria, following the pack's conventions. Do not invent project patterns without justification.
+2. **Implement**: the smallest coherent change that satisfies the acceptance criteria, following the pack's conventions. Invent no unjustified patterns.
 3. **Validate** per the runtime's `sprint-forge/assets/protocols/validation.md`: focused by default (`validation.task` plus checks for `validation.uncoveredFiles`); broaden only with a stated reason; avoid redundant aggregate runs. Cap searches (`-l`, `-m N`, `| head`, or a path).
 4. **Record evidence** (maker):
    `{{KYRO_CLI}} record-evidence <task-id> --kyro-scope <scope> --summary "..." --validation "<check>" [--validation ...] [--file <path> ...] [--notes "..."]`
@@ -26,4 +26,31 @@ Routing executes every ready task first (stages 1–4; a `done` task already sat
 
 - An implementation defect in an existing active task uses `review --verdict fail`, then the normal task loop on the same ID. `done` is not immutable while the sprint is still active.
 - A definition change uses the existing `plan --update-active` operation. Load `sprint-forge/assets/helpers/live-work.md` and then `sprint-forge/assets/helpers/active-plan-update.md` from the Kyro runtime for the authority decision and exact input/preview/digest/apply protocol; an explicit planning update may inspect the full sprint but only edits a temporary input file. Never hand-edit managed state. Unknown option → stop and request a runtime upgrade.
-- Closed/shipped/archived tasks stay immutable even under a reopened scope. Stop and explain the closed parent. Repeat affected prior QA when applicable; do not introduce optional certification merely because a task changed.
+- Closed/shipped/archived tasks stay immutable even under a reopened scope. Stop and explain the closed parent. Repeat affected prior QA; add no optional certification just because a task changed.
+
+## Route after the task loop
+
+`qa_or_close`: **QA or close** (QA is optional; closing needs approval). `close_sprint`: **Sprint close**.
+
+## QA or close
+
+When routing reports `qa_or_close`:
+
+1. Run **Close validation** (below), then verify completeness with `{{KYRO_CLI}} status full --kyro-scope <scope>` and `{{KYRO_CLI}} analyze --kyro-scope <scope>`.
+2. Ask: run QA, or close without it? Both are valid.
+3. QA selected: invoke the installed command/skill `kyro qa <scope>` through the host — it is not a verb for the resolved CLI binary — and follow `sprint-forge/assets/modes/qa-or-close.md`: record the verdict with `record-qa`, then handle emergent work and mandatory re-QA after a failure.
+4. Close selected: go to Sprint close; record no omission.
+
+## Close validation
+
+Once per sprint, follow the runtime's `sprint-forge/assets/protocols/close-validation.md`: reconcile the sprint's changes with git (`context-pack --sprint-file`), run `validation.sprint.commands` plus applicable task-created checks and focused checks for uncovered files, broaden with reason, and record the integration status in the close note. The aggregate runs at close only when declared in `close`, escalated, or justified. A failure blocks close.
+
+After it passes, stamp the tree: `{{KYRO_CLI}} close-validation --kyro-scope <scope> --record --command "<cmd>" [--status ran|reused|deferred]`. Reuse a `validation.closeStamp` that is `valid`; when `stale`, run checks for `changedFilesSinceStamp` and record again.
+
+## Sprint close (USER GATE)
+
+When routing reports `close_sprint`, or QA-or-close has selected the close path:
+
+1. Run **Close validation** unless it already passed on this state in QA-or-close (`validation.closeStamp.status` is `valid`). Verify completeness with `{{KYRO_CLI}} status full --kyro-scope <scope>`: no unfinished task without a disposition, no missing evidence or verdicts, no unresolved critical findings.
+2. **Ask the user for explicit approval.** It is a lifecycle gate.
+3. On approval: `{{KYRO_CLI}} close-sprint --kyro-scope <scope> --yes` (non-TTY shells require `--yes`; `--dry-run` previews instead). Never null `activeSprint` by hand. Confirm the CLI reports a successful close.

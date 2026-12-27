@@ -233,6 +233,8 @@ export interface TaskVerdict {
   requestDigest?: string;
   /** Canonical digest of the evidence and task material checked by this verdict. */
   reviewedMaterialDigest?: string;
+  /** Process 2, fail only: the code tree that failed. */
+  failedTreeDigest?: string | null;
 }
 
 export interface SpecRequirement {

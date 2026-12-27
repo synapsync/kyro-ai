@@ -111,3 +111,16 @@ export function describeWriteFailure(error: unknown): KyroCoreError | null {
       : "Kyro needs write access under .agents/kyro but the path is read-only for this process (EROFS/EACCES). On sandboxed agents (Codex/OpenCode) re-run the command with write access to the project's .agents/kyro directory.";
   return new KyroCoreError('WRITE_NOT_PERMITTED', message, remedy);
 }
+
+/** Line breaks in stored free text are folded before a human reads it, so it cannot pose as Kyro's own output. */
+export function oneLine(value: string): string {
+  return value.replace(/[\r\n\u2028\u2029]+/g, ' ');
+}
+
+/** `value` with every string folded; for text renderers, never for stored or JSON output. */
+export function foldDeep<T>(value: T): T {
+  if (typeof value === 'string') return oneLine(value) as T;
+  if (Array.isArray(value)) return value.map(foldDeep) as T;
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, foldDeep(item)])) as T;
+}
