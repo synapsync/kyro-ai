@@ -30,6 +30,8 @@ Levels:
 - `confirm`: the operation requires explicit confirmation (`--yes` for CLI, `confirm: true` for MCP tools).
 - `blocked`: the operation is refused before writes.
 
+`waive_final_review` (default `confirm`) covers closing a process 2 sprint without its final review. `blocked` refuses both the waiver and a close that relies on one. `confirm` records an explicit `--yes`; it does not prove a human typed it.
+
 ## Fail-safe merge
 
 Workspace policy cannot silently weaken the default. The effective level is the stricter of default and override. `allow[]` can only downgrade a `blocked` operation to `confirm`; it cannot remove confirmation or tool ownership.

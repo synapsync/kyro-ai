@@ -7,6 +7,7 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asSevenX } from './lib/legacy-sprint.mjs';
 const repo = resolve(fileURLToPath(import.meta.url), '../..');
 const cli = join(repo, 'dist/cli.js');
 const require = createRequire(import.meta.url);
@@ -138,6 +139,7 @@ for (const version of ['4.48.0', '4.48.1']) {
       }] }], definitionOfDone: ['Follow-up verified.'], scenarios: [],
     });
     success(root, ['plan', '--from', plan, '--kyro-scope', 'demo']);
+    asSevenX(root, 'demo');
     assert(json(join(root, scopePath)).activeSprint.n === 2, 'Historical planning gate rejected expansion');
     success(root, ['record-evidence', 'T2.1', '--kyro-scope', 'demo', '--summary', 'Follow-up delivered.', '--validation', 'compatibility test', '--file', 'src/follow-up.ts']);
     success(root, ['review', 'T2.1', '--kyro-scope', 'demo', '--verdict', 'pass', '--yes']);

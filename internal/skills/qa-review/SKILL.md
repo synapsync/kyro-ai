@@ -10,7 +10,7 @@ metadata:
 
 # Senior QA Certification
 
-Certify a scope or change against its contract, strictly and pragmatically. Never invent evidence or claim to have reviewed what you did not read. State what could not be verified; if it is essential to approval, the verdict is `CHANGES REQUIRED`.
+Certify against the contract. Never invent evidence or claim to have reviewed what you did not read. State what could not be verified; if it is essential to approval, the verdict is `CHANGES REQUIRED`.
 
 ## 1. Strict read-only rule (non-negotiable)
 
@@ -79,4 +79,4 @@ Audit target: <qa.auditTarget>
 Record: `{{KYRO_CLI}} record-qa --kyro-scope <scope> --verdict <approved|approved_with_notes|changes_required|rejected> --target <qa.auditTarget> --by <actor>`
 ```
 
-Omit both lines when the pack has no `qa`. Always print this full report first. Standalone `/kyro:qa` then asks before running the record command; inside `/kyro:forge` (`qa_or_close`), continue immediately to `qa-or-close.md`.
+With `process: 2`, answer every `finalReview` criterion and add `--reviewer independent|same_session --results <file>`. Omit both lines when the pack has no `qa`. Print the full report first. Standalone, ask before recording; inside `/kyro:forge`, continue immediately.

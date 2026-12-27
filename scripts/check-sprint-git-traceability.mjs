@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, ut
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { asSevenX } from './lib/legacy-sprint.mjs';
 
 const repo = resolve(fileURLToPath(import.meta.url), '../..');
 const cli = resolve(repo, 'dist/cli.js');
@@ -256,6 +257,7 @@ try {
     const result = runCli(root, 'plan', '--from', join(root, '.home', `sprint-${n}.json`), '--kyro-scope', 'demo');
     if (result.status !== 0) throw new Error(`plan sprint ${n} failed: ${result.stdout}${result.stderr}`);
     lastPlanOutput = result.stdout;
+    asSevenX(root, 'demo');
     return JSON.parse(readFileSync(join(root, '.agents/kyro/scopes/demo/sprint.json'), 'utf8'));
   };
 

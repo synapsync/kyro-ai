@@ -6,12 +6,16 @@ import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
 import { auditTargetDigest, captureContentTreeDigest, sprintDigest } from '../core/qa-state';
 import { resolveScope } from '../core/scope-resolution';
-import { deriveLiveWorkHandoff, isPassingQaStatus, isSprintClosable, taskExecutionInfo } from '../core/status';
-import { emitToolCommandRun } from '../core/trace';
+import { deriveLiveWorkHandoff, executedDownstreamTaskIds, isPassingQaStatus, isSettledState, isSprintClosable, taskExecutionInfo } from '../core/status';
+import { emitBlockedReason, emitToolCommandRun } from '../core/trace';
+import { evaluateGuard, makerCheckerPolicy } from '../core/policy';
+import { isProcessV2 } from '../core/process';
+import { RESULTS_SHAPE, assertSeparateReviewer, assertVerdictMatches, parseReviewer, readReviewResults, reviewGaps } from '../core/final-review';
+import { buildReviewPlanForSprint } from './review';
 import { printCommandHelp } from '../help';
 import { readProjectState } from '../state';
 import { QA_VERDICTS } from '../types';
-import type { ActiveSprintQaRecord, OperationPlan, QaStatus, QaVerdict, SprintFile } from '../types';
+import type { ActiveSprintQaRecord, FinalReviewResult, OperationPlan, QaStatus, QaVerdict, SprintFile } from '../types';
 import { compareSemverLike } from './doctor';
 
 /** First release that gates close on `activeSprint.qa`; older runtimes ignore the field. */
@@ -24,6 +28,10 @@ interface RecordQaArgs {
   by: string | null;
   note: string | null;
   clear: boolean;
+  /** Process 2 only: absent unless the flag is passed. */
+  waive?: true;
+  results?: string;
+  reviewer?: string;
   reason: string | null;
   yes: boolean;
   dryRun: boolean;
@@ -41,11 +49,12 @@ export function runRecordQaCommand(rawArgs: string[]): void {
     return;
   }
   if (args.clear) runClear(args);
+  else if (args.waive) runWaive(args);
   else runRecord(args);
 }
 
 function runRecord(args: RecordQaArgs): void {
-  if (args.reason !== null || args.yes) throw invalidInput('--reason and --yes apply only to --clear.', 'Drop them, or add --clear to remove a passing verdict.');
+  if (args.reason !== null || args.yes) throw invalidInput('--reason and --yes apply only to --clear and --waive.', 'Drop them, or add --clear to remove a passing verdict.');
   const verdict = parseQaVerdict(args.verdict);
   const target = args.target?.trim() ?? '';
   if (!/^[a-f0-9]{64}$/.test(target)) throw invalidInput('--target must be the lowercase sha256 audit target.', 'Pass qa.auditTarget from the kyro context-pack --json read before the audit.');
@@ -54,14 +63,12 @@ function runRecord(args: RecordQaArgs): void {
 
   const scope = resolveScope(args.scope);
   const sprint = loadActiveSprint(scope);
-  if (!isSprintClosable(sprint)) {
-    const open = taskExecutionInfo(sprint).filter((info) => info.state !== 'verified' && info.state !== 'disposed');
-    throw new KyroCoreError(
-      'QA_PRECONDITION',
-      `Cannot record QA for ${scope}: every task must be verified or disposed, with at least one verified. ${open.length > 0 ? `Open: ${open.map((info) => `${info.taskId} (${info.state})`).join(', ')}.` : 'No task is verified.'}`,
-      `Finish the routed work (kyro context-pack --kyro-scope ${scope} --json), then audit that state and record the verdict.`,
-    );
-  }
+  const active = sprint.activeSprint!;
+  const finalReview = isProcessV2(active);
+  if (!finalReview && (args.results !== undefined || args.reviewer !== undefined)) throw invalidInput('--results and --reviewer apply only to a process-2 sprint.', 'This sprint keeps 7.x rules; record the verdict without them.');
+  const reviewer = finalReview ? parseReviewer(args.reviewer ?? null) : null;
+  if (finalReview && args.results === undefined) throw invalidInput('--results <file> is required: the final review answers every acceptance criterion.', `The file is ${RESULTS_SHAPE}; the ids are in kyro context-pack --kyro-scope ${scope} --json (finalReview).`);
+  assertReadyForReview(scope, sprint);
   const contract = sprintDigest(scope, sprint);
   const tree = captureContentTreeDigest();
   if (auditTargetDigest(contract, tree) !== target) {
@@ -71,6 +78,9 @@ function runRecord(args: RecordQaArgs): void {
       `Re-run QA on the current state and record it with the qa.auditTarget from kyro context-pack --kyro-scope ${scope} --json. Never record a verdict for a state that was not audited.`,
     );
   }
+  const results = finalReview ? readReviewResults(args.results!, active) : null;
+  if (results) assertVerdictMatches(verdict, results);
+  if (reviewer && makerCheckerPolicy().requireSeparateChecker) assertSeparateReviewer(active, reviewer, by);
   const record: ActiveSprintQaRecord = {
     schemaVersion: 1,
     verdict,
@@ -79,21 +89,95 @@ function runRecord(args: RecordQaArgs): void {
     sprintDigest: contract,
     treeDigest: tree,
     note: args.note?.trim() || null,
+    ...(results && reviewer ? { reviewer, criteria: results } : {}),
   };
-  const next = withQa(scope, sprint, record, verdict, `Sprint QA recorded as ${verdict} by ${by}.`, record.recordedAt);
-  const done = [`QA verdict ${verdict} recorded for ${scope}. Next action: ${next.handoff.nextAction}.`];
+  const reopened = reopenNotMet(scope, sprint, results ?? [], by);
+  const next = withQa(scope, reopened.sprint, record, verdict, `Sprint QA recorded as ${verdict} by ${by}.`, record.recordedAt);
+  const done = [`QA verdict ${verdict} recorded for ${scope}${reviewer ? ` (${reviewer} review)` : ''}. Next action: ${next.handoff.nextAction}.`];
+  if (reopened.taskIds.length > 0) done.push(`Reopened (not_met): ${reopened.taskIds.join(', ')}.${reopened.dependants.length > 0 ? ` Dependants to re-check: ${reopened.dependants.join(', ')}.` : ''}`);
+  for (const gap of reviewGaps(results ?? [])) done.push(`Not verifiable: ${gap.id} (${gap.criterion}) — ${gap.reference}`);
   if (tree === null) done.push('Note: no git content tree could be captured, so later code changes cannot stale this verdict.');
   writeQaTransition(scope, args.dryRun, next, {
     title: `Record ${verdict} QA verdict for scope ${scope}`,
     trace: { action: 'record', verdict, auditTarget: target },
-    data: { ...record, auditTarget: target },
+    data: { ...record, auditTarget: target, ...(results ? { reopenedTaskIds: reopened.taskIds, dependantTaskIds: reopened.dependants } : {}) },
     done,
+    advise: !finalReview,
+  });
+}
+
+/** Every task must be done with (reviewed, waiting for this review, or disposed) before it is judged. */
+function assertReadyForReview(scope: string, sprint: SprintFile): void {
+  if (isSprintClosable(sprint)) return;
+  const open = taskExecutionInfo(sprint).filter((info) => !isSettledState(info.state) && info.state !== 'disposed');
+  throw new KyroCoreError(
+    'QA_PRECONDITION',
+    `Cannot record QA for ${scope}: every task must be verified or disposed, with at least one verified. ${open.length > 0 ? `Open: ${open.map((info) => `${info.taskId} (${info.state})`).join(', ')}.` : 'No task is verified.'}`,
+    `Finish the routed work (kyro context-pack --kyro-scope ${scope} --json), then audit that state and record the verdict.`,
+  );
+}
+
+/** A `not_met` criterion sends its task back through the same transition as a failed `kyro review`. */
+function reopenNotMet(scope: string, sprint: SprintFile, results: FinalReviewResult[], by: string): { sprint: SprintFile; taskIds: string[]; dependants: string[] } {
+  const taskIds = [...new Set(results.filter((item) => item.result === 'not_met').map((item) => item.taskId))];
+  let next = sprint;
+  for (const taskId of taskIds) {
+    const own = results.filter((item) => item.taskId === taskId);
+    next = buildReviewPlanForSprint(scope, next, {
+      taskId, scope, verdict: 'fail', by,
+      checkedCriteria: own.filter((item) => item.result === 'met').map((item) => item.criterion), waivedCriteria: [],
+      findings: own.filter((item) => item.result === 'not_met').map((item) => ({ severity: 'critical', detail: `final review not_met: ${item.criterion} — ${item.reference}` })),
+      yes: false, dryRun: false, help: false, requestDigest: null,
+    }).sprint;
+  }
+  const dependants = [...new Set(taskIds.flatMap((taskId) => executedDownstreamTaskIds(sprint, taskId)))].filter((id) => !taskIds.includes(id));
+  return { sprint: next, taskIds, dependants };
+}
+
+/**
+ * A human's decision to close without the final review. It is stored as `waived` with who, when and
+ * why, bound to the contract and tree like a verdict, and no output shows it as approved.
+ */
+function runWaive(args: RecordQaArgs): void {
+  if (args.verdict !== null || args.target !== null || args.note !== null || args.results !== undefined || args.reviewer !== undefined) {
+    throw invalidInput('--waive cannot be combined with --verdict, --target, --note, --results, or --reviewer.', 'Use --waive --reason "..." --by <human> --yes on its own.');
+  }
+  const reason = args.reason?.trim() ?? '';
+  if (!reason) throw invalidInput('--waive requires --reason <text>.', 'State the human\'s reason for closing without the final review.');
+  const by = args.by?.trim() ?? '';
+  if (!by) throw invalidInput('--waive requires --by: name who decided it.', 'Pass --by <human>.');
+  if (args.dryRun && args.yes) throw invalidInput('--dry-run and --yes are mutually exclusive.', 'Use --dry-run to preview, or --yes to confirm the write — not both.');
+
+  const scope = resolveScope(args.scope);
+  const sprint = loadActiveSprint(scope);
+  if (!isProcessV2(sprint.activeSprint)) throw invalidInput('--waive applies only to a process-2 sprint.', 'This sprint keeps 7.x rules: QA is optional, so close it without recording a verdict.');
+  assertReadyForReview(scope, sprint);
+  const current = sprint.activeSprint!.qa;
+  if (current && !isPassingQaStatus(current.verdict)) {
+    throw new KyroCoreError('QA_REMEDIATION_REQUIRED', `Cannot waive the review for ${scope}: the recorded verdict is ${current.verdict}.`, 'A failing verdict is only replaced by a new one: resolve the findings and record a new review.');
+  }
+  const guard = evaluateGuard('waive_final_review', { surface: 'cli', scope, confirmed: args.yes || args.dryRun });
+  if (guard.kind !== 'allow') {
+    emitBlockedReason(scope, guard.message, guard.code);
+    throw new KyroCoreError(guard.code ?? 'POLICY_BLOCKED', guard.message, guard.kind === 'confirmation_required' ? 'Waiving is a human decision: ask the user, then re-run with --yes, or preview with --dry-run.' : guard.remedy);
+  }
+  const record: ActiveSprintQaRecord = {
+    schemaVersion: 1, verdict: 'waived', by, recordedAt: new Date().toISOString(),
+    sprintDigest: sprintDigest(scope, sprint), treeDigest: captureContentTreeDigest(), note: reason,
+  };
+  const next = withQa(scope, sprint, record, 'waived', `Final review waived by ${by}: ${reason}`, record.recordedAt);
+  writeQaTransition(scope, args.dryRun, next, {
+    title: `Waive the final review for scope ${scope}`,
+    trace: { action: 'waive', verdict: 'waived', reason },
+    data: { ...record },
+    done: [`Final review waived for ${scope} by ${by} (not reviewed): ${reason}. Next action: ${next.handoff.nextAction}.`],
+    advise: false,
   });
 }
 
 function runClear(args: RecordQaArgs): void {
-  if (args.verdict !== null || args.target !== null || args.by !== null || args.note !== null) {
-    throw invalidInput('--clear cannot be combined with --verdict, --target, --by, or --note.', 'Use --clear --reason "..." --yes on its own.');
+  if (args.verdict !== null || args.target !== null || args.by !== null || args.note !== null || args.waive || args.results !== undefined || args.reviewer !== undefined) {
+    throw invalidInput('--clear cannot be combined with --verdict, --target, --by, --note, --waive, --results, or --reviewer.', 'Use --clear --reason "..." --yes on its own.');
   }
   const reason = args.reason?.trim() ?? '';
   if (!reason) throw invalidInput('--clear requires --reason <text>.', 'State why the passing QA verdict is being discarded.');
@@ -153,10 +237,12 @@ function withQa(
 
 interface QaWrite {
   title: string;
-  trace: { action: 'record' | 'clear' } & Record<string, string>;
+  trace: { action: 'record' | 'clear' | 'waive' } & Record<string, string>;
   data: Record<string, unknown>;
   /** Lines printed once the write is verified. */
   done: string[];
+  /** 7.x sprints only: an older runtime cannot complete a process-2 sprint at all. */
+  advise?: boolean;
 }
 
 function writeQaTransition(scope: string, dryRun: boolean, next: SprintFile, write: QaWrite): void {
@@ -169,7 +255,7 @@ function writeQaTransition(scope: string, dryRun: boolean, next: SprintFile, wri
     verifyWrittenSprint(scope, 'record-qa');
   }
   const outcome = dryRun ? 'preview' : 'applied';
-  const advisory = dryRun ? null : runtimeAdvisory();
+  const advisory = dryRun || write.advise === false ? null : runtimeAdvisory();
   setCliMachineResult(outcome, {
     outcome,
     scope,
@@ -212,6 +298,9 @@ const RECORD_QA_FLAGS: readonly FlagSpec<RecordQaArgs>[] = [
   dryRunFlag(),
   flag(['--yes', '-y', '--confirm'], (a: RecordQaArgs) => { a.yes = true; }),
   flag(['--clear'], (a: RecordQaArgs) => { a.clear = true; }),
+  flag(['--waive'], (a: RecordQaArgs) => { a.waive = true; }),
+  valueOption('--results', (a, v) => { a.results = v; }),
+  valueOption('--reviewer', (a, v) => { a.reviewer = v; }),
   // The JSON envelope is applied by the CLI entry point; accepted here for direct callers.
   flag(['--json'], () => {}),
   valueOption('--kyro-scope', (a, v) => { a.scope = v; }),

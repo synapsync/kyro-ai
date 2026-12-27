@@ -98,7 +98,8 @@ export type TaskStatus = 'pending' | 'in_progress' | 'done' | 'blocked';
 export type DebtStatus = 'open' | 'in_progress' | 'resolved' | 'deferred';
 
 /** Derived only; never persisted on Task. Used by routing and read models. */
-export type TaskExecutionState = 'ready' | 'awaiting_review' | 'waiting_on_dependency' | 'blocked' | 'disposed' | 'verified';
+/** `satisfied` is process 2 only: evidence recorded, judged later by the final review. Never "approved". */
+export type TaskExecutionState = 'ready' | 'awaiting_review' | 'waiting_on_dependency' | 'blocked' | 'disposed' | 'verified' | 'satisfied';
 export type TaskBlockReason = 'self_blocked' | 'blocked_dependency' | 'terminal_dependency';
 export interface TaskExecutionInfo {
   taskId: string;
@@ -265,6 +266,8 @@ export interface Task {
   acceptance_criteria: string[];
   depends_on: string[];
   scenario_refs?: string[];
+  /** Process 2: a `high` task needs its own `kyro review` and its dependants wait for it. */
+  risk?: 'high';
   /** Declared checks `kyro verify` runs for this task; absent means the validation.json task tier. */
   checks?: TaskCheck[];
   status: TaskStatus;
@@ -285,25 +288,48 @@ export interface Phase {
 export const QA_VERDICTS = ['approved', 'approved_with_notes', 'changes_required', 'rejected'] as const;
 export type QaVerdict = (typeof QA_VERDICTS)[number];
 
+/** `waived` is a human's decision to close without the final review. It is never an approval. */
+export type QaRecordVerdict = QaVerdict | 'waived';
+
+export const CRITERION_RESULTS = ['met', 'not_met', 'not_verifiable'] as const;
+export type CriterionResult = (typeof CRITERION_RESULTS)[number];
+/** As reported by the caller; Kyro cannot verify it. */
+export const REVIEWER_INDEPENDENCE = ['independent', 'same_session'] as const;
+export type ReviewerIndependence = (typeof REVIEWER_INDEPENDENCE)[number];
+
+export interface FinalReviewResult {
+  id: string;
+  taskId: string;
+  criterion: string;
+  result: CriterionResult;
+  reference: string;
+}
+
 /** Latest recorded sprint QA verdict, bound to the contract and code tree it audited. */
 export interface ActiveSprintQaRecord {
   schemaVersion: 1;
-  verdict: QaVerdict;
+  verdict: QaRecordVerdict;
   by: string;
   recordedAt: string;
   sprintDigest: string;
   /** Null when no git content tree could be captured at record time. */
   treeDigest: string | null;
   note: string | null;
+  /** Process 2 reviews only. */
+  reviewer?: ReviewerIndependence;
+  criteria?: FinalReviewResult[];
 }
 
 /** Derived only; never persisted. A failing stored verdict outranks staleness. */
-export type QaStatus = QaVerdict | 'not_run' | 'stale';
+export type QaStatus = QaRecordVerdict | 'not_run' | 'stale';
 
 export interface QaEvaluation {
   status: QaStatus;
-  verdict: QaVerdict | null;
+  verdict: QaRecordVerdict | null;
   by: string | null;
+  reviewer?: ReviewerIndependence;
+  /** Why the review was waived. */
+  waivedReason?: string;
   recordedAt: string | null;
   /** Non-empty only when status is stale. */
   staleBecause: Array<'sprint' | 'tree'>;
@@ -314,7 +340,43 @@ export interface QaEvaluation {
   auditTarget: string;
 }
 
+/** Absent on sprints planned by 7.x, which keep 7.x rules. */
+export interface SprintProcess {
+  version: 2;
+  level: 'standard';
+}
+
+// The marker lives beside its type: the schema reads it and must stay free of Node builtins.
+export const PROCESS_VERSION = 2;
+export const PROCESS_LEVELS = ['standard'] as const;
+
+export type ProcessKind = 'legacy' | 'v2' | 'unknown';
+type Sprint = { process?: SprintProcess } | null | undefined;
+
+/** The marker `kyro plan` writes on every new sprint. */
+export function newSprintProcess(): SprintProcess {
+  return { version: PROCESS_VERSION, level: 'standard' };
+}
+
+/** Why a stored `activeSprint.process` cannot be honoured, or null when absent or supported. */
+export function processProblem(value: unknown): string | null {
+  if (value === undefined) return null;
+  const record = typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  if (record?.version === PROCESS_VERSION && (PROCESS_LEVELS as readonly unknown[]).includes(record.level)) return null;
+  return `is a process this Kyro runtime does not know (${JSON.stringify(value)}); upgrade Kyro`;
+}
+
+export function processKind(active: Sprint): ProcessKind {
+  if (!active || active.process === undefined) return 'legacy';
+  return processProblem(active.process) === null ? 'v2' : 'unknown';
+}
+
+export function isProcessV2(active: Sprint): boolean {
+  return processKind(active) === 'v2';
+}
+
 export interface ActiveSprint {
+  process?: SprintProcess;
   n: number;
   slug: string;
   title: string;

@@ -47,6 +47,8 @@ export interface CloseValidationStampRecord extends WorktreeFingerprint {
   /** Written only by `kyro verify --final`: the content tree the receipts ran on. */
   treeDigest?: string;
   runs?: CheckRun[];
+  /** Process 2, reported stamps: the content tree at record time, so a commit alone does not stale it. */
+  contentTreeDigest?: string;
   /** The whole check map the final verification ran; a changed map stales the stamp. */
   definitionsDigest?: string;
 }
@@ -173,6 +175,8 @@ export function inspectCloseValidationStamp(
   const executed = executedProof(record);
   if (executed && captureContentTreeDigest(cwd) === executed.treeDigest) return { ...live, status: 'valid' };
   if (!executed && current.headCommit === record.headCommit && current.worktreeDigest === record.worktreeDigest) return { ...live, status: 'valid' };
+
+  if (!executed && record.contentTreeDigest && captureContentTreeDigest(cwd) === record.contentTreeDigest) return { ...live, status: 'valid' };
 
   const delta = diffSince(record, current, cwd);
   if (!executed && delta.equivalentOutsideKyro) return { ...live, status: 'valid' };

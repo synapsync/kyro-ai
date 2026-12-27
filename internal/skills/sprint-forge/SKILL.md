@@ -32,7 +32,7 @@ One scope = one `sprint.json`. Agents read project state + its lean pack, then r
 
 ## Step 0 — Startup (MANDATORY, before anything else)
 
-Run this before reading further or writing artifacts. Standalone invocation needs this handshake.
+Run this before reading further or writing artifacts.
 
 1. **Resolve `{{KYRO_CLI}}`, once per session, before anything else below.** Install/sync substitutes this token. If it remains literal, resolve it:
    - Run `kyro --version`. If it exits 0, `{{KYRO_CLI}}` means bare `kyro` for the rest of this session.
@@ -62,8 +62,7 @@ Run this before reading further or writing artifacts. Standalone invocation need
 
 **If Step 0 did not complete, no Kyro artifact gets written.** A CLI you could not resolve, a failed
 handshake, or a missing runtime are all STOP conditions — never a reason to hand-author `sprint.json`,
-`project.json`, or `local.json`. Claude Code may add a `PreToolUse` defense, but that host-specific hook
-is reinforcement only; the portable guarantee is this fail-closed CLI contract.
+`project.json`, or `local.json`. Any host `PreToolUse` hook is reinforcement only.
 
 ## Core Invariants
 
@@ -90,8 +89,6 @@ report the observed runtime version plus `npm install -g kyro-ai`, then from the
 
 ## Tool-owned operations (use the CLI, do not hand-roll)
 
-Irreversible or schema-critical operations are CLI-owned, never hand-rolled:
-
 | Command | What it owns |
 |---------|--------------|
 | `{{KYRO_CLI}} close-sprint --kyro-scope <scope> --outcome <...>` | Lossless close: publishes the checkpoint, snapshots into `ledger[]`, reconciles state. |
@@ -108,6 +105,8 @@ User intent to complete/close a finished scope is `{{KYRO_CLI}} scope complete` 
 
 For explicit debt acceptance/recovery, follow `commands/forge.md`: `scope complete --accept-open-debt` / `--reconcile-debt`, with `--reason`; reconciliation requires preview and `--expect-digest`. Never infer acceptance or create an administrative sprint. Completed scopes require reopen before debt changes; other integrity failures block.
 
+`process: 2` pack: load the pack's `routing.modes` instead.
+
 | nextAction | Load |
 |------------|------|
 | `init` (no sprint.json) | `modes/INIT.md` + one `helpers/analysis/{workType}.md` |
@@ -121,8 +120,6 @@ For explicit debt acceptance/recovery, follow `commands/forge.md`: `scope comple
 | `done` | Stop — already complete or retired. No work mode. |
 | status report | `modes/STATUS.md` |
 | inconsistent | `modes/recover.md` |
-
-Templates are loaded only immediately before writing their artifact.
 
 ## Principles, conventions, ADRs
 

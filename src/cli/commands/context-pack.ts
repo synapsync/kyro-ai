@@ -13,6 +13,9 @@ import { collectCheckerFindings } from '../core/analysis';
 import { loadValidationMap, resolveSprintValidation, resolveValidation } from '../core/validation';
 import { describeProof, localEvidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
+import { isProcessV2, isSatisfiedForFinalReview, needsOwnReview } from '../core/process';
+import { RESULTS_SHAPE, finalReviewTasks } from '../core/final-review';
+import { REVIEWER_INDEPENDENCE } from '../types';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
 import { inspectCloseValidationStamp, summarizeCloseStamp } from '../core/close-validation';
 import { getPersistedKyroInvocation } from '../invocation';
@@ -59,7 +62,7 @@ export function buildContextPack(scope: string, taskOption: string | null = null
   const packMode: ContextPackMode = resolvePackMode(taskOption, sprint, effectiveHandoff.nextTaskId, warnings);
   const task = packMode === 'task' ? resolveTask(sprint, taskOption || effectiveHandoff.nextTaskId, warnings) : null;
 
-  const routing = resolveRoute(effectiveHandoff.nextAction, packMode);
+  const routing = resolveRoute(effectiveHandoff.nextAction, packMode, isProcessV2(sprint.activeSprint));
   emitTraceEvent({
     v: 1,
     ts: new Date().toISOString(),
@@ -114,12 +117,16 @@ export function buildContextPack(scope: string, taskOption: string | null = null
     scope,
     status: deriveScopeStatus(sprint, Boolean(sprint.activeSprint)),
     nextAction: effectiveHandoff.nextAction,
+    ...(isProcessV2(sprint.activeSprint) ? { process: 2 as const } : {}),
     nextTaskId: effectiveHandoff.nextTaskId,
     activeSprintSlug: sprint.activeSprint?.slug ?? null,
     // Kept near the top on purpose: truncated reads (`| head -c 800`) must still carry the test policy and recipes.
     validation,
     cliRecipes: buildCliRecipes(scope, sprint, task, effectiveHandoff),
     ...(packMode === 'scope' && qa ? { qa } : {}),
+    ...(packMode === 'scope' && qa && isProcessV2(sprint.activeSprint)
+      ? { finalReview: { target: qa.auditTarget, reviewer: [...REVIEWER_INDEPENDENCE], results: RESULTS_SHAPE, tasks: finalReviewTasks(sprint.activeSprint!) } }
+      : {}),
     ...(evidence.length ? { evidence } : {}),
     objective: sprint.objective,
     retirement: sprint.retirement ?? null,
@@ -190,6 +197,7 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
       // --review cannot pass a task whose prerequisites still await review.
       const recordTarget = taskId ? findTask(sprint.activeSprint, taskId) : null;
       const solo = !resolveDelegationEnabled() && soloReviewAllowed(scope)
+        && (!recordTarget || needsOwnReview(sprint.activeSprint, recordTarget))
         && (!recordTarget || unverifiedDependencyIds(sprint, recordTarget).length === 0);
       recipes.push({
         id: 'context-pack-task',
@@ -226,6 +234,15 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
       });
       break;
     case 'qa_or_close':
+      if (isProcessV2(sprint.activeSprint)) {
+        recipes.push(finalVerificationRecipe(cli, scopeFlag));
+        recipes.push({
+          id: 'record-qa',
+          purpose: 'Record the one final review: a result per criterion in finalReview.tasks, against finalReview.target',
+          command: `${cli} record-qa ${scopeFlag} --verdict <verdict> --target <finalReview.target> --reviewer <independent|same_session> --results <file.json> --by <actor>`,
+        });
+        break;
+      }
       recipes.push({
         id: 'analyze',
         purpose: 'Verify that no CRITICAL or HIGH findings block the QA-or-close decision',
@@ -238,6 +255,9 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
       });
       break;
     case 'close_sprint':
+      if (isProcessV2(sprint.activeSprint) && inspectCloseValidationStamp(scope, sprint.activeSprint).status !== 'valid') {
+        recipes.push(finalVerificationRecipe(cli, scopeFlag));
+      }
       recipes.push({
         id: 'close-sprint',
         purpose: 'Preview the lossless close; ask the user to confirm and choose the outcome before --yes',
@@ -293,6 +313,16 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
   }
 
   return recipes;
+}
+
+function finalVerificationRecipe(cli: string, scopeFlag: string): ContextPackCliRecipe {
+  return {
+    id: 'verify-final',
+    purpose: 'Final verification of the tree (without declared checks: close-validation --record, shown as reported)',
+    command: loadValidationMap().map?.validationVersion === 2
+      ? `${cli} verify --final ${scopeFlag}`
+      : `${cli} close-validation ${scopeFlag} --record --command "<cmd>"`,
+  };
 }
 
 function shellQuote(value: string): string {
@@ -389,7 +419,7 @@ function resolveReviewDebt(sprint: SprintFile, task: Task | null): { reviewPendi
   if (!active) return { reviewPending: [], nextTaskReview: null };
   const allTasks = active.phases.flatMap((phase) => phase.tasks).concat(active.emergentTasks);
   const hasPass = (t: Task): boolean => asTaskVerdict(t.verdict)?.result === 'pass' && !hasStaleReview(sprint, t);
-  const reviewPending = allTasks.filter((t) => t.status === 'done' && !hasPass(t)).map((t) => t.id);
+  const reviewPending = allTasks.filter((t) => t.status === 'done' && !hasPass(t) && !isSatisfiedForFinalReview(active, t)).map((t) => t.id);
 
   if (!task) return { reviewPending, nextTaskReview: null };
   const principles = readProjectState()?.principles ?? [];
@@ -438,6 +468,7 @@ function estimatePackTokens(pack: Omit<ContextPackOutput, 'estimatedTokens'>): n
     ...pack.conventions.map((c) => c.rule),
     ...pack.adrs.map((adr) => `${adr.id} ${adr.title} ${adr.status} ${adr.context} ${adr.decision} ${adr.consequences.join(' ')} ${adr.alternatives.join(' ')}`),
     ...pack.cliRecipes.map((recipe) => `${recipe.id} ${recipe.purpose} ${recipe.command}`),
+    pack.finalReview ? JSON.stringify(pack.finalReview) : null,
     pack.validation.policy, ...pack.validation.task, ...pack.validation.close,
   ].filter(Boolean).join(' ');
   return Math.ceil(text.length / 4);
@@ -449,6 +480,9 @@ function printContextPackText(pack: ContextPackOutput): void {
   console.log(`Next action: ${pack.nextAction ?? '—'}  Next task: ${pack.nextTaskId ?? '—'}`);
   console.log(`Delegation: ${pack.delegationEnabled ? 'enabled' : 'disabled'}`);
   if (pack.qa) console.log(`QA: ${describeQaState(pack.qa)} (audit target ${pack.qa.auditTarget})`);
+  for (const task of pack.finalReview?.tasks ?? []) {
+    console.log(`Review ${String(task.taskId)}: ${(task.criteria as Array<{ id: string; criterion: string }>).map((item) => `[${item.id}] ${item.criterion}`).join(' | ')}`);
+  }
   if (pack.activeSprintSlug) console.log(`Active sprint: ${pack.activeSprintSlug} — ${pack.activeSprintObjective ?? ''}`);
   console.log(`Validation policy: ${pack.validation.policy}`);
   if (pack.validation.task.length) console.log(`Task validation (focused${pack.validation.matchedRules.length ? `: ${pack.validation.matchedRules.join(', ')}` : ', fallback'}): ${pack.validation.task.join(' && ')}`);

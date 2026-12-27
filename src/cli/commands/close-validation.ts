@@ -15,6 +15,8 @@ import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type 
 import { describeMissingGitCapture } from '../core/git-capture';
 import { resolveScope } from '../core/scope-resolution';
 import { emitToolCommandRun } from '../core/trace';
+import { isProcessV2 } from '../core/process';
+import { captureContentTreeDigest } from '../core/qa-state';
 import { resolveManagedPath } from '../fs';
 import { printCommandHelp } from '../help';
 import { INTEGRATION_VALIDATION_STATUSES } from '../types';
@@ -78,6 +80,7 @@ function runRecord(scope: string, args: CloseValidationArgs): void {
     commands,
     integrationStatus: status,
     note: args.note,
+    ...(isProcessV2(active) ? { contentTreeDigest: captureContentTreeDigest() ?? undefined } : {}),
   };
   if (!args.dryRun) {
     writeCloseValidationStamp(record);

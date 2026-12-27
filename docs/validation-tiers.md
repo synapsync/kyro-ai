@@ -175,7 +175,7 @@ list removes the selection. Reordering criteria does not renumber `covers`: upda
 | `kyro verify <task>` | Runs the task's checks; when all pass, records receipts, marks the task done and prints the next one |
 | `kyro verify --final` | Runs `close` and `integration` checks and writes the close-validation stamp from those results |
 
-`verify` does not change what completes a task: review rules are unchanged.
+In a 7.x sprint `verify` does not change what completes a task. In a [process 2](cli.md#process-2-one-final-review) sprint the recorded evidence lets an ordinary task continue to the final review.
 
 ### Trust
 

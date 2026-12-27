@@ -16,6 +16,8 @@ Lightweight index for sprint work. Do not load the full sprint protocol upfront.
 | `done` | Stop — already complete or retired. No mode. |
 | inconsistent | `recover.md` |
 
+A pack with `process: 2` uses `process-2.md` for execute, review, QA-or-close and close.
+
 ## Required read order
 
 1. `.agents/kyro/project.json` + `.agents/kyro/local.json`

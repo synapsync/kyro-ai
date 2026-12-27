@@ -30,6 +30,8 @@ Apply `$ARGUMENTS` intent first.
 
 ## Route (on the pack's `nextAction`)
 
+`process: 2` pack: the execute, review, QA and close rows load only `skills/sprint-forge/assets/modes/process-2.md`.
+
 | `nextAction` / condition | Load next |
 |-----------|-----------|
 | `project.json`/`local.json` absent | Tell the user to run install, then continue. |

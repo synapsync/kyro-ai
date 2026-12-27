@@ -191,7 +191,11 @@ export interface ContextPackOutput {
   execution: ContextPackExecutionSummary;
   /** Computed state of the selected task, if task pack mode is active. */
   taskExecution: TaskExecutionInfo | null;
+  /** Absent for a 7.x sprint. */
+  process?: 2;
   reviewPending: string[];
+  /** Process 2, scope packs of a closable sprint: what the one final review must answer. */
+  finalReview?: { target: string; reviewer: string[]; results: string; tasks: Array<Record<string, unknown>> };
   nextTaskReview: NextTaskReview | null;
   conventions: ContextPackConvention[];
   adrs: ContextPackAdr[];

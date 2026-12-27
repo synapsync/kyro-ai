@@ -547,6 +547,30 @@ again with its new digest. `abandoned` records an intentional whole-sprint disca
 such work as `shipped` or `completed`. Each cancellation, close, and irreversible retirement has its
 own human gate.
 
+## Process 2: one final review
+
+`kyro plan` writes `activeSprint.process: { "version": 2, "level": "standard" }`. A sprint without it, live or archived, keeps the 7.x rules described elsewhere in this document. A runtime that does not know the recorded value refuses the sprint.
+
+**Tasks.** An ordinary task with complete evidence is **satisfied**: dependants and routing continue, but nothing calls it verified, reviewed or approved. A task planned with `"risk": "high"` (the only accepted value) needs its own `kyro review`, and its dependants wait for the pass. A failed ordinary task counts again only with newer evidence.
+
+**Final review.** Once every task is satisfied, verified or disposed, the scope `context-pack` returns `finalReview`: the `target`, and each task's files, evidence and criteria with their ids (`<task>/<position>-<hash of the text>`).
+
+```text
+kyro record-qa --verdict <verdict> --target <finalReview.target> --reviewer independent|same_session --results <file.json> --by <actor>
+kyro record-qa --waive --reason <text> --by <human> --yes
+```
+
+The results file is `{ "results": [{ "id", "result": "met|not_met|not_verifiable", "reference" }] }`, with exactly one entry per criterion of every non-disposed task, emergent ones included. `approved` needs all `met`; any `not_verifiable` allows at most `approved_with_notes`; `not_met` refuses both approvals and reopens its task. With `requireSeparateChecker`, the reviewer must be `independent` and must not have recorded any task's evidence. `--reviewer` is a declaration: Kyro does not authenticate who reviewed.
+
+**Close.** Except for `--outcome abandoned`, `close-sprint` needs:
+
+- a fresh final verification (`FINAL_VERIFICATION_REQUIRED`). With `close` or `integration` checks declared in `validation.json` it must be `kyro verify --final` run on this machine; otherwise a `close-validation --record` is accepted and labelled **reported**. It needs a git repository with a commit;
+- a fresh review answering every criterion, or a waiver (`FINAL_REVIEW_REQUIRED`).
+
+A change to the code or the contract makes both stale; committing unchanged code does not. The checkpoint freezes what was used, and an interrupted close resumes from it.
+
+**Waiver.** It records `waived` with who, when and why, shown everywhere as not reviewed. It goes stale like a verdict and cannot replace a failing one. It requires `--yes` and follows the `waive_final_review` policy operation, which can be set to `blocked`. It does not authenticate a human: an agent that ignores its instructions can pass `--yes`.
+
 ## Sprint QA record (`kyro record-qa`)
 
 ```text
@@ -554,7 +578,7 @@ kyro record-qa --verdict approved|approved_with_notes|changes_required|rejected 
 kyro record-qa --clear --reason <text> --yes [--kyro-scope <scope>] [--dry-run] [--json]
 ```
 
-`record-qa` is the only writer of `activeSprint.qa`: `{ schemaVersion: 1, verdict, by, recordedAt, sprintDigest, treeDigest, note }`. Kyro stores the verdict you report; it never runs QA. QA stays optional: a sprint with no record closes as before.
+`record-qa` is the only writer of `activeSprint.qa`: `{ schemaVersion: 1, verdict, by, recordedAt, sprintDigest, treeDigest, note }`. Kyro stores the verdict you report; it never runs QA. In a 7.x sprint QA stays optional: a sprint with no record closes as before. For process 2 see [above](#process-2-one-final-review).
 
 **Audit target.** Read `qa.auditTarget` from `kyro context-pack --json` (or `status --json`) *before* auditing and pass it as `--target`. It combines two digests:
 

@@ -132,6 +132,8 @@ command and asks a human to approve them on a terminal (CI: set KYRO_TRUST_CHECK
   ['record-qa', () => [`Usage:
   kyro record-qa --verdict approved|approved_with_notes|changes_required|rejected --target <digest> --by <actor> [--note <short>] [--kyro-scope <scope>] [--dry-run] [--json]
   kyro record-qa --clear --reason <text> --yes [--kyro-scope <scope>] [--dry-run] [--json]
+  kyro record-qa --waive --reason <text> --by <human> --yes [--kyro-scope <scope>] [--dry-run] [--json]
+A process-2 sprint also requires --reviewer independent|same_session --results <file>, one result per acceptance criterion.
 --target is qa.auditTarget from the context-pack read before the audit; it fails with QA_TARGET_DIVERGED once the contract or code changes.
 A recorded failing verdict blocks close-sprint until a new passing verdict replaces it, and cannot be cleared. A passing one blocks close once stale.`]],
   ['debt', () => [`Usage:

@@ -1,4 +1,4 @@
-import type { CheckRun } from '../types';
+import type { CheckRun, Task } from '../types';
 
 /**
  * Shapes of the two optional records `kyro verify` adds to sprint state. Dependency-free: the schema
@@ -49,4 +49,9 @@ export function taskCheckIssues(value: unknown, prefix: string, criteria: number
     }
   });
   return issues;
+}
+
+export function evidenceRuns(task: Pick<Task, 'evidence'>): CheckRun[] {
+  const runs = (task.evidence as { runs?: unknown } | null | undefined)?.runs;
+  return Array.isArray(runs) ? runs.filter(isCheckRun) : [];
 }

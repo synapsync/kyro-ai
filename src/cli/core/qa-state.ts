@@ -26,6 +26,8 @@ export function sprintDigest(scope: string, sprint: Pick<SprintFile, 'activeSpri
     schemaVersion: 1,
     scope,
     sprint: { n: active.n, slug: active.slug, objective: active.objective, definitionOfDone: active.definitionOfDone },
+    // Added only for process-2 sprints, so digests recorded under 7.x rules stay comparable.
+    ...(active.process ? { process: active.process, risks: collectSprintTasks(active).map((task) => task.risk ?? null) } : {}),
     spec: sprint.spec ?? null,
     tasks: collectSprintTasks(active).map((task) => ({
       reviewedMaterialDigest: reviewedMaterialDigest(scope, active, task),
@@ -232,7 +234,11 @@ export function evaluateSprintQa(
   const tree = record.treeDigest === null || liveTreeDigest === null
     ? 'unverifiable'
     : record.treeDigest === liveTreeDigest ? 'match' : 'mismatch';
-  const base = { verdict: record.verdict, by: record.by, recordedAt: record.recordedAt, tree, auditTarget } as const;
+  const base = {
+    verdict: record.verdict, by: record.by, recordedAt: record.recordedAt, tree, auditTarget,
+    ...(record.reviewer ? { reviewer: record.reviewer } : {}),
+    ...(record.verdict === 'waived' ? { waivedReason: record.note ?? '' } : {}),
+  } as const;
   // A failing verdict outranks staleness: remediation edits must not turn it into a clearable stale one.
   if (!isPassingQaStatus(record.verdict)) {
     return { ...base, status: record.verdict, staleBecause: [], closeBlockedBy: 'QA_REMEDIATION_REQUIRED' };
@@ -253,6 +259,10 @@ export function inspectSprintQa(scope: string, sprint: SprintFile, cwd = process
 
 /** The one-line QA state shown by status and context-pack text output. */
 export function describeQaState(qa: QaEvaluation): string {
+  if (qa.status === 'waived') return `waived by ${qa.by} (not reviewed): ${qa.waivedReason}${qa.tree === 'unverifiable' ? ' (code tree unverifiable)' : ''}`;
+  if (qa.reviewer && (qa.status === 'approved' || qa.status === 'approved_with_notes')) {
+    return `${qa.status} (${qa.reviewer} review)${qa.tree === 'unverifiable' ? ' (code tree unverifiable)' : ''}`;
+  }
   if (qa.status === 'stale') {
     if (qa.tree !== 'unverifiable' || !qa.staleBecause.includes('tree')) return 'stale (code/contract changed since approval) — re-run QA';
     return `stale (${qa.staleBecause.includes('sprint') ? 'contract changed, ' : ''}code tree unverifiable) — re-run QA`;

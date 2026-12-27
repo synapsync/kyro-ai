@@ -55,6 +55,8 @@ const TOKEN_BUDGET = {
   // every path; trimming them to keep an old ceiling would leave recovery unreachable.
   runtimeForgeExecuteTokens: 5070,
   runtimeForgeReviewTokens: 5230,
+  // One mode covers execute, the final review and close for a process-2 sprint.
+  runtimeForgeProcess2Tokens: 5200,
   runtimeForgePlanTokens: 5650,
   runtimeForgeCloseTokens: 6180,
   runtimeForgeInitTokens: 5520,
@@ -360,6 +362,13 @@ function runtimePathDefinitions(): RuntimePathDefinition[] {
       projectedSkill: 'forge',
       files: [...commonForge, 'internal/skills/sprint-forge/assets/modes/SPRINT.md', 'internal/skills/sprint-forge/assets/modes/close-sprint.md', 'internal/skills/sprint-forge/assets/helpers/debt-tracker.md', 'internal/skills/sprint-forge/assets/helpers/learner.md'],
       forbiddenFiles: ['internal/skills/sprint-forge/assets/helpers/sprint-generator.md'],
+    },
+    {
+      name: 'runtime path: kyro-forge:process-2',
+      budget: TOKEN_BUDGET.runtimeForgeProcess2Tokens,
+      projectedSkill: 'forge',
+      files: [...commonForge, 'internal/skills/sprint-forge/assets/modes/process-2.md', VALIDATION_PROTOCOL_PATH],
+      forbiddenFiles: [...commonSprintForbidden, 'internal/skills/sprint-forge/assets/modes/qa-or-close.md', 'internal/skills/sprint-forge/assets/modes/close-sprint.md'],
     },
     {
       name: 'runtime path: kyro-status:brief',

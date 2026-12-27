@@ -18,6 +18,8 @@ import {
   isTaskVerifiedComplete,
   undisposedCloseTasks,
 } from '../core/status';
+import { isProcessV2, isTaskComplete } from '../core/process';
+import { assertFinalReview, assertFinalVerification, describeCloseProof, renderCloseProof } from '../core/close-gate';
 import { isInteractiveTerminal } from '../core/tty';
 import { evaluateGuard } from '../core/policy';
 import { emitBlockedReason, emitGateApproved, emitToolCommandRun, emitTraceEvent, normalizeTraceCloseOutcome, traceSnapshotId } from '../core/trace';
@@ -35,7 +37,7 @@ import {
   readSprintCloseCheckpoint,
   type SprintCloseTransaction,
 } from '../checkpoints/sprint-close';
-import type { ActiveSprint, CloseVerification, OperationPlan, SprintCloseCheckpointV1, SprintCloseInputs, SprintFile, SprintGitEnd, Task } from '../types';
+import type { ActiveSprint, CloseVerification, OperationPlan, SprintCloseCheckpointV1, CloseReportedVerification, SprintCloseInputs, SprintFile, SprintGitEnd, Task } from '../types';
 import { SPRINT_CLOSE_OUTCOME } from '../types';
 import { captureSprintGitEnd, describeMissingGitCapture } from '../core/git-capture';
 import { captureContentTreeDigest, evaluateSprintQa } from '../core/qa-state';
@@ -383,16 +385,21 @@ export function buildClosePlan(
   }
 
   let verification: CloseVerification | null = null;
+  let reported: CloseReportedVerification | null = null;
   // Only a new non-abandoned close is gated: a retry replays inputs already frozen in its checkpoint.
   if (!ABANDONED_CLOSE_OUTCOMES.has(args.outcome)) {
     assertQaAllowsClose(scope, sprint);
     assertCloseValidationNotStale(scope, active);
+    if (isProcessV2(active)) {
+      reported = assertFinalVerification(scope, active);
+      assertFinalReview(scope, active);
+    }
     verification = readExecutedVerification(scope, active);
   }
 
   // End of the sprint's git range: read HEAD before any close write and freeze it in the
   // checkpoint inputs. Retries reuse the frozen value (retryCloseInputs) and never re-read HEAD.
-  const closeInputs = buildCloseInputs(active, args, captureSprintGitEnd(), verification);
+  const closeInputs = buildCloseInputs(active, args, captureSprintGitEnd(), verification, reported);
 
   const state = readProjectState();
   const projectScopeBefore = state?.scopes.find((entry) => entry.id === scope);
@@ -540,18 +547,20 @@ function renderNarrative(sprint: SprintFile, active: ActiveSprint, args: SprintC
         lines.push('');
       }
       lines.push(...(labelled ? renderLabelledEvidence(task) : renderEvidence(task.evidence)));
-      lines.push(`**Verdict**: ${renderVerdict(task.verdict)}`);
+      lines.push(`**Verdict**: ${task.verdict || !isProcessV2(active) ? renderVerdict(task.verdict) : '_No per-task review._'}`);
       lines.push('');
       lines.push('---');
     }
   }
   lines.push('');
 
-  const unfinished = collectSprintTasks(active).filter((task) => !isTaskVerifiedComplete(task));
+  if (isProcessV2(active)) lines.push(...renderCloseProof(active, args));
+
+  const unfinished = collectSprintTasks(active).filter((task) => !isTaskComplete(active, task));
   lines.push('## Unfinished work');
   lines.push('');
   if (unfinished.length === 0) {
-    lines.push('_None — every task is done with a passing verdict._');
+    lines.push(isProcessV2(active) ? '_None — every task is done._' : '_None — every task is done with a passing verdict._');
   } else {
     for (const task of unfinished) {
       const dispositionLine = renderDisposition(task) ?? `${task.status}, no disposition`;
@@ -691,10 +700,11 @@ function retryCloseInputs(checkpoint: SprintCloseCheckpointV1, args: CloseSprint
     // Frozen at the first attempt; a retry must not re-read HEAD.
     ...(checkpoint.close.git ? { git: checkpoint.close.git } : {}),
     ...(checkpoint.close.verification ? { verification: checkpoint.close.verification } : {}),
+    ...(checkpoint.close.reportedVerification ? { reportedVerification: checkpoint.close.reportedVerification } : {}),
   };
 }
 
-function buildCloseInputs(active: ActiveSprint, args: CloseSprintArgs, git: SprintGitEnd | null, verification: CloseVerification | null): SprintCloseInputs {
+function buildCloseInputs(active: ActiveSprint, args: CloseSprintArgs, git: SprintGitEnd | null, verification: CloseVerification | null, reported: CloseReportedVerification | null): SprintCloseInputs {
   return {
     outcome: resolveCloseOutcome(active, args),
     note: args.note,
@@ -703,6 +713,7 @@ function buildCloseInputs(active: ActiveSprint, args: CloseSprintArgs, git: Spri
     learnings: [...args.learnings],
     ...(git ? { git } : {}),
     ...(verification ? { verification } : {}),
+    ...(reported ? { reportedVerification: reported } : {}),
   };
 }
 
@@ -718,7 +729,7 @@ function resolveCloseOutcome(active: ActiveSprint, args: CloseSprintArgs): strin
     if (PARTIAL_CLOSE_OUTCOMES.has(requested)) {
       throw new KyroCoreError(
         'INVALID_INPUT',
-        `Cannot close as ${requested}: every task is done with a passing verdict.`,
+        `Cannot close as ${requested}: every task is done${isProcessV2(active) ? '' : ' with a passing verdict'}.`,
         'Omit --outcome or pass --outcome shipped/completed.',
       );
     }
@@ -752,8 +763,14 @@ function printCloseTruthSummary(transaction: SprintCloseTransaction): void {
   const outcome = transaction.checkpoint.close.outcome;
   if (!active) return;
   const disposed = disposedCloseTasks(active);
-  const verified = collectSprintTasks(active).filter((task) => isTaskVerifiedComplete(task)).length;
-  console.log(`\nClose outcome: ${outcome} (${verified} verified complete, ${disposed.length} disposed).`);
+  if (isProcessV2(active)) {
+    const done = collectSprintTasks(active).filter((task) => isTaskComplete(active, task)).length;
+    const proof = describeCloseProof(active, transaction.checkpoint.close);
+    console.log(`\nClose outcome: ${outcome} (${done} done, ${disposed.length} disposed).\nFinal verification: ${proof.verification}\nFinal review: ${proof.review}`);
+  } else {
+    const verified = collectSprintTasks(active).filter((task) => isTaskVerifiedComplete(task)).length;
+    console.log(`\nClose outcome: ${outcome} (${verified} verified complete, ${disposed.length} disposed).`);
+  }
   if (disposed.length === 0) return;
   console.log('Disposed tasks:');
   for (const task of disposed) {

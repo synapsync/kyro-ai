@@ -32,7 +32,7 @@ Load only the current lifecycle contract. `sprint.json` is the source of truth. 
 
 Open the full `sprint.json` only when an explicit active-plan update or `plan_sprint`/`qa_or_close`/`close_sprint`/status-full needs its planning or reporting context (see SKILL.md Read Path Contract). Agents never open it in order to write it.
 
-## Routed Loading (route on `handoff.nextAction`)
+## Routed Loading (the pack's `routing.modes` wins)
 
 | nextAction | Load only |
 |-----------|-----------|

@@ -1,17 +1,14 @@
 import type { CheckRun, EvidenceProof, Task } from '../types';
-import { isCheckRun, passed } from './check-records';
+import { evidenceRuns, passed } from './check-records';
 import { canonicalJson } from './digest';
 import { isLocalReceipt } from './receipt-ledger';
+
+export { evidenceRuns } from './check-records';
 
 /**
  * L1: evidence is `executed` only when it carries receipts of checks Kyro ran and all of them passed.
  * Everything else — 7.x evidence included — is `reported`, never verified.
  */
-
-export function evidenceRuns(task: Pick<Task, 'evidence'>): CheckRun[] {
-  const runs = (task.evidence as { runs?: unknown } | null | undefined)?.runs;
-  return Array.isArray(runs) ? runs.filter(isCheckRun) : [];
-}
 
 export function evidenceProof(task: Pick<Task, 'id' | 'evidence'>): EvidenceProof | null {
   if (!task.evidence) return null;

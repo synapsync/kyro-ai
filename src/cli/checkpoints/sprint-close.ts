@@ -549,6 +549,12 @@ export function checkpointSchemaIssues(value: unknown, path: string): string[] {
     validateGitBlock(close.git, 'end', path, 'close.git', gitIssues);
     issues.push(...gitIssues.map(formatValidationIssue));
   }
+  if (close && 'reportedVerification' in close) {
+    const reported = asRecord(close.reportedVerification);
+    if (!reported || typeof reported.recordedAt !== 'string' || !isStringArray(reported.commands)) {
+      issues.push(formatValidationIssue({ path, field: 'close.reportedVerification', message: 'must be { recordedAt, commands }' }));
+    }
+  }
   if (close && 'verification' in close) {
     const found = asRecord(close.verification);
     const receiptIssues: ValidationIssue[] = [];

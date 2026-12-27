@@ -1,3 +1,5 @@
+import { buildNextTaskBrief, printNextTaskBrief } from './review';
+import { newSprintProcess, parseTaskRisk } from '../core/process';
 import { readFileSync } from 'node:fs';
 import { applyPlan, printPlan } from '../fs';
 import { readJsonSafely } from '../artifacts/json';
@@ -66,6 +68,7 @@ interface LeanSprintTaskInput {
   depends_on: string[];
   scenario_refs: string[];
   checks?: TaskCheck[];
+  risk?: 'high';
 }
 
 interface LeanSprintPhaseInput {
@@ -365,8 +368,10 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   const active = sprint.activeSprint!;
   const phaseCount = active.phases.length;
   const taskCount = active.phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
-  setCliMachineResult('applied', { outcome: 'applied', mode: 'sprint', scope, sprint: active.n, validationPolicy, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome, warnings });
+  const nextTask = buildNextTaskBrief(sprint);
+  setCliMachineResult('applied', { nextTask, outcome: 'applied', mode: 'sprint', scope, sprint: active.n, validationPolicy, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome, warnings });
   console.log(`Sprint ${active.n} planned for "${scope}": ${phaseCount} phase(s), ${taskCount} task(s). Next action: ${sprint.handoff.nextAction}.`);
+  printNextTaskBrief(nextTask);
 }
 
 function buildPlanInitPlan(scope: string, input: LeanPlanInput): { sprint: SprintFile; plan: OperationPlan[] } {
@@ -479,6 +484,7 @@ function buildPlanSprintPlan(scope: string, current: SprintFile, input: LeanSpri
       depends_on: taskInput.depends_on,
       scenario_refs: taskInput.scenario_refs,
       ...(taskInput.checks ? { checks: taskInput.checks } : {}),
+      ...(taskInput.risk ? { risk: taskInput.risk } : {}),
       status: 'pending',
       evidence: null,
       verdict: null,
@@ -495,6 +501,7 @@ function buildPlanSprintPlan(scope: string, current: SprintFile, input: LeanSpri
     phases,
     emergentTasks: [],
     definitionOfDone: input.definitionOfDone,
+    process: newSprintProcess(),
   };
   // Derived, never hardcoded: an all-pending sprint derives to "planned", not "executing" — hardcoding
   // "executing" here would make `kyro analyze`'s coherence check flag it immediately (known finding).
@@ -819,7 +826,7 @@ function parseLeanSprintTask(value: unknown, phaseIndex: number, taskIndex: numb
   const record = requireRecord(
     value,
     prefix,
-    `${prefix} must be an object { id, title, description, files_to_touch, context, acceptance_criteria, depends_on?, scenario_refs?, checks? }.`,
+    `${prefix} must be an object { id, title, description, files_to_touch, context, acceptance_criteria, depends_on?, scenario_refs?, checks?, risk? }.`,
   );
   const id = requireNonEmptyString(record.id, `${prefix}.id`);
   const title = requireNonEmptyString(record.title, `${prefix}.title`);
@@ -830,7 +837,7 @@ function parseLeanSprintTask(value: unknown, phaseIndex: number, taskIndex: numb
   const depends_on = parseOptionalStringArray(record.depends_on, `${prefix}.depends_on`);
   const scenario_refs = parseOptionalStringArray(record.scenario_refs, `${prefix}.scenario_refs`);
   const checks = parseLeanTaskChecks(record.checks, `${prefix}.checks`, acceptance_criteria.length);
-  return { id, title, description, context, files_to_touch, acceptance_criteria, depends_on, scenario_refs, ...(checks ? { checks } : {}) };
+  return { id, title, description, context, files_to_touch, acceptance_criteria, depends_on, scenario_refs, ...(checks ? { checks } : {}), ...(record.risk === undefined ? {} : { risk: parseTaskRisk(record.risk, `${prefix}.risk`) }) };
 }
 
 function parseLeanSprintScenarios(value: unknown, current: SprintFile): SpecScenario[] {

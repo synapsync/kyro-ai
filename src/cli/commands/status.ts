@@ -6,6 +6,7 @@ import { unregisteredScopeFolders } from '../core/scopes';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, deriveScopeStatus, executionByTaskId, isTaskVerifiedComplete, taskExecutionInfo } from '../core/status';
 import { describeProof, localEvidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
+import { isProcessV2, isSatisfiedForFinalReview } from '../core/process';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
 import { KyroCoreError } from '../core/errors';
 import { flag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
@@ -136,6 +137,8 @@ interface TaskSummary {
   done: number;
   /** Verified completion: done + pass and never a disposition. */
   verified: number;
+  /** Process 2 only: evidence recorded, still to be judged by the final review. Not verified. */
+  forFinalReview?: number;
   /** Unfinished tasks carrying a typed disposition, by kind. */
   dispositions: DispositionSummary;
 }
@@ -339,7 +342,8 @@ function collectReviewDebt(sprint: SprintFile): ReviewDebtItem[] {
   if (!activeSprint) return [];
   const items: ReviewDebtItem[] = [];
   const needsReview = (task: Task): boolean => task.status === 'done'
-    && (asTaskVerdict(task.verdict)?.result !== 'pass' || hasStaleReview(sprint, task));
+    && (asTaskVerdict(task.verdict)?.result !== 'pass' || hasStaleReview(sprint, task))
+    && !isSatisfiedForFinalReview(activeSprint, task);
   for (const phase of activeSprint.phases) {
     for (const task of phase.tasks) {
       if (needsReview(task)) {
@@ -372,6 +376,9 @@ function countTasksByStatus(tasks: Task[], sprint: SprintFile): TaskSummary {
     blocked: tasks.filter((task) => task.status === 'blocked').length,
     done: tasks.filter((task) => task.status === 'done').length,
     verified: tasks.filter((task) => isTaskVerifiedComplete(task) && !hasStaleReview(sprint, task)).length,
+    ...(isProcessV2(sprint.activeSprint)
+      ? { forFinalReview: tasks.filter((task) => isSatisfiedForFinalReview(sprint.activeSprint, task)).length }
+      : {}),
     dispositions,
   };
 }
@@ -437,7 +444,7 @@ function printFullStatus(report: FullStatusReport): void {
       console.log(`- ${phase.id}: ${phase.title} (${phase.status}) — ${phase.doneTasks}/${phase.totalTasks} done, ${phase.blockedTasks} blocked`);
     }
   }
-  console.log(`\nTasks: pending=${report.taskSummary.pending}, in_progress=${report.taskSummary.inProgress}, blocked=${report.taskSummary.blocked}, done=${report.taskSummary.done}, verified=${report.taskSummary.verified}`);
+  console.log(`\nTasks: pending=${report.taskSummary.pending}, in_progress=${report.taskSummary.inProgress}, blocked=${report.taskSummary.blocked}, done=${report.taskSummary.done}, verified=${report.taskSummary.verified}${report.taskSummary.forFinalReview === undefined ? '' : `, for_final_review=${report.taskSummary.forFinalReview}`}`);
   const disposition = report.taskSummary.dispositions;
   const disposedCount = disposition.deferred + disposition.blocked + disposition.superseded + disposition.cancelled;
   if (disposedCount > 0) {

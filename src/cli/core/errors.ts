@@ -53,6 +53,10 @@ export type KyroErrorCode =
   | 'UNDISPOSED_TASKS'
   /** Close refused because files changed after close validation was stamped. */
   | 'STALE_CLOSE_VALIDATION'
+  /** A process-2 close has no sufficient final verification. */
+  | 'FINAL_VERIFICATION_REQUIRED'
+  /** A process-2 close has neither a review answering every criterion nor a waiver. */
+  | 'FINAL_REVIEW_REQUIRED'
   /** A QA verdict can only be recorded once every task is verified or disposed (at least one verified). */
   | 'QA_PRECONDITION'
   /** The contract or code tree no longer matches the audit target the verdict was formed on. */

@@ -1,3 +1,4 @@
+import { needsOwnReview } from '../core/process';
 import { applyPlan, printPlan } from '../fs';
 import { sprintJsonPath } from '../artifacts/paths';
 import { loadScopeSprint, verifyWrittenSprint } from '../artifacts/load-sprint';
@@ -282,7 +283,7 @@ function withRecordedEvidence(
     ? `Task ${task.id} disposed as ${disposition.kind}; evidence recorded. Scope remains open.`
     : temporaryBlock
       ? `Task ${task.id} is temporarily blocked; independent ready work continues when available.`
-      : `Task ${task.id} executed and marked ${status}; evidence recorded. Awaiting checker review.`;
+      : `Task ${task.id} executed and marked ${status}; evidence recorded. ${needsOwnReview(nextActive, task) ? 'Awaiting checker review.' : 'The final review judges it.'}`;
 
   return {
     ...candidate,

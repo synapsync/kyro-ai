@@ -19,6 +19,13 @@ export interface SprintCloseInputs {
   git?: SprintGitEnd;
   /** Executed final verification valid at the first close attempt; it never changes the derivation. */
   verification?: CloseVerification;
+  /** Process 2 only: the close validation accepted because no executable final checks are declared. */
+  reportedVerification?: CloseReportedVerification;
+}
+
+export interface CloseReportedVerification {
+  recordedAt: string;
+  commands: string[];
 }
 
 export interface SprintClosePaths {
