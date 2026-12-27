@@ -1,0 +1,3 @@
+{
+ "src/services/holds.js": "'use strict';\nconst { refused } = require('../core/errors.js');\nconst { balanceOf } = require('./accounts.js');\n\n/** A member who owes more than the credit limit is on hold. */\nconst isOnHold = (data, memberId) => balanceOf(data, memberId) >= data.settings.creditLimitCents;\n\nfunction requireNotOnHold(data, memberId) {\n  if (isOnHold(data, memberId)) throw refused('member-on-hold');\n}\n\nmodule.exports = { isOnHold, requireNotOnHold };\n"
+}

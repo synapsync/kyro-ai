@@ -1,11 +1,12 @@
-# STATUS Mode — Project Report from sprint.json
+# STATUS Mode — Project Report
 
-Report progress from the single source of truth. One read, no summaries.
+Report progress from the single source of truth.
 
 ## Inputs
 
 1. Read `.agents/kyro/project.json` + `.agents/kyro/local.json`.
-2. Resolve scope. For `brief`, read the lean scope pack (`{{KYRO_CLI}} context-pack --kyro-scope {scope} --json`) — it carries `status`, `activeSprintSlug`, `nextAction`, `openDebtCount`, `reviewPending`. Open the full `.agents/kyro/scopes/{scope}/sprint.json` only for `full`/`debt`, which need `roadmap`/`ledger[]`/full `activeSprint`/`debt[]`/`adrs[]` (see the Read Path Contract in `../../SKILL.md`).
+2. Resolve scope, then run `{{KYRO_CLI}} status brief|full|debt --kyro-scope {scope} --json`. Its counts are authoritative.
+3. Open `sprint.json` only for what `full` lacks: roadmap, `ledger[]`, ADR text, resume note.
 
 ## Report variants
 
@@ -16,25 +17,22 @@ Report progress from the single source of truth. One read, no summaries.
 | `debt` | `debt[]` grouped by status; oldest open item; critical count. |
 | `debt-*` | Load `../helpers/debt-tracker.md`, then run the matching `{{KYRO_CLI}} debt` verb. |
 
-## Metrics (all computed from sprint.json)
+## Metrics
 
 | Metric | Source |
 |--------|--------|
 | Planned / closed sprints | `roadmap.sprints` + `ledger[]` |
-| Task counts (total/done/blocked/carry-over) | `activeSprint.phases[].tasks` |
-| Open / in_progress / resolved / deferred debt | `debt[]` |
-| ADR totals by status and recent decisions | `adrs[]` |
-| Review debt (done tasks without a `pass` verdict) | `activeSprint.phases[].tasks` + `emergentTasks` where `status === 'done'` and `verdict?.result !== 'pass'` |
-| Next action | `handoff.nextAction` + `handoff.nextTaskId` |
+| Task counts | `status full`: `taskSummary` |
+| Debt | `status debt` |
+| ADRs | `status full`: `adrSummary`, `recentAdrs` |
+| Review debt | `reviewDebt` (brief: `pendingReviewCount`; pack: `reviewPending`). Never derive it: 7.x counts done tasks without a current `pass`; process 2 only high-risk ones. |
+| Awaiting the final review (process 2) | `taskSummary.forFinalReview` |
+| Next action | `nextAction`, `nextTask` |
 
 ## Output
 
 - `brief`: scope, status, active sprint, next action, task progress, open debt count, review debt count, next command.
-- `full`: add roadmap health, sprint table, debt trend, review-debt task ids, ADR summary/recent ADRs, and the resume note from `handoff.note`.
-
-`context-pack` exposes the same review debt as `reviewPending` (and `nextTaskReview` for a task pack);
-prefer those fields when reporting from a pack rather than recomputing.
-There is no standalone CLI `status` subcommand; this mode backs the `/kyro:status` slash command.
+- `full`: add roadmap health, sprint table, debt trend, review-debt task ids, ADR summary/recent ADRs, and `handoff.note`.
 
 ## Health check (optional)
 
@@ -46,4 +44,4 @@ coverage, dependency, and overdue-debt issues with severity. Read-only.
 - A report is read-only unless an explicit `debt-*` mutation is requested.
 - Debt mutations are CLI-owned; runtime or verb failure stops without mutation.
 - Debt items are never deleted; only `status` changes.
-- `brief` reads only the scope pack; `full`/`debt` read the full `sprint.json`. No other files.
+- `brief` and `debt` need only the command output. No other files.

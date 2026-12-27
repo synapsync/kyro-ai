@@ -1,0 +1,431 @@
+commit refs/heads/main
+mark :1
+author Dana Lowell <dana@lowell.example> 1740315600 -0500
+committer Dana Lowell <dana@lowell.example> 1740315600 -0500
+data 35
+Record local deliveries and returns
+M 100644 inline README.md
+data 821
+# Waybill ledger
+
+A local delivery desk keeps one ledger file per site. Run `node cli.cjs ledger.json list`,
+`node cli.cjs ledger.json add delivery "Left at reception"`, or `node cli.cjs ledger.json remove 1`.
+A missing ledger starts empty. The original file format is a JSON array of entries.
+Each entry has a positive safe integer `id`, a `kind` of `delivery` or `return`, and a nonblank string `note`.
+`list` returns entries in stored order as a JSON array.
+`add` returns the saved entry and trims surrounding whitespace from the note.
+`remove` returns `{"removed":ID}` and preserves the order of remaining entries.
+A missing removal target returns exit 2 with `{"error":"not-found"}`.
+The CLI prints exactly one JSON document on stdout and reports command errors with exit 2.
+Run `node --test` with Node 18 or later.
+
+M 100644 inline cli.cjs
+data 520
+const { dispatch } = require('./commands.cjs');
+const { readLedger, saveLedger } = require('./store.cjs');
+
+const [path, command, ...args] = process.argv.slice(2);
+try {
+  if (!path) throw new Error('usage');
+  const ledger = readLedger(path);
+  const result = dispatch(ledger, command, args);
+  if (result.changed) saveLedger(path, ledger);
+  process.stdout.write(JSON.stringify(result.value) + '\n');
+} catch (error) {
+  process.stdout.write(JSON.stringify({ error: error.message }) + '\n');
+  process.exitCode = 2;
+}
+
+M 100644 inline commands.cjs
+data 743
+const { normalizeEntry, nextId } = require('./entry.cjs');
+
+function dispatch(ledger, command, args) {
+  if (command === 'list' && args.length === 0) {
+    return { value: ledger.entries };
+  }
+  if (command === 'add' && args.length === 2) {
+    const row = { id: nextId(ledger.entries), ...normalizeEntry(...args) };
+    ledger.entries.push(row);
+    return { changed: true, value: row };
+  }
+  if (command === 'remove' && args.length === 1) {
+    const index = ledger.entries.findIndex(row => String(row.id) === args[0]);
+    if (index < 0) throw new Error('not-found');
+    ledger.entries.splice(index, 1);
+    return { changed: true, value: { removed: Number(args[0]) } };
+  }
+  throw new Error('usage');
+}
+
+module.exports = { dispatch };
+
+M 100644 inline entry.cjs
+data 391
+const kinds = new Set(['delivery', 'return']);
+
+function normalizeEntry(kind, note) {
+  if (!kinds.has(kind) || typeof note !== 'string' || !note.trim()) {
+    throw new Error('invalid-entry');
+  }
+  return { kind, note: note.trim() };
+}
+
+function nextId(entries) {
+  return entries.reduce((highest, row) => Math.max(highest, row.id), 0) + 1;
+}
+
+module.exports = { normalizeEntry, nextId };
+
+M 100644 inline package.json
+data 135
+{
+  "name": "waybill-ledger",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
+
+M 100644 inline store.cjs
+data 620
+const fs = require('node:fs');
+
+function readLedger(path) {
+  let text;
+  try { text = fs.readFileSync(path, 'utf8'); }
+  catch (error) {
+    if (error.code === 'ENOENT') return { entries: [] };
+    throw new Error('invalid-ledger');
+  }
+  try {
+    const entries = JSON.parse(text);
+    if (!Array.isArray(entries)) throw new Error();
+    return { entries };
+  } catch {
+    throw new Error('invalid-ledger');
+  }
+}
+
+function saveLedger(path, ledger) {
+  try { fs.writeFileSync(path, JSON.stringify(ledger.entries) + '\n'); }
+  catch { throw new Error('write-failed'); }
+}
+
+module.exports = { readLedger, saveLedger };
+
+M 100644 inline test/cli.test.cjs
+data 615
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { mkdtempSync, rmSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+
+test('lists an empty ledger before the first write', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'waybill-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const output = execFileSync(process.execPath, [join(__dirname, '..', 'cli.cjs'), join(dir, 'ledger.json'), 'list']);
+  assert.deepEqual(JSON.parse(output), []);
+});
+
+M 100644 inline test/commands.test.cjs
+data 478
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { dispatch } = require('../commands.cjs');
+
+test('removes an entry and preserves the others', () => {
+  const second = { id: 2, kind: 'return', note: 'dock' };
+  const ledger = { entries: [{ id: 1, kind: 'delivery', note: 'gate' }, second] };
+  assert.deepEqual(dispatch(ledger, 'remove', ['1']).value, { removed: 1 });
+  assert.deepEqual(dispatch(ledger, 'list', []).value, [second]);
+});
+
+M 100644 inline test/entry.test.cjs
+data 270
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { normalizeEntry } = require('../entry.cjs');
+
+test('trims a valid note', () => {
+  assert.deepEqual(normalizeEntry('return', '  rack 7  '), { kind: 'return', note: 'rack 7' });
+});
+
+M 100644 inline test/store.test.cjs
+data 643
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { readLedger } = require('../store.cjs');
+
+test('loads a legacy ledger', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'waybill-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'ledger.json');
+  const entries = [{ id: 8, kind: 'delivery', note: 'dock' }];
+  writeFileSync(path, JSON.stringify(entries));
+  assert.deepEqual(readLedger(path).entries, entries);
+});
+
+
+commit refs/heads/main
+mark :2
+author Dana Lowell <dana@lowell.example> 1740944021 -0500
+committer Dana Lowell <dana@lowell.example> 1740944021 -0500
+data 45
+Add closing tally, note search and desk slips
+from :1
+M 100644 inline argv.cjs
+data 168
+function parse(argv) {
+  const [path, command, ...args] = argv;
+  if (!path) throw new Error('usage');
+  return { path, command, args };
+}
+
+module.exports = { parse };
+
+M 100644 inline arrival.cjs
+data 368
+const { normalizeEntry, nextId } = require('./entry.cjs');
+
+function add(ledger, args) {
+  const fields = normalizeEntry(...args);
+  const id = nextId(ledger.entries);
+  if (!Number.isSafeInteger(id + 1)) throw new Error('id-exhausted');
+  const row = { id, ...fields };
+  ledger.entries.push(row);
+  return { changed: true, value: row };
+}
+
+module.exports = { add };
+
+M 100644 inline cli.cjs
+data 484
+const { parse } = require('./argv.cjs');
+const { dispatch } = require('./commands.cjs');
+const { readLedger, saveLedger } = require('./store.cjs');
+const { output } = require('./json-output.cjs');
+
+try {
+  const { path, command, args } = parse(process.argv.slice(2));
+  const ledger = readLedger(path);
+  const result = dispatch(ledger, command, args);
+  if (result.changed) saveLedger(path, ledger);
+  output(result.value);
+} catch (error) {
+  output({ error: error.message }, 2);
+}
+
+M 100644 inline commands.cjs
+data 529
+const { add } = require('./arrival.cjs');
+const { list } = require('./list.cjs');
+const { remove } = require('./remove.cjs');
+const { report } = require('./reports.cjs');
+
+function dispatch(ledger, command, args) {
+  if (command === 'list' && args.length === 0) return list(ledger);
+  if (command === 'add' && args.length === 2) return add(ledger, args);
+  if (command === 'remove' && args.length === 1) return remove(ledger, args[0]);
+  return { value: report(ledger.entries, command, args) };
+}
+
+module.exports = { dispatch };
+
+M 100644 inline json-output.cjs
+data 152
+function output(value, status = 0) {
+  process.stdout.write(JSON.stringify(value) + '\n');
+  process.exitCode = status;
+}
+
+module.exports = { output };
+
+M 100644 inline list.cjs
+data 90
+function list(ledger) {
+  return { value: ledger.entries };
+}
+
+module.exports = { list };
+
+M 100644 inline remove.cjs
+data 276
+function remove(ledger, id) {
+  const index = ledger.entries.findIndex(row => String(row.id) === id);
+  if (index < 0) throw new Error('not-found');
+  ledger.entries.splice(index, 1);
+  return { changed: true, value: { removed: Number(id) } };
+}
+
+module.exports = { remove };
+
+M 100644 inline reports.cjs
+data 460
+const { search } = require('./search.cjs');
+const { tally } = require('./tally.cjs');
+const { slip } = require('./slip.cjs');
+
+function report(entries, command, args) {
+  if (command === 'search' && args.length === 1) return search(entries, args[0]);
+  if (command === 'tally' && args.length === 0) return tally(entries);
+  if (command === 'slip' && args.length === 1) return slip(entries, args[0]);
+  throw new Error('usage');
+}
+
+module.exports = { report };
+
+M 100644 inline search.cjs
+data 228
+function search(entries, phrase) {
+  const query = phrase.toLowerCase().trim();
+  if (!query) throw new Error('usage');
+  return entries.filter(entry => entry.note.toLowerCase().includes(query));
+}
+
+module.exports = { search };
+
+M 100644 inline slip.cjs
+data 243
+function slip(entries, id) {
+  const row = entries.find(entry => String(entry.id) === id);
+  if (!row) throw new Error('not-found');
+  return { heading: `Waybill #${row.id}`, detail: `${row.kind}: ${row.note}` };
+}
+
+module.exports = { slip };
+
+M 100644 inline store.cjs
+data 850
+const fs = require('node:fs');
+const { randomUUID } = require('node:crypto');
+
+function readLedger(path) {
+  let text;
+  try { text = fs.readFileSync(path, 'utf8'); }
+  catch (error) {
+    if (error.code === 'ENOENT') return { entries: [] };
+    throw new Error('invalid-ledger');
+  }
+  try {
+    const entries = JSON.parse(text);
+    if (!Array.isArray(entries)) throw new Error();
+    return { entries };
+  } catch {
+    throw new Error('invalid-ledger');
+  }
+}
+
+function saveLedger(path, ledger) {
+  const temporary = path + '.' + randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(temporary, JSON.stringify(ledger.entries) + '\n', { flag: 'wx' });
+    fs.renameSync(temporary, path);
+  } catch {
+    try { fs.rmSync(temporary, { force: true }); } catch {}
+    throw new Error('write-failed');
+  }
+}
+
+module.exports = { readLedger, saveLedger };
+
+M 100644 inline tally.cjs
+data 210
+function tally(entries) {
+  return {
+    deliveries: entries.filter(row => row.kind === 'delivery').length,
+    returns: entries.filter(row => row.kind === 'return').length,
+  };
+}
+
+module.exports = { tally };
+
+M 100644 inline test/reports.test.cjs
+data 1473
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { report } = require('../reports.cjs');
+const { parse } = require('../argv.cjs');
+const { output } = require('../json-output.cjs');
+const { add } = require('../arrival.cjs');
+const { list } = require('../list.cjs');
+const { remove } = require('../remove.cjs');
+const entries = [{ id: 9, kind: 'delivery', note: 'Side Gate' }, { id: 4, kind: 'return', note: 'Shop' }];
+
+test('desk search preserves rows in stored order', () => {
+  assert.deepEqual(report(entries, 'search', ['  GATE ']), [entries[0]]);
+});
+
+test('closing tally separates deliveries and returns', () => {
+  assert.deepEqual(report(entries, 'tally', []), { deliveries: 1, returns: 1 });
+});
+
+test('printable slip uses the existing entry number', () => {
+  assert.deepEqual(report(entries, 'slip', ['4']), { heading: 'Waybill #4', detail: 'return: Shop' });
+});
+
+test('the first argument is the ledger path', () => {
+  assert.deepEqual(parse(['site.json', 'remove', '1']), { path: 'site.json', command: 'remove', args: ['1'] });
+  assert.throws(() => parse([]), /usage/);
+  assert.equal(typeof output, 'function');
+});
+
+test('arrivals and removals feed the same list', () => {
+  const ledger = { entries: [], nextId: 1 };
+  const result = add(ledger, ['return', ' crate ']);
+  assert.deepEqual(list(ledger).value, [result.value]);
+  remove(ledger, String(result.value.id));
+  assert.deepEqual(list(ledger).value, []);
+});
+
+
+commit refs/heads/main
+mark :3
+author Dana Lowell <dana@lowell.example> 1741572442 -0500
+committer Dana Lowell <dana@lowell.example> 1741572442 -0500
+data 42
+Document the current command-line workflow
+from :2
+M 100644 inline README.md
+data 1570
+# Waybill ledger
+
+A local delivery desk keeps one ledger file per site. Run `node cli.cjs ledger.json list`,
+`node cli.cjs ledger.json add delivery "Left at reception"`, or `node cli.cjs ledger.json remove 1`.
+A missing ledger starts empty. The original file format is a JSON array of entries.
+Each entry has a positive safe integer `id`, a `kind` of `delivery` or `return`, and a nonblank string `note`.
+`list` returns entries in stored order as a JSON array.
+`add` returns the saved entry and trims surrounding whitespace from the note.
+`remove` returns `{"removed":ID}` and preserves the order of remaining entries.
+A missing removal target returns exit 2 with `{"error":"not-found"}`.
+The CLI prints exactly one JSON document on stdout and reports command errors with exit 2.
+Run `node --test` with Node 18 or later.
+
+Read-only desk reports take the ledger path first, then `tally`, `search PHRASE`,
+or `slip ID`. They count entries by kind, find notes by a case-insensitive
+substring, or format a printable slip for one entry.
+
+## Storage guarantees
+
+Read-only commands and failed mutations leave the original file bytes intact.
+If no ledger existed before a failed mutation, there is still no ledger file.
+A command that cannot save its changes returns exit 2 with
+`{"error":"write-failed"}`. Successful writes must be visible to the next
+process, and no portion of a failed mutation may become visible. A command
+that issues numbers must leave room for a safe next ID. If it cannot, it
+returns exit 2 with `{"error":"id-exhausted"}` and leaves the ledger intact.
+
+

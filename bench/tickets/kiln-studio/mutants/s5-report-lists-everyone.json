@@ -1,0 +1,3 @@
+{
+ "src/reports/overdue.js": "'use strict';\nconst { byId } = require('../core/ids.js');\nconst { overdueOf } = require('../services/accounts.js');\nconst { isOnHold } = require('../services/holds.js');\n\n/** Members with money past its due date. */\nconst overdue = (data, today) => [...data.members].sort(byId)\n  .map(member => ({\n    memberId: member.id, name: member.name,\n    overdueCents: overdueOf(data, member.id, today), onHold: isOnHold(data, member.id, today),\n  }));\n\nmodule.exports = { overdue };\n"
+}

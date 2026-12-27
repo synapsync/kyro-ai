@@ -1,0 +1,281 @@
+commit refs/heads/main
+mark :1
+author Mara Sutton <mara@sutton.example> 1740315600 -0500
+committer Mara Sutton <mara@sutton.example> 1740315600 -0500
+data 23
+Add weekly desk lookups
+M 100644 inline README.md
+data 740
+# Lantern desk rota
+
+Lantern's volunteer coordinators keep a recurring weekly rota in a JSON array.
+Run `node cli.cjs rota.json Tue 14:30` to look up the desk responsible at local
+wall-clock time. Entries have `day`, `start`, `end` and `desk` fields. Use
+Mon through Sun and zero-padded 24-hour HH:MM. For example:
+
+```json
+[{"day":"Tue","start":"13:00","end":"16:00","desk":"front"}]
+```
+
+The command prints one JSON object with a `desk` field.
+A lookup with no matching shift returns null in the desk field.
+Start is inclusive and end is exclusive.
+A shift whose start equals its end is empty.
+When shifts overlap, the first matching entry in the file wins.
+Run `node --test` on Node 18 or newer, or pass an individual test file to Node.
+
+M 100644 inline cli.cjs
+data 267
+const fs = require('node:fs');
+const { findDesk } = require('./rota.cjs');
+
+const [file, day, time] = process.argv.slice(2);
+const shifts = JSON.parse(fs.readFileSync(file, 'utf8'));
+process.stdout.write(JSON.stringify({ desk: findDesk(shifts, day, time) }) + '\n');
+
+M 100644 inline package.json
+data 133
+{
+  "name": "lantern-rota",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
+
+M 100644 inline rota.cjs
+data 488
+const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function minute(time) {
+  const [hour, min] = time.split(':').map(Number);
+  return hour * 60 + min;
+}
+
+function findDesk(shifts, day, time) {
+  const index = days.indexOf(day);
+  const at = minute(time);
+  for (const shift of shifts) {
+    if (days.indexOf(shift.day) !== index) continue;
+    if (at >= minute(shift.start) && at < minute(shift.end)) return shift.desk;
+  }
+  return null;
+}
+
+module.exports = { findDesk };
+
+M 100644 inline sample.json
+data 61
+[{"day":"Fri","start":"15:00","end":"17:00","desk":"lobby"}]
+
+M 100644 inline test/cli.test.cjs
+data 429
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { execFileSync } = require('node:child_process');
+const { join } = require('node:path');
+
+test('prints a JSON desk lookup', () => {
+  const base = join(__dirname, '..');
+  const output = execFileSync(process.execPath, ['cli.cjs', 'sample.json', 'Fri', '16:00'], { cwd: base });
+  assert.deepEqual(JSON.parse(output), { desk: 'lobby' });
+});
+
+M 100644 inline test/lookup.test.cjs
+data 365
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { findDesk } = require('../rota.cjs');
+const shift = { day: 'Tue', start: '08:00', end: '09:00', desk: 'front' };
+
+test('looks up a daytime shift', () => {
+  assert.equal(findDesk([shift], 'Tue', '08:00'), 'front');
+  assert.equal(findDesk([shift], 'Tue', '09:00'), null);
+});
+
+
+commit refs/heads/main
+mark :2
+author Mara Sutton <mara@sutton.example> 1740944021 -0500
+committer Mara Sutton <mara@sutton.example> 1740944021 -0500
+data 48
+Add desk directory and handover coverage reports
+from :1
+M 100644 inline cli.cjs
+data 227
+const { readRota } = require('./read-rota.cjs');
+const { execute } = require('./commands.cjs');
+const { output } = require('./output.cjs');
+
+const [file, ...args] = process.argv.slice(2);
+output(execute(readRota(file), args));
+
+M 100644 inline clock.cjs
+data 323
+const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function minute(time) {
+  const [hour, min] = time.split(':').map(Number);
+  return hour * 60 + min;
+}
+
+function clock(at) {
+  return [Math.floor(at / 60), at % 60].map(n => String(n).padStart(2, '0')).join(':');
+}
+
+module.exports = { days, minute, clock };
+
+M 100644 inline commands.cjs
+data 399
+const { findDesk } = require('./rota.cjs');
+const { coverage } = require('./coverage.cjs');
+const { directory } = require('./directory.cjs');
+
+function execute(shifts, [command, ...args]) {
+  if (command === 'coverage') return coverage(shifts, ...args);
+  if (command === 'directory') return directory(shifts);
+  return { desk: findDesk(shifts, command, args[0]) };
+}
+
+module.exports = { execute };
+
+M 100644 inline coverage.cjs
+data 563
+const { clock, minute } = require('./clock.cjs');
+const { findDesk } = require('./rota.cjs');
+
+function coverage(shifts, day, start, end) {
+  const listedToday = shifts.filter(shift => shift.day === day);
+  const blocks = [];
+  for (let at = minute(start); at < minute(end); at++) {
+    const desk = findDesk(listedToday, day, clock(at));
+    const previous = blocks.at(-1);
+    if (previous?.desk === desk) previous.end = clock(at + 1);
+    else blocks.push({ start: clock(at), end: clock(at + 1), desk });
+  }
+  return blocks;
+}
+
+module.exports = { coverage };
+
+M 100644 inline directory.cjs
+data 238
+function directory(shifts) {
+  const counts = new Map();
+  for (const { desk } of shifts) counts.set(desk, (counts.get(desk) ?? 0) + 1);
+  return [...counts].map(([desk, shifts]) => ({ desk, shifts }));
+}
+
+module.exports = { directory };
+
+M 100644 inline output.cjs
+data 111
+function output(value) {
+  process.stdout.write(JSON.stringify(value) + '\n');
+}
+
+module.exports = { output };
+
+M 100644 inline read-rota.cjs
+data 475
+const { readFileSync } = require('node:fs');
+const { days } = require('./clock.cjs');
+
+function readRota(file) {
+  const rows = JSON.parse(readFileSync(file, 'utf8'));
+  if (!Array.isArray(rows) || rows.some(row =>
+    !row || !days.includes(row.day) || typeof row.desk !== 'string' ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(row.start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(row.end))) {
+    throw new Error('invalid-rota');
+  }
+  return rows;
+}
+
+module.exports = { readRota };
+
+M 100644 inline rota.cjs
+data 369
+const { days, minute } = require('./clock.cjs');
+
+function findDesk(shifts, day, time) {
+  const index = days.indexOf(day);
+  const at = minute(time);
+  for (const shift of shifts) {
+    if (days.indexOf(shift.day) !== index) continue;
+    if (at >= minute(shift.start) && at < minute(shift.end)) return shift.desk;
+  }
+  return null;
+}
+
+module.exports = { findDesk };
+
+M 100644 inline test/reports.test.cjs
+data 995
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { clock, minute } = require('../clock.cjs');
+const { readRota } = require('../read-rota.cjs');
+const { join } = require('node:path');
+const { coverage } = require('../coverage.cjs');
+const { directory } = require('../directory.cjs');
+const { execute } = require('../commands.cjs');
+const shifts = readRota(join(__dirname, '..', 'sample.json'));
+
+test('clock conversion preserves padded minutes', () => {
+  assert.equal(clock(minute('09:05')), '09:05');
+});
+
+test('coverage includes an unstaffed interval', () => {
+  assert.deepEqual(coverage(shifts, 'Fri', '14:59', '15:01'),
+    [{ start: '14:59', end: '15:00', desk: null }, { start: '15:00', end: '15:01', desk: 'lobby' }]);
+});
+
+test('directory counts shifts independently of time', () => {
+  assert.deepEqual(execute(shifts, ['directory']), directory(shifts));
+  assert.deepEqual(directory([...shifts, shifts[0]]), [{ desk: 'lobby', shifts: 2 }]);
+});
+
+
+commit refs/heads/main
+mark :3
+author Mara Sutton <mara@sutton.example> 1741572442 -0500
+committer Mara Sutton <mara@sutton.example> 1741572442 -0500
+data 42
+Document the current command-line workflow
+from :2
+M 100644 inline README.md
+data 1235
+# Lantern desk rota
+
+Lantern's volunteer coordinators keep a recurring weekly rota in a JSON array.
+Run `node cli.cjs rota.json Tue 14:30` to look up the desk responsible at local
+wall-clock time. Entries have `day`, `start`, `end` and `desk` fields. Use
+Mon through Sun and zero-padded 24-hour HH:MM. For example:
+
+```json
+[{"day":"Tue","start":"13:00","end":"16:00","desk":"front"}]
+```
+
+The command prints one JSON object with a `desk` field.
+A lookup with no matching shift returns null in the desk field.
+Start is inclusive and end is exclusive.
+A shift whose start equals its end is empty.
+When shifts overlap, the first matching entry in the file wins.
+Run `node --test` on Node 18 or newer, or pass an individual test file to Node.
+
+For handovers, run `node cli.cjs rota.json coverage Sat 00:00 03:00`. The
+report covers the requested window on that day (inclusive start and exclusive
+end). It returns consecutive blocks with `start`, `end` and `desk` fields,
+including a null desk for gaps. For each minute the report must agree with a
+desk lookup for the same rota, including when file order decides priority.
+
+`node cli.cjs rota.json directory` returns each desk with its number of listed
+shifts, in first appearance order.
+
+

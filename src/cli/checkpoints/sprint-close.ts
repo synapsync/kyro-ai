@@ -16,7 +16,7 @@ import { dirname } from 'node:path';
 import { resolveManagedPath } from '../fs';
 import { readJsonSafely } from '../artifacts/json';
 import { projectStatePath, sprintJsonPath } from '../artifacts/paths';
-import { asProjectState, validateGitBlock, validateProjectStateShape, validateSprintFile, type ValidationIssue } from '../artifacts/schema';
+import { asProjectState, validateGitBlock, validateProjectStateShape, validateSprintFile, validateCheckRuns, type ValidationIssue } from '../artifacts/schema';
 import { PROJECT_STATE_PATH, KYRO_STATE_PATH } from '../constants';
 import { KyroCoreError, describeWriteFailure } from '../core/errors';
 import { assertNotRetiredSprintOverwrite } from '../core/retirement-guard';
@@ -292,7 +292,7 @@ function stampCloseLedgerCommitment(
 
 /**
  * Checkpoint v1 has no writer-policy field. Recognize only complete, exactly derived writer
- * images: current decision, historical open-scope (including its default note), and legacy done.
+ * images: current decision, historical open-scope (including its default note), and legacy terminals.
  * Never reinterpret open-scope as the new policy or rewrite historical bytes/commitments.
  */
 function authorizeCloseTransition(
@@ -317,6 +317,15 @@ function authorizeCloseTransition(
   const historical = deriveHistoricalRoadmapExhaustionCloseTransition(...args);
   stampCloseLedgerCommitment(historical, typed);
   if (canonicalJson(historical.intendedAfterClose) === canonicalJson(typed.intendedAfterClose)) return historical;
+  // The original v1 writer (4.19.0) used wrap_up for the exhausted-roadmap transition.
+  // Keep the stored wire value in the exact image and commitment comparison.
+  const storedAction = typed.intendedAfterClose.handoff?.nextAction;
+  if (historical.intendedAfterClose.handoff.nextAction === 'done'
+    && String(storedAction) === 'wrap_up' && !typed.close.git) {
+    historical.intendedAfterClose.handoff.nextAction = storedAction;
+    stampCloseLedgerCommitment(historical, typed);
+    if (canonicalJson(historical.intendedAfterClose) === canonicalJson(typed.intendedAfterClose)) return historical;
+  }
   return null;
 }
 
@@ -539,6 +548,22 @@ export function checkpointSchemaIssues(value: unknown, path: string): string[] {
     const gitIssues: ValidationIssue[] = [];
     validateGitBlock(close.git, 'end', path, 'close.git', gitIssues);
     issues.push(...gitIssues.map(formatValidationIssue));
+  }
+  if (close && 'reportedVerification' in close) {
+    const reported = asRecord(close.reportedVerification);
+    if (!reported || typeof reported.recordedAt !== 'string' || !isStringArray(reported.commands)
+      || (reported.tree !== undefined && reported.tree !== 'unverifiable') || (reported.executed !== undefined && reported.executed !== true)) {
+      issues.push(formatValidationIssue({ path, field: 'close.reportedVerification', message: 'must be { recordedAt, commands }' }));
+    }
+  }
+  if (close && 'verification' in close) {
+    const found = asRecord(close.verification);
+    const receiptIssues: ValidationIssue[] = [];
+    if (!found || found.schemaVersion !== 1 || typeof found.recordedAt !== 'string' || typeof found.treeDigest !== 'string') {
+      receiptIssues.push({ path, field: 'close.verification', message: 'must be { schemaVersion: 1, recordedAt, treeDigest, runs }' });
+    }
+    validateCheckRuns(found?.runs, path, 'close.verification.runs', receiptIssues);
+    issues.push(...receiptIssues.map(formatValidationIssue));
   }
   return issues;
 }

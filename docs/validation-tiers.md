@@ -15,7 +15,7 @@ aggregate suite after every task nor pay it as a fixed cost on every sprint. The
 - **Focused by default.** Broaden, up to the aggregate suite, when a task changes cross-cutting contracts
   (shared types, build/packaging, install, wiring) and state the reason in `record-evidence --notes`.
   Avoid redundant aggregate runs.
-- **Live criteria win.** `kyro review` checks every criterion. A criterion in force is satisfied (reusing
+- **Live criteria win.** The review checks every criterion: `kyro review` per task in 7.x and for high-risk tasks, the final review in process 2. A criterion in force is satisfied (reusing
   valid evidence first) or corrected/waived through the authorized flow (`plan --update-active`,
   `review --waive-criterion`); it is never silently skipped. Planners therefore name close validation in the
   sprint `definitionOfDone` and keep the aggregate suite out of task criteria; unscoped full-suite runners never
@@ -51,8 +51,9 @@ QA, re-QA and close can reuse the result instead of running the suite again. Com
 | `missing` | No stamp for the active sprint | No reusable proof; run close validation and record it |
 | `unavailable` | A stamp exists but git cannot be read | No reusable proof; close is not blocked |
 
-The stamp records what the caller says passed: Kyro does not run or verify the commands, and a `valid`
-stamp proves only that the tree is unchanged since then. `integrationStatus` says whether the aggregate ran.
+A stamp written by `close-validation --record` records what the caller says passed: Kyro does not run or
+verify those commands, and it is labelled `reported`. A stamp written by `kyro verify --final` comes from
+checks Kyro ran. In both cases `valid` means only that the tree is unchanged since then. `integrationStatus` says whether the aggregate ran.
 
 ## `.agents/kyro/validation.json`
 
@@ -127,6 +128,98 @@ Scope packs with an active sprint add `validation.sprint`:
 - `evidenceCandidates`: raw evidence `validation` lines per task. Free text, never commands.
 - `uncoveredFiles`, `escalated`, `escalatedBy`, `escalationUnconfigured` (escalated with
   `integration: []`, plus a warning — never satisfied validation), `integration`, `integrationBoundary`.
+
+## Executed checks (`validationVersion: 2`, `kyro verify`)
+
+Version 1 keeps working as above and its commands are never executed. Version 2 names each command once
+and runs it without a shell. All top-level keys are required, unknown keys are rejected:
+
+```json
+{
+  "validationVersion": 2,
+  "checks": [
+    { "id": "unit", "argv": ["npm", "run", "test"], "timeoutSeconds": 900, "acceptsFiles": false },
+    { "id": "file", "argv": ["node", "--test"], "timeoutSeconds": 300, "acceptsFiles": true }
+  ],
+  "task": [{ "id": "api", "paths": ["src/api/**"], "checks": ["unit"] }],
+  "fallback": ["unit"],
+  "close": ["unit"],
+  "integration": [],
+  "integrationBoundary": null,
+  "escalate": []
+}
+```
+
+`argv` entries are non-empty strings, `timeoutSeconds` is an integer from 1 to 86400. Check ids and task rule
+ids are unique and match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`.
+
+A bare program name in `argv[0]` is looked up in absolute `PATH` entries only and never resolves to a file
+inside the workspace. Name a workspace program by path (`./scripts/test.sh`, `./node_modules/.bin/tool`).
+A task may declare its own checks in `plan --from`:
+
+```json
+"checks": [{ "check": "file", "files": ["test/api.test.js"], "covers": [1, 2] }]
+```
+
+`files` needs `acceptsFiles: true` on that check; each must be an existing file inside the workspace (no leading `-`, no
+link that leaves it, nothing inside `.git`). `covers` lists acceptance criteria by 1-based position and is a note for reviewers,
+not proof. Without `checks`, the task runs the checks of the rules matching its files, plus `fallback`.
+`plan --update-active` edits `checks` under the same rules and invalidates the affected approvals; an empty
+list removes the selection. Reordering criteria does not renumber `covers`: update both together.
+
+### Commands
+
+| Command | Effect |
+|---------|--------|
+| `kyro verify --init` | Proposes a map from `package.json` scripts, `pytest`, Cargo, Go or a `test` make target. Never overwrites; runs and approves nothing |
+| `kyro verify --trust` | Prints every command and records approval after a typed `yes` on a real terminal |
+| `kyro verify <task>` | Runs the task's checks; when all pass, records receipts, marks the task done and prints the next one |
+| `kyro verify --final` | Runs `close` and `integration` checks and writes the close-validation stamp from those results |
+
+In a 7.x sprint `verify` does not change what completes a task. In a [process 2](cli.md#process-2-one-final-review) sprint the recorded evidence lets an ordinary task continue to the final review.
+
+### Trust
+
+A repository cannot approve itself. Approval is stored outside the workspace in
+`~/.agents/kyro/trust.json`, keyed by the workspace's real path and bound to a digest of the whole v2 map:
+any change to the map asks again. Unapproved checks fail with `CHECKS_NOT_TRUSTED` and nothing runs. CI
+sets `KYRO_TRUST_CHECKS_DIGEST` to the digest `--trust` prints; review the map before updating it.
+
+`KYRO_TRUST_CHECKS_DIGEST` is not a secret: anything that can set your process environment (an `.envrc`, a
+host's workspace `env` settings) can supply it. Set it only in configuration you control, and do not let a
+host load environment from a repository you have not reviewed.
+
+Approval covers the command lines, not the programs and scripts they call. **Approving `npm run test`
+means running whatever this checkout's test script does, now and after later edits.**
+
+### Receipts and reuse
+
+A receipt holds the check, its arguments, exit code, signal, timeout, duration, the content-tree digest
+before and after, and a hash of the output. A failed, timed-out or signaled check writes nothing to
+`sprint.json`. A passing receipt is reused only for the same definition and arguments on the same tree,
+when the check did not edit the tree. Without git the tree is `unverifiable` and nothing is reused;
+file arguments that git ignores or that live under `.agents/kyro/` are never reused. The tree digest does
+not cover ignored files, installed dependencies, environment variables or services: a reused pass says the
+tracked content did not change, no more.
+
+Receipts travel in committed scope files, so reuse also needs a local record. Each passing receipt this
+machine produces is noted in `~/.agents/kyro/receipts/` (bound to the workspace path, never inside the
+workspace, oldest pruned past 4000). A receipt without that record — from a teammate, a clone, another
+workspace path or an edited file — runs again, and so does everything when the ledger is missing or damaged.
+`status`, `context-pack` and their JSON show it as `executed (not run on this machine)`. The record is a
+file under your home: a process allowed to write there can forge it, like the trust file.
+
+`status`, `context-pack`, `analyze --matrix` and the close narrative label evidence `executed` or
+`reported`; `record-evidence` and `close-validation --record` are always `reported`. An executed stamp stays
+valid across a commit that changes no content, and becomes stale when `validation.json` changes.
+
+A check's process group is killed when it ends, times out or Kyro is interrupted (`SIGINT`, `SIGTERM`,
+`SIGHUP`, `SIGQUIT`). A process that detaches with `setsid` (or a new session) leaves that group and can
+outlive the check and edit files after its receipt. On Windows, background processes of a check that ends
+before its timeout are not tracked.
+
+Full output goes only to `.agents/kyro/runs/` (gitignored; it may contain secrets and is safe to delete),
+capped per run. The terminal shows the last lines of a failure.
 
 ## `kyro analyze` and `kyro plan`
 

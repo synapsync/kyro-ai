@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { asSevenX } from './lib/legacy-sprint.mjs';
 
 const repo = resolve(fileURLToPath(import.meta.url), '../..');
 const cli = join(repo, 'dist/cli.js');
@@ -116,6 +117,7 @@ try {
   const secondPlan = join(root, 'second-plan.json');
   save(secondPlan, { sprint: { n: 2, slug: 'follow-up', title: 'Follow-up', objective: 'Authorized follow-up.' }, phases: [{ id: 'P2', title: 'Follow-up', objective: 'Follow-up.', tasks: [{ id: 'T2.1', title: 'Follow-up task', description: 'Check the follow-up.', files_to_touch: ['src/demo.ts'], context: 'Owner-authorized work.', acceptance_criteria: ['Follow-up checked.'], depends_on: [], scenario_refs: [] }] }], definitionOfDone: ['Follow-up checked.'], scenarios: [] });
   run(root, ['plan', '--from', secondPlan, '--kyro-scope', 'demo']);
+  asSevenX(root, 'demo');
   rejectWithoutWrites(root, complete('--accept-open-debt', '--reconcile-debt', '--reason', 'Cannot skip active work.', '--dry-run'), 'NOT_READY_TO_COMPLETE');
   healthy(root);
   run(root, ['record-evidence', 'T2.1', '--summary', 'Owner discarded the follow-up.', '--validation', 'Explicit owner decision.', '--disposition', 'cancelled', '--reason', 'Owner explicitly discarded follow-up.', '--kyro-scope', 'demo']);

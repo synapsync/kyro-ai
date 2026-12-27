@@ -1,0 +1,3 @@
+{
+  "allocation-bins.cjs": "const { available } = require('./availability.cjs');\nconst { receivedFirst } = require('./expiry.cjs');\n\nfunction pickableBins(rows) {\n  return rows.map(row => ({ ...row, available: !row.held && row.onHand === row.reserved ? row.onHand : available(row) }))\n    .filter(row => row.available > 0)\n    .sort(receivedFirst);\n}\n\nmodule.exports = { pickableBins };\n"
+}

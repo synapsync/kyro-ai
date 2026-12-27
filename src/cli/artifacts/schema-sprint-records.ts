@@ -1,4 +1,6 @@
-import { QA_VERDICTS, TASK_DISPOSITION_KIND, TASK_DISPOSITION_TARGET_KIND } from '../types';
+import { processProblem } from '../types/sprint-model';
+import { isCheckRun, taskCheckIssues } from '../core/check-records';
+import { QA_VERDICTS, CRITERION_RESULTS, REVIEWER_INDEPENDENCE, TASK_DISPOSITION_KIND, TASK_DISPOSITION_TARGET_KIND } from '../types';
 import {
   type ValidationIssue,
   isRecord,
@@ -78,8 +80,10 @@ export function validateActiveSprint(
     issues.push({ path, field: `${prefix}.title`, message: 'must be a string when present' });
   }
   requireStringArrayField(value, 'definitionOfDone', path, issues, `${prefix}.definitionOfDone`);
+  const process = processProblem(value.process);
+  if (process) issues.push({ path, field: `${prefix}.process`, message: process });
   if ('git' in value) validateGitBlock(value.git, 'start', path, `${prefix}.git`, issues);
-  if ('qa' in value) validateActiveSprintQa(value.qa, path, `${prefix}.qa`, issues);
+  if ('qa' in value) validateActiveSprintQa(value.qa, path, `${prefix}.qa`, issues, value.process !== undefined);
   if (!Array.isArray(value.phases)) {
     issues.push({ path, field: `${prefix}.phases`, message: 'must be an array' });
   } else {
@@ -107,13 +111,20 @@ export function validateActiveSprint(
 }
 
 /** Validate the optional `activeSprint.qa` record when present. Absence is always valid. */
-function validateActiveSprintQa(value: unknown, path: string, prefix: string, issues: ValidationIssue[]): void {
+function validateActiveSprintQa(value: unknown, path: string, prefix: string, issues: ValidationIssue[], processSprint: boolean): void {
   if (!isRecord(value)) {
     issues.push({ path, field: prefix, message: 'must be an object when present' });
     return;
   }
   if (value.schemaVersion !== 1) issues.push({ path, field: `${prefix}.schemaVersion`, message: 'must be 1' });
-  requireLiteralSet(value, 'verdict', QA_VERDICTS, path, issues, `${prefix}.verdict`);
+  requireLiteralSet(value, 'verdict', processSprint ? [...QA_VERDICTS, 'waived'] : QA_VERDICTS, path, issues, `${prefix}.verdict`);
+  if (value.verdict === 'waived') requireNonEmptyString(value, 'note', path, issues, `${prefix}.note`);
+  if ('reviewer' in value) requireLiteralSet(value, 'reviewer', REVIEWER_INDEPENDENCE, path, issues, `${prefix}.reviewer`);
+  if ('criteria' in value && !(Array.isArray(value.criteria) && value.criteria.every((item) => isRecord(item)
+    && ['id', 'taskId', 'criterion', 'reference'].every((key) => typeof item[key] === 'string')
+    && (CRITERION_RESULTS as readonly unknown[]).includes(item.result)))) {
+    issues.push({ path, field: `${prefix}.criteria`, message: 'must be an array of { id, taskId, criterion, result, reference }' });
+  }
   requireNonEmptyString(value, 'by', path, issues, `${prefix}.by`);
   requireIsoString(value, 'recordedAt', path, issues, `${prefix}.recordedAt`);
   const isDigest = (candidate: unknown): boolean => typeof candidate === 'string' && SHA256_HEX_PATTERN.test(candidate);
@@ -171,10 +182,15 @@ function validateTask(
   requireString(value, 'title', path, issues, `${prefix}.title`);
   requireString(value, 'description', path, issues, `${prefix}.description`);
   requireLiteralSet(value, 'status', TASK_STATUS_VALUES, path, issues, `${prefix}.status`);
+  if ('risk' in value && value.risk !== 'high') issues.push({ path, field: `${prefix}.risk`, message: 'must be "high" when present' });
   if ('files_to_touch' in value) requireStringArrayField(value, 'files_to_touch', path, issues, `${prefix}.files_to_touch`);
   if ('acceptance_criteria' in value) requireStringArrayField(value, 'acceptance_criteria', path, issues, `${prefix}.acceptance_criteria`);
   if ('depends_on' in value) requireStringArrayField(value, 'depends_on', path, issues, `${prefix}.depends_on`);
   if ('scenario_refs' in value) requireStringArrayField(value, 'scenario_refs', path, issues, `${prefix}.scenario_refs`);
+  if (looksLike(value.checks, 'check')) {
+    const criteria = Array.isArray(value.acceptance_criteria) ? value.acceptance_criteria.length : null;
+    for (const issue of taskCheckIssues(value.checks, `${prefix}.checks`, criteria)) issues.push({ path, ...issue });
+  }
   if ('disposition' in value) {
     const selfId = typeof value.id === 'string' ? value.id : '';
     validateTaskDisposition(value.disposition, path, `${prefix}.disposition`, issues, refs, selfId);
@@ -284,6 +300,25 @@ export function validateTaskEvidence(value: unknown, path: string, prefix: strin
   if ('notes' in value && typeof value.notes !== 'string') issues.push({ path, field: `${prefix}.notes`, message: 'must be a string when present' });
   requireNonEmptyString(value, 'by', path, issues, `${prefix}.by`);
   requireIsoString(value, 'recordedAt', path, issues, `${prefix}.recordedAt`);
+  if (looksLike(value.runs, 'checkId')) validateCheckRuns(value.runs, path, `${prefix}.runs`, issues);
+}
+
+/**
+ * `task.checks` and `evidence.runs` are new optional fields on records that always tolerated extra
+ * keys, so only values shaped like them are judged; anything else stays valid and counts as absent.
+ */
+function looksLike(value: unknown, key: string): boolean {
+  return Array.isArray(value) && value.some((entry) => isRecord(entry) && key in entry);
+}
+
+export function validateCheckRuns(value: unknown, path: string, prefix: string, issues: ValidationIssue[]): void {
+  if (!Array.isArray(value)) {
+    issues.push({ path, field: prefix, message: 'must be an array of check receipts' });
+    return;
+  }
+  value.forEach((run, index) => {
+    if (!isCheckRun(run)) issues.push({ path, field: `${prefix}[${index}]`, message: 'must be a complete check receipt (schemaVersion 1)' });
+  });
 }
 
 /**

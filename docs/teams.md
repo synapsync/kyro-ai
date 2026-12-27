@@ -144,13 +144,15 @@ In `project.json`:
 {
   "schemaVersion": 4,
   "artifactRoot": ".agents/kyro/scopes",
-  "team": { "minPackageVersion": "4.34.0" }
+  "team": { "minPackageVersion": "8.0.0" }
 }
 ```
 
 Doctor emits a non-blocking **WARN** when the installed runtime package is older than `team.minPackageVersion`.
 
 **6.5.0 and sprint git ranges.** Checkpoints written by 6.5.0 or later can carry `close.git`, which runtimes older than 6.5.0 report as an unauthorized transition. Teams that share scopes should set `"minPackageVersion": "6.5.0"` (or newer) so teammates on older runtimes get the doctor WARN instead of a false tamper report. A close that records `close.git` while the floor is unset or older prints an advisory; it never edits `project.json`. See [Sprint git range](sprint-close-checkpoints.md#sprint-git-range).
+
+**8.0.0 and process 2.** Runtimes older than 8.0.0 apply 7.x rules to a sprint planned by 8.0 and can close it without its final review. Set the floor to `8.0.0` before planning one. `kyro plan` and `kyro doctor` advise it. Check approvals and receipts are per machine: each teammate runs `kyro verify --trust`, and a teammate's receipts run again. See [moving from 7.1](migrating-to-8.md#shared-scopes-with-teammates-on-7x).
 
 ## Non-goals (this contract)
 
@@ -164,4 +166,4 @@ Doctor emits a non-blocking **WARN** when the installed runtime package is older
 
 - [Getting started](getting-started.md) — first install
 - [CLI](cli.md) — flags, rehydrate rules, doctor
-- [README · teams](../README.md#upgrade-teams-multi-dev) — short table
+- [README · teams](../README.md#project-state-and-teams) — short summary

@@ -20,8 +20,10 @@ const require = createRequire(import.meta.url);
 const { runTokenAuditChecks } = require(resolve(repo, 'dist/cli/commands/token-audit.js'));
 
 const checks = runTokenAuditChecks();
-const failures = checks.filter((check) => check.status === 'fail');
-const warnings = checks.filter((check) => check.status === 'warn');
+// A ceiling warning fails here. Only a warning about this machine (nothing installed) stays one.
+const environment = (check) => /not (installed|found)/.test(check.detail);
+const failures = checks.filter((check) => check.status === 'fail' || (check.status === 'warn' && !environment(check)));
+const warnings = checks.filter((check) => check.status === 'warn' && environment(check));
 
 if (failures.length > 0) {
   console.error(`check:token-budgets — ${failures.length} budget failure(s):`);

@@ -23,7 +23,8 @@ Usage:
   kyro adapters <subcommand>   List, enable, or disable machine adapters
   kyro doctor                  Check package/workspace health
   kyro analyze [options]       Semantic cross-check of a scope (clarity, coverage, deps, debt)
-  kyro record-evidence <task>  Tool-owned maker evidence or disposition write
+  kyro verify <task>           Run the task's trusted checks and record executed evidence
+  kyro record-evidence <task>  Tool-owned maker evidence or disposition write (reported)
   kyro plan --from <file>      Bootstrap, next sprint, or explicit --update-active definition changes
   kyro review <task> [options] Tool-owned maker/checker verdict write
   kyro record-qa [options]     Tool-owned sprint QA verdict write (gates close-sprint)
@@ -114,11 +115,25 @@ const COMMAND_HELP = new Map<string, () => string[]>([
   ['status', () => ['Usage: kyro status [brief|full|debt] [--kyro-scope <scope>] [--json]']],
   ['analyze', () => ['Usage: kyro analyze [--matrix] [--kyro-scope <scope>] [--json]']],
   ['record-evidence', () => ['Usage: kyro record-evidence <task> [--kyro-scope <scope>] --summary <text> --validation <text> [--validation <text> ...] [--file <path> ...] [--notes <text>] [--by <actor>] [--status done|blocked] [--disposition deferred|blocked|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]']],
+  ['verify', () => [`Usage:
+  kyro verify <task> [--kyro-scope <scope>] [--summary <text>] [--file <path> ...] [--notes <text>] [--by <actor>] [--dry-run] [--json]
+  kyro verify --final [--kyro-scope <scope>] [--dry-run] [--json]
+  kyro verify --init [--dry-run] [--json]
+  kyro verify --trust
+Runs the task's checks from .agents/kyro/validation.json (validationVersion 2) without a shell, only
+after a human approved them on this machine, and records the receipts as evidence when all pass.
+A failed, timed-out or killed check exits non-zero and leaves sprint.json unchanged. Raw output goes
+to the gitignored .agents/kyro/runs/.
+--final runs the close and integration tiers and writes the close-validation stamp from those results.
+--init proposes a check map from the project's files; it never overwrites one. --trust prints every
+command and asks a human to approve them on a terminal (CI: set KYRO_TRUST_CHECKS_DIGEST).`]],
   ['plan', () => ['Usage: kyro plan --from <file> [--kyro-scope <scope>] [--dry-run] | plan --update-active --from <file> --kyro-scope <scope> (--dry-run | --digest <sha256> --yes). Run kyro plan --help for input shapes.']],
   ['review', () => ['Usage: kyro review <task> [--kyro-scope <scope>] [--verdict pass|fail] [--checked-criterion <text>] [--finding severity:detail] [--by <actor>] [--dry-run] [--yes]']],
   ['record-qa', () => [`Usage:
   kyro record-qa --verdict approved|approved_with_notes|changes_required|rejected --target <digest> --by <actor> [--note <short>] [--kyro-scope <scope>] [--dry-run] [--json]
   kyro record-qa --clear --reason <text> --yes [--kyro-scope <scope>] [--dry-run] [--json]
+  kyro record-qa --waive --reason <text> --by <human> --yes [--kyro-scope <scope>] [--dry-run] [--json]
+A process-2 sprint also requires --reviewer independent|same_session --results <file>, one result per acceptance criterion.
 --target is qa.auditTarget from the context-pack read before the audit; it fails with QA_TARGET_DIVERGED once the contract or code changes.
 A recorded failing verdict blocks close-sprint until a new passing verdict replaces it, and cannot be cleared. A passing one blocks close once stale.`]],
   ['debt', () => [`Usage:

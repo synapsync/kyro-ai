@@ -1,0 +1,3 @@
+{
+  "rota.cjs": "const { days, minute } = require('./clock.cjs');\n\nfunction findDesk(shifts, day, time) {\n  const index = days.indexOf(day);\n  const at = minute(time);\n  for (const shift of shifts) {\n    const startDay = days.indexOf(shift.day);\n    const start = minute(shift.start);\n    const end = minute(shift.end);\n    if (index === startDay && at >= start && (Math.floor(end / 60) < Math.floor(start / 60) || at < end)) {\n      return shift.desk;\n    }\n    if (start > end && index === (startDay + 1) % days.length && at < end) {\n      return shift.desk;\n    }\n  }\n  return null;\n}\n\nmodule.exports = { findDesk };\n"
+}

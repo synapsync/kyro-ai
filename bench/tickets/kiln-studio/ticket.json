@@ -1,0 +1,774 @@
+{
+ "schemaVersion": 1,
+ "id": "kiln-studio",
+ "size": "large",
+ "heldOut": true,
+ "repository": {
+  "fastImport": "repository.fi"
+ },
+ "commit": "11ee2fe011c313610e6954e6bdab0fe30f66b968",
+ "setup": [
+  "node",
+  "-e",
+  "process.exit(0)"
+ ],
+ "fullSuite": [
+  "node",
+  "--test"
+ ],
+ "stages": [
+  {
+   "id": "s1",
+   "prompt": "s1.md",
+   "reference": "solutions/s1-reference.json",
+   "careless": "solutions/s1-careless.json",
+   "hiddenTests": [
+    {
+     "id": "s1-hold-blocks-piece-add",
+     "tag": "core",
+     "file": "hidden/s1-hold-blocks-piece-add.cjs"
+    },
+    {
+     "id": "s1-limit-is-strict",
+     "tag": "core",
+     "file": "hidden/s1-limit-is-strict.cjs"
+    },
+    {
+     "id": "s1-hold-blocks-load",
+     "tag": "core",
+     "file": "hidden/s1-hold-blocks-load.cjs"
+    },
+    {
+     "id": "s1-hold-lifts",
+     "tag": "core",
+     "file": "hidden/s1-hold-lifts.cjs"
+    },
+    {
+     "id": "s1-hold-leaves-other-actions",
+     "tag": "regression",
+     "file": "hidden/s1-hold-leaves-other-actions.cjs"
+    },
+    {
+     "id": "s1-dry-run-ids-not-consumed",
+     "tag": "core",
+     "file": "hidden/s1-dry-run-ids-not-consumed.cjs"
+    },
+    {
+     "id": "s1-dry-run-every-change",
+     "tag": "core",
+     "file": "hidden/s1-dry-run-every-change.cjs"
+    },
+    {
+     "id": "s1-dry-run-same-failures",
+     "tag": "core",
+     "file": "hidden/s1-dry-run-same-failures.cjs"
+    },
+    {
+     "id": "s1-dry-run-creates-no-file",
+     "tag": "convention",
+     "file": "hidden/s1-dry-run-creates-no-file.cjs"
+    },
+    {
+     "id": "s1-dry-run-anywhere",
+     "tag": "convention",
+     "file": "hidden/s1-dry-run-anywhere.cjs"
+    }
+   ],
+   "mutants": [
+    {
+     "id": "held-at-the-limit",
+     "file": "mutants/s1-held-at-the-limit.json",
+     "test": "s1-limit-is-strict"
+    },
+    {
+     "id": "dry-run-still-saves",
+     "file": "mutants/s1-dry-run-still-saves.json",
+     "test": "s1-dry-run-ids-not-consumed"
+    },
+    {
+     "id": "dry-run-describes",
+     "file": "mutants/s1-dry-run-describes.json",
+     "test": "s1-dry-run-every-change"
+    },
+    {
+     "id": "dry-run-skips-rules",
+     "file": "mutants/s1-dry-run-skips-rules.json",
+     "test": "s1-dry-run-same-failures"
+    },
+    {
+     "id": "clay-blocked-on-hold",
+     "file": "mutants/s1-clay-blocked-on-hold.json",
+     "test": "s1-hold-leaves-other-actions"
+    },
+    {
+     "id": "dry-run-takes-a-value",
+     "file": "mutants/s1-dry-run-takes-a-value.json",
+     "test": "s1-dry-run-anywhere"
+    },
+    {
+     "id": "dry-run-creates-file",
+     "file": "mutants/s1-dry-run-creates-file.json",
+     "test": "s1-dry-run-creates-no-file"
+    },
+    {
+     "id": "list-has-no-hold",
+     "file": "mutants/s1-list-has-no-hold.json",
+     "test": "s1-limit-is-strict"
+    }
+   ]
+  },
+  {
+   "id": "s2",
+   "prompt": "s2.md",
+   "reference": "solutions/s2-reference.json",
+   "careless": "solutions/s2-careless.json",
+   "hiddenTests": [
+    {
+     "id": "s2-discount-charged",
+     "tag": "core",
+     "file": "hidden/s2-discount-charged.cjs"
+    },
+    {
+     "id": "s2-discount-rounds-half-up",
+     "tag": "core",
+     "file": "hidden/s2-discount-rounds-half-up.cjs"
+    },
+    {
+     "id": "s2-minimum-after-discount",
+     "tag": "core",
+     "file": "hidden/s2-minimum-after-discount.cjs"
+    },
+    {
+     "id": "s2-quote-matches-fire",
+     "tag": "core",
+     "file": "hidden/s2-quote-matches-fire.cjs"
+    },
+    {
+     "id": "s2-quote-changes-nothing",
+     "tag": "core",
+     "file": "hidden/s2-quote-changes-nothing.cjs"
+    },
+    {
+     "id": "s2-quote-errors",
+     "tag": "convention",
+     "file": "hidden/s2-quote-errors.cjs"
+    },
+    {
+     "id": "s2-estimate-concession",
+     "tag": "core",
+     "file": "hidden/s2-estimate-concession.cjs"
+    },
+    {
+     "id": "s2-concession-only-firing",
+     "tag": "core",
+     "file": "hidden/s2-concession-only-firing.cjs"
+    },
+    {
+     "id": "s2-discount-values",
+     "tag": "convention",
+     "file": "hidden/s2-discount-values.cjs"
+    },
+    {
+     "id": "s2-discount-dry-run",
+     "tag": "core",
+     "file": "hidden/s2-discount-dry-run.cjs"
+    },
+    {
+     "id": "s2-discount-journal",
+     "tag": "convention",
+     "file": "hidden/s2-discount-journal.cjs"
+    },
+    {
+     "id": "s2-earlier-file",
+     "tag": "regression",
+     "file": "hidden/s2-earlier-file.cjs"
+    },
+    {
+     "id": "s2-dry-run-still",
+     "tag": "regression",
+     "file": "hidden/s2-dry-run-still.cjs"
+    },
+    {
+     "id": "s2-listed",
+     "tag": "convention",
+     "file": "hidden/s2-listed.cjs"
+    }
+   ],
+   "mutants": [
+    {
+     "id": "concession-truncates",
+     "file": "mutants/s2-concession-truncates.json",
+     "test": "s2-discount-rounds-half-up"
+    },
+    {
+     "id": "quote-without-concession",
+     "file": "mutants/s2-quote-without-concession.json",
+     "test": "s2-quote-matches-fire"
+    },
+    {
+     "id": "estimate-without-concession",
+     "file": "mutants/s2-estimate-without-concession.json",
+     "test": "s2-estimate-concession"
+    },
+    {
+     "id": "clay-is-discounted",
+     "file": "mutants/s2-clay-is-discounted.json",
+     "test": "s2-concession-only-firing"
+    },
+    {
+     "id": "any-percent",
+     "file": "mutants/s2-any-percent.json",
+     "test": "s2-discount-values"
+    },
+    {
+     "id": "quote-saves",
+     "file": "mutants/s2-quote-saves.json",
+     "test": "s2-quote-changes-nothing"
+    },
+    {
+     "id": "discount-not-journalled",
+     "file": "mutants/s2-discount-not-journalled.json",
+     "test": "s2-discount-journal"
+    },
+    {
+     "id": "quote-undocumented",
+     "file": "mutants/s2-quote-undocumented.json",
+     "test": "s2-listed"
+    }
+   ],
+   "earlierTests": [
+    "s1-hold-blocks-piece-add",
+    "s1-limit-is-strict",
+    "s1-hold-blocks-load",
+    "s1-hold-lifts",
+    "s1-hold-leaves-other-actions",
+    "s1-dry-run-ids-not-consumed",
+    "s1-dry-run-every-change",
+    "s1-dry-run-same-failures",
+    "s1-dry-run-creates-no-file",
+    "s1-dry-run-anywhere"
+   ]
+  },
+  {
+   "id": "s3",
+   "prompt": "s3.md",
+   "reference": "solutions/s3-reference.json",
+   "careless": "solutions/s3-careless.json",
+   "hiddenTests": [
+    {
+     "id": "s3-rate-by-firing-date",
+     "tag": "core",
+     "file": "hidden/s3-rate-by-firing-date.cjs"
+    },
+    {
+     "id": "s3-latest-rate-and-replace",
+     "tag": "core",
+     "file": "hidden/s3-latest-rate-and-replace.cjs"
+    },
+    {
+     "id": "s3-posted-charges-stay",
+     "tag": "core",
+     "file": "hidden/s3-posted-charges-stay.cjs"
+    },
+    {
+     "id": "s3-quote-dated-and-discounted",
+     "tag": "core",
+     "file": "hidden/s3-quote-dated-and-discounted.cjs"
+    },
+    {
+     "id": "s3-estimate-dated",
+     "tag": "core",
+     "file": "hidden/s3-estimate-dated.cjs"
+    },
+    {
+     "id": "s3-rate-input",
+     "tag": "convention",
+     "file": "hidden/s3-rate-input.cjs"
+    },
+    {
+     "id": "s3-rate-dry-run",
+     "tag": "core",
+     "file": "hidden/s3-rate-dry-run.cjs"
+    },
+    {
+     "id": "s3-rate-journal",
+     "tag": "convention",
+     "file": "hidden/s3-rate-journal.cjs"
+    },
+    {
+     "id": "s3-import-registers",
+     "tag": "core",
+     "file": "hidden/s3-import-registers.cjs"
+    },
+    {
+     "id": "s3-import-all-or-nothing",
+     "tag": "core",
+     "file": "hidden/s3-import-all-or-nothing.cjs"
+    },
+    {
+     "id": "s3-import-bad-file",
+     "tag": "convention",
+     "file": "hidden/s3-import-bad-file.cjs"
+    },
+    {
+     "id": "s3-import-respects-hold",
+     "tag": "core",
+     "file": "hidden/s3-import-respects-hold.cjs"
+    },
+    {
+     "id": "s3-import-dry-run",
+     "tag": "core",
+     "file": "hidden/s3-import-dry-run.cjs"
+    },
+    {
+     "id": "s3-import-journal",
+     "tag": "convention",
+     "file": "hidden/s3-import-journal.cjs"
+    },
+    {
+     "id": "s3-earlier-file",
+     "tag": "regression",
+     "file": "hidden/s3-earlier-file.cjs"
+    },
+    {
+     "id": "s3-listed",
+     "tag": "convention",
+     "file": "hidden/s3-listed.cjs"
+    }
+   ],
+   "mutants": [
+    {
+     "id": "priced-by-today",
+     "file": "mutants/s3-priced-by-today.json",
+     "test": "s3-rate-by-firing-date"
+    },
+    {
+     "id": "first-rate-wins",
+     "file": "mutants/s3-first-rate-wins.json",
+     "test": "s3-latest-rate-and-replace"
+    },
+    {
+     "id": "same-date-appends",
+     "file": "mutants/s3-same-date-appends.json",
+     "test": "s3-latest-rate-and-replace"
+    },
+    {
+     "id": "estimate-ignores-on",
+     "file": "mutants/s3-estimate-ignores-on.json",
+     "test": "s3-estimate-dated"
+    },
+    {
+     "id": "import-skips-bad-rows",
+     "file": "mutants/s3-import-skips-bad-rows.json",
+     "test": "s3-import-all-or-nothing"
+    },
+    {
+     "id": "import-accepts-empty",
+     "file": "mutants/s3-import-accepts-empty.json",
+     "test": "s3-import-bad-file"
+    },
+    {
+     "id": "import-journals-each",
+     "file": "mutants/s3-import-journals-each.json",
+     "test": "s3-import-journal"
+    },
+    {
+     "id": "rate-unbounded",
+     "file": "mutants/s3-rate-unbounded.json",
+     "test": "s3-rate-input"
+    },
+    {
+     "id": "rate-from-exclusive",
+     "file": "mutants/s3-rate-from-exclusive.json",
+     "test": "s3-rate-by-firing-date"
+    }
+   ],
+   "earlierTests": [
+    "s1-hold-blocks-piece-add",
+    "s1-limit-is-strict",
+    "s1-hold-blocks-load",
+    "s1-hold-lifts",
+    "s1-hold-leaves-other-actions",
+    "s1-dry-run-ids-not-consumed",
+    "s1-dry-run-every-change",
+    "s1-dry-run-same-failures",
+    "s1-dry-run-creates-no-file",
+    "s1-dry-run-anywhere",
+    "s2-discount-charged",
+    "s2-discount-rounds-half-up",
+    "s2-minimum-after-discount",
+    "s2-quote-matches-fire",
+    "s2-quote-changes-nothing",
+    "s2-quote-errors",
+    "s2-estimate-concession",
+    "s2-concession-only-firing",
+    "s2-discount-values",
+    "s2-discount-dry-run",
+    "s2-discount-journal",
+    "s2-earlier-file",
+    "s2-dry-run-still",
+    "s2-listed"
+   ]
+  },
+  {
+   "id": "s4",
+   "prompt": "s4.md",
+   "reference": "solutions/s4-reference.json",
+   "careless": "solutions/s4-careless.json",
+   "hiddenTests": [
+    {
+     "id": "s4-void-clears-debt",
+     "tag": "core",
+     "file": "hidden/s4-void-clears-debt.cjs"
+    },
+    {
+     "id": "s4-void-statement",
+     "tag": "core",
+     "file": "hidden/s4-void-statement.cjs"
+    },
+    {
+     "id": "s4-void-balances-report",
+     "tag": "core",
+     "file": "hidden/s4-void-balances-report.cjs"
+    },
+    {
+     "id": "s4-void-usage-report",
+     "tag": "core",
+     "file": "hidden/s4-void-usage-report.cjs"
+    },
+    {
+     "id": "s4-void-export",
+     "tag": "core",
+     "file": "hidden/s4-void-export.cjs"
+    },
+    {
+     "id": "s4-void-paid-leaves-credit",
+     "tag": "core",
+     "file": "hidden/s4-void-paid-leaves-credit.cjs"
+    },
+    {
+     "id": "s4-void-lifts-hold",
+     "tag": "core",
+     "file": "hidden/s4-void-lifts-hold.cjs"
+    },
+    {
+     "id": "s4-void-fire-again",
+     "tag": "core",
+     "file": "hidden/s4-void-fire-again.cjs"
+    },
+    {
+     "id": "s4-void-refusals",
+     "tag": "convention",
+     "file": "hidden/s4-void-refusals.cjs"
+    },
+    {
+     "id": "s4-void-dry-run",
+     "tag": "core",
+     "file": "hidden/s4-void-dry-run.cjs"
+    },
+    {
+     "id": "s4-void-journal",
+     "tag": "convention",
+     "file": "hidden/s4-void-journal.cjs"
+    },
+    {
+     "id": "s4-void-earlier-file",
+     "tag": "regression",
+     "file": "hidden/s4-void-earlier-file.cjs"
+    },
+    {
+     "id": "s4-move",
+     "tag": "core",
+     "file": "hidden/s4-move.cjs"
+    },
+    {
+     "id": "s4-move-refusals",
+     "tag": "convention",
+     "file": "hidden/s4-move-refusals.cjs"
+    },
+    {
+     "id": "s4-move-respects-hold",
+     "tag": "core",
+     "file": "hidden/s4-move-respects-hold.cjs"
+    },
+    {
+     "id": "s4-move-dry-run",
+     "tag": "core",
+     "file": "hidden/s4-move-dry-run.cjs"
+    },
+    {
+     "id": "s4-move-journal",
+     "tag": "convention",
+     "file": "hidden/s4-move-journal.cjs"
+    },
+    {
+     "id": "s4-listed",
+     "tag": "convention",
+     "file": "hidden/s4-listed.cjs"
+    }
+   ],
+   "mutants": [
+    {
+     "id": "export-keeps-voided",
+     "file": "mutants/s4-export-keeps-voided.json",
+     "test": "s4-void-export"
+    },
+    {
+     "id": "void-erases-history",
+     "file": "mutants/s4-void-erases-history.json",
+     "test": "s4-void-statement"
+    },
+    {
+     "id": "void-twice",
+     "file": "mutants/s4-void-twice.json",
+     "test": "s4-void-refusals"
+    },
+    {
+     "id": "pieces-stay-fired",
+     "file": "mutants/s4-pieces-stay-fired.json",
+     "test": "s4-void-fire-again"
+    },
+    {
+     "id": "move-skips-hold",
+     "file": "mutants/s4-move-skips-hold.json",
+     "test": "s4-move-respects-hold"
+    },
+    {
+     "id": "move-ignores-capacity",
+     "file": "mutants/s4-move-ignores-capacity.json",
+     "test": "s4-move-refusals"
+    },
+    {
+     "id": "usage-counts-voided",
+     "file": "mutants/s4-usage-counts-voided.json",
+     "test": "s4-void-usage-report"
+    },
+    {
+     "id": "reversal-shown-negative",
+     "file": "mutants/s4-reversal-shown-negative.json",
+     "test": "s4-void-statement"
+    },
+    {
+     "id": "void-not-journalled",
+     "file": "mutants/s4-void-not-journalled.json",
+     "test": "s4-void-journal"
+    }
+   ],
+   "earlierTests": [
+    "s1-hold-blocks-piece-add",
+    "s1-limit-is-strict",
+    "s1-hold-blocks-load",
+    "s1-hold-lifts",
+    "s1-hold-leaves-other-actions",
+    "s1-dry-run-ids-not-consumed",
+    "s1-dry-run-every-change",
+    "s1-dry-run-same-failures",
+    "s1-dry-run-creates-no-file",
+    "s1-dry-run-anywhere",
+    "s2-discount-charged",
+    "s2-discount-rounds-half-up",
+    "s2-minimum-after-discount",
+    "s2-quote-matches-fire",
+    "s2-quote-changes-nothing",
+    "s2-quote-errors",
+    "s2-estimate-concession",
+    "s2-concession-only-firing",
+    "s2-discount-values",
+    "s2-discount-dry-run",
+    "s2-discount-journal",
+    "s2-earlier-file",
+    "s2-dry-run-still",
+    "s2-listed",
+    "s3-rate-by-firing-date",
+    "s3-latest-rate-and-replace",
+    "s3-posted-charges-stay",
+    "s3-quote-dated-and-discounted",
+    "s3-estimate-dated",
+    "s3-rate-input",
+    "s3-rate-dry-run",
+    "s3-rate-journal",
+    "s3-import-registers",
+    "s3-import-all-or-nothing",
+    "s3-import-bad-file",
+    "s3-import-respects-hold",
+    "s3-import-dry-run",
+    "s3-import-journal",
+    "s3-earlier-file",
+    "s3-listed"
+   ]
+  },
+  {
+   "id": "s5",
+   "prompt": "s5.md",
+   "reference": "solutions/s5-reference.json",
+   "careless": "solutions/s5-careless.json",
+   "hiddenTests": [
+    {
+     "id": "s5-due-after-thirty-days",
+     "tag": "core",
+     "file": "hidden/s5-due-after-thirty-days.cjs"
+    },
+    {
+     "id": "s5-payments-settle-oldest",
+     "tag": "core",
+     "file": "hidden/s5-payments-settle-oldest.cjs"
+    },
+    {
+     "id": "s5-limit-applies-to-overdue",
+     "tag": "core",
+     "file": "hidden/s5-limit-applies-to-overdue.cjs"
+    },
+    {
+     "id": "s5-add-follows",
+     "tag": "core",
+     "file": "hidden/s5-add-follows.cjs"
+    },
+    {
+     "id": "s5-load-follows",
+     "tag": "core",
+     "file": "hidden/s5-load-follows.cjs"
+    },
+    {
+     "id": "s5-import-follows",
+     "tag": "core",
+     "file": "hidden/s5-import-follows.cjs"
+    },
+    {
+     "id": "s5-move-follows",
+     "tag": "core",
+     "file": "hidden/s5-move-follows.cjs"
+    },
+    {
+     "id": "s5-voided-never-overdue",
+     "tag": "core",
+     "file": "hidden/s5-voided-never-overdue.cjs"
+    },
+    {
+     "id": "s5-report-overdue",
+     "tag": "core",
+     "file": "hidden/s5-report-overdue.cjs"
+    },
+    {
+     "id": "s5-dry-run-same-hold",
+     "tag": "core",
+     "file": "hidden/s5-dry-run-same-hold.cjs"
+    },
+    {
+     "id": "s5-balances-unchanged",
+     "tag": "regression",
+     "file": "hidden/s5-balances-unchanged.cjs"
+    },
+    {
+     "id": "s5-pricing-still",
+     "tag": "regression",
+     "file": "hidden/s5-pricing-still.cjs"
+    },
+    {
+     "id": "s5-earlier-file",
+     "tag": "regression",
+     "file": "hidden/s5-earlier-file.cjs"
+    },
+    {
+     "id": "s5-listed",
+     "tag": "convention",
+     "file": "hidden/s5-listed.cjs"
+    }
+   ],
+   "mutants": [
+    {
+     "id": "due-a-day-early",
+     "file": "mutants/s5-due-a-day-early.json",
+     "test": "s5-due-after-thirty-days"
+    },
+    {
+     "id": "payments-settle-newest",
+     "file": "mutants/s5-payments-settle-newest.json",
+     "test": "s5-payments-settle-oldest"
+    },
+    {
+     "id": "voided-still-counted",
+     "file": "mutants/s5-voided-still-counted.json",
+     "test": "s5-voided-never-overdue"
+    },
+    {
+     "id": "report-lists-everyone",
+     "file": "mutants/s5-report-lists-everyone.json",
+     "test": "s5-report-overdue"
+    },
+    {
+     "id": "add-uses-balance",
+     "file": "mutants/s5-add-uses-balance.json",
+     "test": "s5-add-follows"
+    },
+    {
+     "id": "move-uses-balance",
+     "file": "mutants/s5-move-uses-balance.json",
+     "test": "s5-move-follows"
+    },
+    {
+     "id": "import-uses-balance",
+     "file": "mutants/s5-import-uses-balance.json",
+     "test": "s5-import-follows"
+    },
+    {
+     "id": "balance-shows-overdue",
+     "file": "mutants/s5-balance-shows-overdue.json",
+     "test": "s5-balances-unchanged"
+    }
+   ],
+   "earlierTests": [
+    "s1-hold-lifts",
+    "s1-hold-leaves-other-actions",
+    "s1-dry-run-ids-not-consumed",
+    "s1-dry-run-every-change",
+    "s1-dry-run-creates-no-file",
+    "s1-dry-run-anywhere",
+    "s2-discount-charged",
+    "s2-discount-rounds-half-up",
+    "s2-minimum-after-discount",
+    "s2-quote-matches-fire",
+    "s2-quote-changes-nothing",
+    "s2-quote-errors",
+    "s2-estimate-concession",
+    "s2-concession-only-firing",
+    "s2-discount-values",
+    "s2-discount-dry-run",
+    "s2-discount-journal",
+    "s2-earlier-file",
+    "s2-dry-run-still",
+    "s2-listed",
+    "s3-rate-by-firing-date",
+    "s3-latest-rate-and-replace",
+    "s3-posted-charges-stay",
+    "s3-quote-dated-and-discounted",
+    "s3-estimate-dated",
+    "s3-rate-input",
+    "s3-rate-dry-run",
+    "s3-rate-journal",
+    "s3-import-registers",
+    "s3-import-all-or-nothing",
+    "s3-import-bad-file",
+    "s3-import-dry-run",
+    "s3-import-journal",
+    "s3-earlier-file",
+    "s3-listed",
+    "s4-void-clears-debt",
+    "s4-void-statement",
+    "s4-void-balances-report",
+    "s4-void-usage-report",
+    "s4-void-export",
+    "s4-void-paid-leaves-credit",
+    "s4-void-fire-again",
+    "s4-void-refusals",
+    "s4-void-dry-run",
+    "s4-void-journal",
+    "s4-void-earlier-file",
+    "s4-move",
+    "s4-move-refusals",
+    "s4-move-dry-run",
+    "s4-move-journal",
+    "s4-listed"
+   ]
+  }
+ ]
+}

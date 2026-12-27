@@ -1,10 +1,16 @@
 {
   "name": "kyro-ai",
-  "version": "7.1.0",
+  "version": "8.0.0",
   "description": "Portable sprint workflow kit for AI coding agents, with markdown artifacts, adapter guides, formal debt tracking, and evidence-grounded idea maturation",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
+    "check:bench": "node scripts/check-bench.mjs",
+    "check:bench:full": "node scripts/check-bench.mjs --full",
+    "check:process-v2": "node scripts/check-process-v2.mjs",
+    "check:levels": "node scripts/check-levels.mjs",
+    "check:docs-examples": "node scripts/check-docs-examples.mjs",
+    "check:verify": "node scripts/check-verify.mjs",
     "check:close-policy-compatibility": "node scripts/check-close-policy-compatibility.mjs",
     "check:change-current-work": "node scripts/check-change-current-work.mjs",
     "check:change-current-work:red": "node scripts/check-change-current-work.mjs --expect-red",

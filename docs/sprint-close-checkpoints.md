@@ -30,6 +30,8 @@ The optional close commit (`git.commitOnSprintClose` in `local.json`) runs after
 
 ## Sprint QA record
 
+In a process 2 sprint this record is the [final review](cli.md#process-2-one-final-review) or its waiver, and a close other than `abandoned` needs it.
+
 From 7.1.0 a sprint may carry `activeSprint.qa` (see [CLI — sprint QA record](cli.md#sprint-qa-record-kyro-record-qa)). It is preserved verbatim in the checkpoint's `beforeClose.activeSprint` and the legacy snapshot, and is not a derived close input: the ledger, `previousSprint` and the narrative do not copy it, so checkpoint re-derivation is unchanged. A new non-abandoned close is refused while that record is failing or stale; a retry of an existing checkpoint is not re-gated.
 
 ## Checkpoint v1

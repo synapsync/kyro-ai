@@ -61,6 +61,12 @@ interface OutputCapture {
 }
 
 let explicitResult: { phase: CliPhase; data: unknown } | null = null;
+let machineInvocation = false;
+
+/** True under --json, where output is captured: a command must not prompt a human there. */
+export function isMachineInvocation(): boolean {
+  return machineInvocation;
+}
 
 const NATIVE_JSON_VERBS = new Set(['analyze', 'capabilities', 'context-pack', 'doctor', 'repair', 'status']);
 const LEGACY_JSON_VERBS = new Set(['detect', 'eval', 'install', 'mcp', 'recertify', 'remediate', 'sync', 'trace', 'tui', 'uninstall']);
@@ -75,6 +81,7 @@ export function prepareMachineInvocation(rawArgv: string[]): MachineInvocation {
   if (help) return { enabled: false, argv: withoutJson, command: commandName(withoutJson) };
   if (LEGACY_JSON_VERBS.has(command) && !(command === 'uninstall' && withoutJson.includes('--machine'))) return { enabled: false, argv: rawArgv, command: commandName(withoutJson) };
 
+  machineInvocation = true;
   const argv = NATIVE_JSON_VERBS.has(command) ? [...withoutJson, '--json'] : withoutJson;
   return { enabled: true, argv, command: commandName(withoutJson) };
 }

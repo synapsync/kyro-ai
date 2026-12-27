@@ -1,6 +1,10 @@
 # Maker/Checker Boundary
 
-Kyro separates the task maker from the task checker where the boundary can be enforced deterministically.
+Kyro separates the maker from the checker where the boundary can be enforced deterministically.
+
+Which review applies depends on the sprint. A sprint planned by 8.0 (process 2) has one [final review](cli.md#process-2-one-final-review); only `"risk": "high"` tasks are also reviewed one by one. A sprint without `process` (7.x) reviews every task.
+
+By default the maker may be the reviewer. `requireSeparateChecker` changes that, but it compares names the callers declare. Neither `--by` nor `independent` / `same_session` is authenticated.
 
 ## Honest contract
 
@@ -9,7 +13,7 @@ Kyro checks that you checked the right criteria — not that the code is correct
 Enforced by `kyro analyze`:
 
 - `done` tasks must have valid evidence.
-- `done` tasks must have a valid verdict.
+- `done` tasks must have a valid verdict (process 2: only `"risk": "high"` ones).
 - `pass` verdicts must include every task `acceptance_criteria` entry in `checked_criteria`. Matching is normalization-insensitive (ignores backticks, surrounding/collapsed whitespace, and case), and `kyro review` fails fast with the exact expected list when a supplied `--checked-criterion`/`--waive-criterion` matches no acceptance criterion.
 - `pass` verdicts are blocked while non-negotiable principle gates are violated.
 - Verdict timestamps must not predate evidence timestamps.
@@ -21,6 +25,10 @@ Enforced by `kyro analyze`:
 Always advisory:
 
 - Whether the implementation actually satisfies prose acceptance criteria.
+
+## Process 2 sprints
+
+The rules above and below apply per task in 7.x sprints and to `"risk": "high"` tasks. Ordinary tasks have no per-task verdict: one [final review](cli.md#process-2-one-final-review) judges every criterion, and `requireSeparateChecker` applies to it. A human can waive the final review, which is recorded as `waived` and never as approved.
 
 ## Evidence schema
 
@@ -103,6 +111,8 @@ Review is routed one task at a time, only for tasks whose `depends_on` are all v
 anything else fails with `DEPENDENCY_NOT_VERIFIED`. A fail is always allowed: it returns only that
 task to execution and reports verified or awaiting-review downstream tasks as
 `advisoryDownstreamTaskIds`. Re-check them before passing; their records are not invalidated.
+
+The rest of this section describes sprints without `process` (7.x).
 
 Run the union of the awaiting tasks' focused checks once on the integrated tree. When QA is chosen,
 one post-sprint independent pass verifies task criteria in dependency order and emits the sprint QA

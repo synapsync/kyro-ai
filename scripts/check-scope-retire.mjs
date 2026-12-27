@@ -18,6 +18,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asSevenX } from './lib/legacy-sprint.mjs';
 
 const repo = resolve(fileURLToPath(import.meta.url), '../..');
 const cli = resolve(repo, 'dist/cli.js');
@@ -903,6 +904,7 @@ try {
     });
     const planned = run(root, ['plan', '--from', followUp, '--kyro-scope', 'demo']);
     assert(planned.status === 0, `a post-partial scope must plan normally: ${output(planned)}`);
+    asSevenX(root, 'demo');
     const evidence = run(root, [
       'record-evidence', 'T2.1', '--kyro-scope', 'demo', '--summary', 'Replacement completed.',
       '--validation', 'acceptance-path proof', '--file', 'src/replacement.ts',
@@ -1039,6 +1041,7 @@ try {
       });
       const planned = run(root, ['plan', '--from', planFile, '--kyro-scope', 'demo']);
       assert(planned.status === 0, `a reopened scope must plan the next sprint normally: ${output(planned)}`);
+      asSevenX(root, 'demo');
       const evidence = run(root, [
         'record-evidence', `T${n}.1`, '--kyro-scope', 'demo', '--summary', `Cycle ${n} completed.`,
         '--validation', 'multi-cycle proof', '--file', `src/cycle-${n}.ts`,

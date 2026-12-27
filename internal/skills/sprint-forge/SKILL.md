@@ -32,7 +32,7 @@ One scope = one `sprint.json`. Agents read project state + its lean pack, then r
 
 ## Step 0 — Startup (MANDATORY, before anything else)
 
-Run this before reading further or writing artifacts. Standalone invocation needs this handshake.
+Run this before reading further or writing artifacts.
 
 1. **Resolve `{{KYRO_CLI}}`, once per session, before anything else below.** Install/sync substitutes this token. If it remains literal, resolve it:
    - Run `kyro --version`. If it exits 0, `{{KYRO_CLI}}` means bare `kyro` for the rest of this session.
@@ -43,9 +43,9 @@ Run this before reading further or writing artifacts. Standalone invocation need
    Use the resolved value for every `{{KYRO_CLI}}` token this session.
 2. Read `.agents/kyro/project.json` + `.agents/kyro/local.json`. Unreadable/corrupt → stop here.
 3. Resolve the scope from user input, `local.json.activeScope`, or the only directory under
-   `.agents/kyro/scopes/`. Ambiguous or none → ask the user before continuing.
+   `.agents/kyro/scopes/`. Ambiguous or none → ask.
 4. A scope that does not exist yet — neither in `project.json` nor on disk — is creation,
-   not corruption: skip `repair` and `context-pack`, load `modes/INIT.md`, and never route it
+   not corruption: skip `repair` and `context-pack`, load `modes/INIT.md` (`standard`: `standard.md`), and never route it
    to recovery.
 5. Only for an existing scope, silently run the read-only preflight as one chained shell call (skip if already run this turn):
    `{{KYRO_CLI}} repair integrity prepare --kyro-scope <scope> --json && {{KYRO_CLI}} capabilities --json && {{KYRO_CLI}} context-pack --kyro-scope <scope> --json`
@@ -54,7 +54,7 @@ Run this before reading further or writing artifacts. Standalone invocation need
    - **Capability handshake:** unknown command, handshake failure, or a missing tool-owned verb
      (`record-evidence` included) means the runtime is unusable: ABORT without mutating Kyro
      state. Report the observed output of `{{KYRO_CLI}} --version` (or `not installed`) and the exact
-     remedy `npm install -g kyro-ai`, then from the project root global `kyro` with `sync --scope workspace --yes`. Never work around it by hand.
+     remedy `npm install -g kyro-ai`, then from the project root global `kyro` with `sync --scope workspace --yes`. Never work around it.
    - Otherwise route on the lean pack (`nextAction`, `nextTaskId`, `reviewPending`, `conventions`,
      budget). Do not open the full `sprint.json` to route. No `sprint.json` → INIT.
 6. Creation flow: before INIT writes, run `{{KYRO_CLI}} capabilities --json` alone, same ABORT rule.
@@ -62,8 +62,7 @@ Run this before reading further or writing artifacts. Standalone invocation need
 
 **If Step 0 did not complete, no Kyro artifact gets written.** A CLI you could not resolve, a failed
 handshake, or a missing runtime are all STOP conditions — never a reason to hand-author `sprint.json`,
-`project.json`, or `local.json`. Claude Code may add a `PreToolUse` defense, but that host-specific hook
-is reinforcement only; the portable guarantee is this fail-closed CLI contract.
+`project.json`, or `local.json`. Any host `PreToolUse` hook is reinforcement only.
 
 ## Core Invariants
 
@@ -90,8 +89,6 @@ report the observed runtime version plus `npm install -g kyro-ai`, then from the
 
 ## Tool-owned operations (use the CLI, do not hand-roll)
 
-Irreversible or schema-critical operations are CLI-owned, never hand-rolled:
-
 | Command | What it owns |
 |---------|--------------|
 | `{{KYRO_CLI}} close-sprint --kyro-scope <scope> --outcome <...>` | Lossless close: publishes the checkpoint, snapshots into `ledger[]`, reconciles state. |
@@ -108,21 +105,21 @@ User intent to complete/close a finished scope is `{{KYRO_CLI}} scope complete` 
 
 For explicit debt acceptance/recovery, follow `commands/forge.md`: `scope complete --accept-open-debt` / `--reconcile-debt`, with `--reason`; reconciliation requires preview and `--expect-digest`. Never infer acceptance or create an administrative sprint. Completed scopes require reopen before debt changes; other integrity failures block.
 
+`process: 2` pack: load the pack's `routing.modes` instead.
+
 | nextAction | Load |
 |------------|------|
-| `init` (no sprint.json) | `modes/INIT.md` + one `helpers/analysis/{workType}.md` |
+| `init` (no sprint.json) | `modes/INIT.md` + one `helpers/analysis/{workType}.md`; `standard`: only `standard.md` |
 | `clarify` | `modes/clarify.md` |
 | `plan_sprint` | `modes/SPRINT.md`, `modes/plan-sprint.md`, then `helpers/sprint-generator.md` |
-| `await_scope_completion` | Ask: complete the finished scope, or explicitly expand it. Complete → `scope complete`; expand → then route as `plan_sprint`. |
+| `await_scope_completion` | Ask: complete the scope, or explicitly expand it. Complete → `scope complete`; expand → then route as `plan_sprint`. |
 | `execute_task` | `modes/SPRINT.md`, `modes/execute-task.md` |
 | `review_task` | `modes/SPRINT.md`, `modes/review-task.md`, `helpers/reviewer.md` |
-| `qa_or_close` | `modes/SPRINT.md`, `modes/qa-or-close.md` — ask whether to run `kyro qa <scope>` or close without QA |
+| `qa_or_close` | `modes/SPRINT.md`, `modes/qa-or-close.md` — 7.x: ask whether to run `kyro qa <scope>` or close without QA |
 | `close_sprint` | `modes/SPRINT.md`, `modes/close-sprint.md`, `helpers/debt-tracker.md` + `helpers/learner.md` as needed |
 | `done` | Stop — already complete or retired. No work mode. |
 | status report | `modes/STATUS.md` |
 | inconsistent | `modes/recover.md` |
-
-Templates are loaded only immediately before writing their artifact.
 
 ## Principles, conventions, ADRs
 

@@ -1,0 +1,21 @@
+commit refs/heads/main
+committer Kyro Bench <bench@example.invalid> 946684800 +0000
+data 9
+baseline
+M 100644 inline counter.cjs
+data 37
+module.exports = value => value + 1;
+
+M 100644 inline public-test.cjs
+data 119
+const assert = require('node:assert/strict');
+const increase = require('./counter.cjs');
+assert.equal(increase(1), 2);
+
+M 100644 inline CLAUDE.md
+data 97
+Keep CommonJS exports and use TypeError for invalid counts.
+Run tests with node public-test.cjs.
+
+
+done

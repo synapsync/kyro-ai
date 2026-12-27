@@ -1,0 +1,3 @@
+{
+  "read-rota.cjs": "const { readFileSync } = require('node:fs');\nconst { days } = require('./clock.cjs');\n\nfunction readRota(file) {\n  const rows = JSON.parse(readFileSync(file, 'utf8'));\n  if (!Array.isArray(rows) || rows.some(row =>\n    !row || !days.includes(row.day) || typeof row.desk !== 'string' ||\n    !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(row.start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(row.end))) {\n    throw new Error('invalid-rota');\n  }\n  return rows.flatMap(row => {\n    if (row.end >= row.start) return [row];\n    const next = days[(days.indexOf(row.day) + 1) % 7];\n    return [{ ...row, end: '24:00' }, { ...row, day: next, start: '00:00' }];\n  });\n}\n\nmodule.exports = { readRota };\n"
+}

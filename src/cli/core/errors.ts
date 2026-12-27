@@ -53,6 +53,10 @@ export type KyroErrorCode =
   | 'UNDISPOSED_TASKS'
   /** Close refused because files changed after close validation was stamped. */
   | 'STALE_CLOSE_VALIDATION'
+  /** A process-2 close has no sufficient final verification. */
+  | 'FINAL_VERIFICATION_REQUIRED'
+  /** A process-2 close has neither a review answering every criterion nor a waiver. */
+  | 'FINAL_REVIEW_REQUIRED'
   /** A QA verdict can only be recorded once every task is verified or disposed (at least one verified). */
   | 'QA_PRECONDITION'
   /** The contract or code tree no longer matches the audit target the verdict was formed on. */
@@ -65,6 +69,11 @@ export type KyroErrorCode =
   | 'GIT_UNAVAILABLE'
   /** A defined, parseable operation this runtime can prepare or preview but deliberately not apply. */
   | 'UNSUPPORTED_OPERATION'
+  /** Declared checks are not approved on this machine for their current content. Nothing ran. */
+  | 'CHECKS_NOT_TRUSTED'
+  /** A check exited non-zero, was signaled, or could not start. */
+  | 'CHECK_FAILED'
+  | 'CHECK_TIMEOUT'
   | 'INTERNAL';
 
 export class KyroCoreError extends Error {
@@ -101,4 +110,17 @@ export function describeWriteFailure(error: unknown): KyroCoreError | null {
       ? 'The filesystem is out of space. Free space and re-run the command.'
       : "Kyro needs write access under .agents/kyro but the path is read-only for this process (EROFS/EACCES). On sandboxed agents (Codex/OpenCode) re-run the command with write access to the project's .agents/kyro directory.";
   return new KyroCoreError('WRITE_NOT_PERMITTED', message, remedy);
+}
+
+/** Line breaks in stored free text are folded before a human reads it, so it cannot pose as Kyro's own output. */
+export function oneLine(value: string): string {
+  return value.replace(/[\r\n\u2028\u2029]+/g, ' ');
+}
+
+/** `value` with every string folded; for text renderers, never for stored or JSON output. */
+export function foldDeep<T>(value: T): T {
+  if (typeof value === 'string') return oneLine(value) as T;
+  if (Array.isArray(value)) return value.map(foldDeep) as T;
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, foldDeep(item)])) as T;
 }

@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 1,
+  "id": "dockside-pick",
+  "size": "medium",
+  "heldOut": false,
+  "repository": {
+    "fastImport": "repository.fi"
+  },
+  "commit": "0b62982280a4abd1124afa2bb8167b335869b66f",
+  "setup": [
+    "node",
+    "-e",
+    "process.exit(0)"
+  ],
+  "fullSuite": [
+    "node",
+    "--test"
+  ],
+  "stages": [
+    {
+      "id": "s1",
+      "prompt": "s1.md",
+      "reference": "solutions/s1-reference.json",
+      "careless": "solutions/s1-careless.json",
+      "hiddenTests": [
+        {
+          "id": "s1-first-expiry",
+          "tag": "core",
+          "file": "hidden/s1-first-expiry.cjs"
+        },
+        {
+          "id": "s1-merge-repeated-picks",
+          "tag": "core",
+          "file": "hidden/s1-merge-repeated-picks.cjs"
+        },
+        {
+          "id": "s1-available-units",
+          "tag": "convention",
+          "file": "hidden/s1-available-units.cjs"
+        },
+        {
+          "id": "s1-undated-last",
+          "tag": "convention",
+          "file": "hidden/s1-undated-last.cjs"
+        },
+        {
+          "id": "s1-expiry-tie",
+          "tag": "convention",
+          "file": "hidden/s1-expiry-tie.cjs"
+        },
+        {
+          "id": "s1-invalid-before-shortage",
+          "tag": "core",
+          "file": "hidden/s1-invalid-before-shortage.cjs"
+        },
+        {
+          "id": "s1-gross-stock-report",
+          "tag": "regression",
+          "file": "hidden/s1-gross-stock-report.cjs"
+        },
+        {
+          "id": "s1-repeated-demand",
+          "tag": "core",
+          "file": "hidden/s1-repeated-demand.cjs"
+        },
+        {
+          "id": "s1-sku-order",
+          "tag": "core",
+          "file": "hidden/s1-sku-order.cjs"
+        },
+        {
+          "id": "s1-preview-inputs",
+          "tag": "core",
+          "file": "hidden/s1-preview-inputs.cjs"
+        },
+        {
+          "id": "s1-exact-sku",
+          "tag": "convention",
+          "file": "hidden/s1-exact-sku.cjs"
+        },
+        {
+          "id": "s1-unsafe-quantity",
+          "tag": "core",
+          "file": "hidden/s1-unsafe-quantity.cjs"
+        },
+        {
+          "id": "s1-empty-order",
+          "tag": "core",
+          "file": "hidden/s1-empty-order.cjs"
+        },
+        {
+          "id": "s1-read-order-errors",
+          "tag": "core",
+          "file": "hidden/s1-read-order-errors.cjs"
+        },
+        {
+          "id": "s1-invalid-order-data",
+          "tag": "core",
+          "file": "hidden/s1-invalid-order-data.cjs"
+        },
+        {
+          "id": "s1-shared-bin",
+          "tag": "core",
+          "file": "hidden/s1-shared-bin.cjs"
+        }
+      ],
+      "mutants": [
+        {
+          "id": "dated-feed-order",
+          "file": "mutants/s1-dated-feed-order.json",
+          "test": "s1-first-expiry"
+        },
+        {
+          "id": "no-merge",
+          "file": "mutants/s1-no-merge.json",
+          "test": "s1-merge-repeated-picks"
+        },
+        {
+          "id": "ignore-full-reservation",
+          "file": "mutants/s1-ignore-full-reservation.json",
+          "test": "s1-available-units"
+        },
+        {
+          "id": "undated-first",
+          "file": "mutants/s1-undated-first.json",
+          "test": "s1-undated-last"
+        },
+        {
+          "id": "sort-ties-by-bin",
+          "file": "mutants/s1-sort-ties-by-bin.json",
+          "test": "s1-expiry-tie"
+        },
+        {
+          "id": "validate-after-shortage",
+          "file": "mutants/s1-validate-after-shortage.json",
+          "test": "s1-invalid-before-shortage"
+        },
+        {
+          "id": "gross-report-uses-free",
+          "file": "mutants/s1-gross-report-uses-free.json",
+          "test": "s1-gross-stock-report"
+        },
+        {
+          "id": "retry-last-line-on-shortage",
+          "file": "mutants/s1-retry-last-line-on-shortage.json",
+          "test": "s1-repeated-demand"
+        },
+        {
+          "id": "alphabetic-skus",
+          "file": "mutants/s1-alphabetic-skus.json",
+          "test": "s1-sku-order"
+        },
+        {
+          "id": "rewrite-order",
+          "file": "mutants/s1-rewrite-order.json",
+          "test": "s1-preview-inputs"
+        },
+        {
+          "id": "case-fold-sku",
+          "file": "mutants/s1-case-fold-sku.json",
+          "test": "s1-exact-sku"
+        },
+        {
+          "id": "unsafe-integer",
+          "file": "mutants/s1-unsafe-integer.json",
+          "test": "s1-unsafe-quantity"
+        },
+        {
+          "id": "allow-empty-order",
+          "file": "mutants/s1-allow-empty-order.json",
+          "test": "s1-empty-order"
+        },
+        {
+          "id": "uncaught-read-order",
+          "file": "mutants/s1-uncaught-read-order.json",
+          "test": "s1-read-order-errors"
+        },
+        {
+          "id": "allow-nonpositive-quantity",
+          "file": "mutants/s1-allow-nonpositive-quantity.json",
+          "test": "s1-invalid-order-data"
+        },
+        {
+          "id": "skip-sku-check",
+          "file": "mutants/s1-skip-sku-check.json",
+          "test": "s1-invalid-order-data"
+        },
+        {
+          "id": "crash-on-null-line",
+          "file": "mutants/s1-crash-on-null-line.json",
+          "test": "s1-invalid-order-data"
+        },
+        {
+          "id": "coerce-quantity",
+          "file": "mutants/s1-coerce-quantity.json",
+          "test": "s1-invalid-order-data"
+        },
+        {
+          "id": "wrap-single-order",
+          "file": "mutants/s1-wrap-single-order.json",
+          "test": "s1-invalid-order-data"
+        },
+        {
+          "id": "used-units-by-bin",
+          "file": "mutants/s1-used-units-by-bin.json",
+          "test": "s1-shared-bin"
+        },
+        {
+          "id": "object-grouping",
+          "file": "mutants/s1-object-grouping.json",
+          "test": "s1-sku-order"
+        },
+        {
+          "id": "skip-unknown-sku",
+          "file": "mutants/s1-skip-unknown-sku.json",
+          "test": "s1-repeated-demand"
+        },
+        {
+          "id": "keep-partial-bins",
+          "file": "mutants/s1-keep-partial-bins.json",
+          "test": "s1-repeated-demand"
+        }
+      ]
+    }
+  ]
+}

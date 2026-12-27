@@ -33,7 +33,7 @@ Load only when the definition of an existing active task needs to change. The ag
    }
    ```
 
-   Task fields: `title`, `description`, `context`, `acceptance_criteria`, `files_to_touch`, `depends_on`, `scenario_refs`. Arrays replace the complete field: preserve every still-valid criterion. No task additions/removals, status, evidence, verdict, debt, handoff or history fields.
+   Task fields: `title`, `description`, `context`, `acceptance_criteria`, `files_to_touch`, `depends_on`, `scenario_refs`, `checks`. Arrays replace the complete field: preserve every still-valid criterion. No task additions/removals, status, evidence, verdict, debt, handoff or history fields.
 
    Optional `requirements: [{id, statement, priority?, rationale?}]` and `scenarios: [{id, requirement, given, when, then}]` update/add active definitions. Existing scenario requirement links cannot be changed. Historical/shared definitions with unverified historical consumers cannot be rewritten; retain the original and use a new active identity.
 4. Preview: `{{KYRO_CLI}} plan --update-active --from <input.json> --kyro-scope <scope> --dry-run --json`.
@@ -50,7 +50,7 @@ Load only when the definition of an existing active task needs to change. The ag
 - Repeat checks appropriate to actual impact, not the entire product suite merely for every text edit.
 - Existing task review remains required; no new optional certification is introduced.
 - If prior QA assessed changed material, that report no longer approves the current material. Carry the known re-QA obligation in the update reason/handoff and subsequent `record-evidence --notes`, and repeat QA before close.
-- If no optional QA existed, do not introduce it just because of an edit. If prior QA is unknown after context loss, recover its report or ask; never invent an approval or an exemption.
+- If no optional QA existed, do not introduce it just because of an edit. If prior QA is unknown after context loss, recover its report or ask; never invent an approval or an exemption. (7.x; a process 2 sprint always needs its final review.)
 - `recertify` certifies scope-remediation chains, not routine task changes. Do not call it for this loop.
 
 For an implementation defect with an unchanged task definition, use the already-existing `review --verdict fail` → implement → validate → `record-evidence` → `review` loop on the same active task. Do not create an emergent task merely because that task was already done.

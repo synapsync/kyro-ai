@@ -229,8 +229,10 @@ function acquireStateWriterLock(): () => void {
   let keeper: LeaseKeeper;
   while (true) {
     const token = randomUUID();
+    let created = false;
     try {
       mkdirSync(lockPath);
+      created = true;
       identity = lockIdentity(lockPath);
       try {
         if (process.env.KYRO_TEST_LOCK_INIT_FAIL === '1') throw new Error('Injected state-writer lock initialization failure.');
@@ -246,7 +248,16 @@ function acquireStateWriterLock(): () => void {
       }
       break;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      // On Windows NTFS, mkdirSync on a lock directory just removed by a sibling writer returns
+      // EPERM/EACCES/EBUSY while the delete-pending directory handle drains. Retry until deadline,
+      // then rethrow the real OS error if it never cleared (e.g. a genuinely read-only directory).
+      if (!created && code && TRANSIENT_RENEWAL_ERRORS.has(code)) {
+        if (Date.now() >= deadline) throw error;
+        sleep(LOCK_POLL_MS);
+        continue;
+      }
+      if (code !== 'EEXIST') throw error;
       signalTestLockWaiting();
       tryReclaimStaleLock(lockPath, leaseMs);
       if (Date.now() >= deadline) {

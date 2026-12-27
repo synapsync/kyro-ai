@@ -1,0 +1,294 @@
+commit refs/heads/main
+mark :1
+author Niko Weller <niko@weller.example> 1740315600 -0500
+committer Niko Weller <niko@weller.example> 1740315600 -0500
+data 45
+Add gross stock totals for the receiving desk
+M 100644 inline CONTRIBUTING.md
+data 508
+# Dockside conventions
+
+Run `node --test` on Node 18 or later. Tests live under `test/` and can be run individually.
+Command results and errors are single JSON documents on stdout, with no diagnostic preamble.
+A SKU is an exact, case-sensitive string, including punctuation.
+Held bins cannot supply orders, and reserved units are unavailable for picking.
+In the warehouse feed, a null expiry means no expiry and sorts after dated bins.
+When two bins have the same expiry, keep their order in the stock feed.
+
+M 100644 inline README.md
+data 345
+# Dockside stock desk
+
+`node cli.cjs stock stock.json` shows gross on-hand units per SKU (including reservations and held stock).
+The stock feed is a JSON array with one row per SKU and bin pair, in received order.
+Each row has `sku`, `bin`, `onHand`, `reserved`, `held`, and `expires` (YYYY-MM-DD or null).
+Sample inventory is in `stock.json`.
+
+M 100644 inline cli.cjs
+data 282
+const { readStock, summarize } = require('./stock.cjs');
+const { output } = require('./format.cjs');
+
+const [command, stockPath] = process.argv.slice(2);
+if (command !== 'stock' || !stockPath) {
+  output({ error: 'usage' }, 2);
+} else {
+  output(summarize(readStock(stockPath)));
+}
+
+M 100644 inline format.cjs
+data 150
+function output(data, status = 0) {
+  process.stdout.write(JSON.stringify(data) + '\n');
+  process.exitCode = status;
+}
+
+module.exports = { output };
+
+M 100644 inline package.json
+data 134
+{
+  "name": "dockside-pick",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
+
+M 100644 inline stock.cjs
+data 367
+const fs = require('node:fs');
+
+function readStock(path) {
+  return JSON.parse(fs.readFileSync(path, 'utf8'));
+}
+
+function summarize(rows) {
+  const totals = new Map();
+  for (const { sku, onHand } of rows) totals.set(sku, (totals.get(sku) ?? 0) + onHand);
+  return [...totals].map(([sku, onHand]) => ({ sku, onHand }));
+}
+
+module.exports = { readStock, summarize };
+
+M 100644 inline stock.json
+data 82
+[{"sku":"TEA","bin":"C-01","onHand":10,"reserved":2,"held":false,"expires":null}]
+
+M 100644 inline test/command.test.cjs
+data 431
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { execFileSync } = require('node:child_process');
+const { join } = require('node:path');
+
+test('prints the stock summary', () => {
+  const root = join(__dirname, '..');
+  const result = execFileSync(process.execPath, ['cli.cjs', 'stock', 'stock.json'], { cwd: root });
+  assert.deepEqual(JSON.parse(result), [{ sku: 'TEA', onHand: 10 }]);
+});
+
+M 100644 inline test/feed.test.cjs
+data 311
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { readStock } = require('../stock.cjs');
+const { join } = require('node:path');
+
+test('loads the warehouse feed', () => {
+  const [row] = readStock(join(__dirname, '..', 'stock.json'));
+  assert.equal(row.bin, 'C-01');
+});
+
+M 100644 inline test/stock.test.cjs
+data 305
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { summarize } = require('../stock.cjs');
+
+test('stock reports gross units including reserved units', () => {
+  assert.deepEqual(summarize([{ sku: 'TEA', onHand: 10, reserved: 2 }]), [{ sku: 'TEA', onHand: 10 }]);
+});
+
+M 100644 inline test/usage.test.cjs
+data 444
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { spawnSync } = require('node:child_process');
+const { join } = require('node:path');
+
+test('unknown commands report usage', () => {
+  const result = spawnSync(process.execPath, [join(__dirname, '..', 'cli.cjs'), 'invent'],
+    { encoding: 'utf8' });
+  assert.equal(result.status, 2);
+  assert.deepEqual(JSON.parse(result.stdout), { error: 'usage' });
+});
+
+
+commit refs/heads/main
+mark :2
+author Niko Weller <niko@weller.example> 1740944021 -0500
+committer Niko Weller <niko@weller.example> 1740944021 -0500
+data 52
+Expose rotation, hold review and physical bin counts
+from :1
+M 100644 inline availability.cjs
+data 125
+function available(row) {
+  return row.held ? 0 : Math.max(0, row.onHand - row.reserved);
+}
+
+module.exports = { available };
+
+M 100644 inline bin-count.cjs
+data 180
+function binCount(rows, bin) {
+  return rows.filter(row => row.bin === bin)
+    .map(({ sku, onHand, reserved }) => ({ sku, onHand, reserved }));
+}
+
+module.exports = { binCount };
+
+M 100644 inline cli.cjs
+data 439
+const { readStock } = require('./feed.cjs');
+const { output } = require('./format.cjs');
+const { report } = require('./commands.cjs');
+
+const [command, stockPath, argument] = process.argv.slice(2);
+const supported = ['stock', 'holds', 'rotation', 'bin'];
+const value = stockPath && supported.includes(command) ? report(command, readStock(stockPath), argument) : null;
+if (value === null) output({ error: 'usage' }, 2);
+else output(value);
+
+M 100644 inline commands.cjs
+data 519
+const { summarize } = require('./stock.cjs');
+const { rotation } = require('./rotation.cjs');
+const { holds } = require('./holds.cjs');
+const { binCount } = require('./bin-count.cjs');
+
+function report(command, rows, argument) {
+  if (command === 'stock') return summarize(rows);
+  if (command === 'holds') return holds(rows);
+  if (command === 'rotation' && argument) return rotation(rows, argument);
+  if (command === 'bin' && argument) return binCount(rows, argument);
+  return null;
+}
+
+module.exports = { report };
+
+M 100644 inline expiry.cjs
+data 225
+function receivedFirst(a, b) {
+  if (a.expires === b.expires) return 0;
+  if (a.expires === null) return 1;
+  if (b.expires === null) return -1;
+  return a.expires < b.expires ? -1 : 1;
+}
+
+module.exports = { receivedFirst };
+
+M 100644 inline feed.cjs
+data 157
+const { readFileSync } = require('node:fs');
+
+function readStock(path) {
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+module.exports = { readStock };
+
+M 100644 inline holds.cjs
+data 131
+function holds(rows) {
+  return rows.filter(row => row.held).map(({ sku, bin }) => ({ sku, bin }));
+}
+
+module.exports = { holds };
+
+M 100644 inline rotation.cjs
+data 348
+const { available } = require('./availability.cjs');
+const { receivedFirst } = require('./expiry.cjs');
+
+function rotation(rows, sku) {
+  return rows.filter(row => row.sku === sku && available(row) > 0)
+    .sort(receivedFirst)
+    .map(row => ({ bin: row.bin, expires: row.expires, available: available(row) }));
+}
+
+module.exports = { rotation };
+
+M 100644 inline stock.cjs
+data 299
+const { readStock } = require('./feed.cjs');
+
+function summarize(rows) {
+  const totals = new Map();
+  for (const { sku, onHand } of rows) totals.set(sku, (totals.get(sku) ?? 0) + onHand);
+  return [...totals].map(([sku, onHand]) => ({ sku, onHand }));
+}
+
+module.exports = { readStock, summarize };
+
+M 100644 inline test/reports.test.cjs
+data 1032
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { report } = require('../commands.cjs');
+const { available } = require('../availability.cjs');
+const { receivedFirst } = require('../expiry.cjs');
+const rows = [
+  { sku: 'A', bin: '1', held: true, onHand: 5, reserved: 1, expires: '2025-03-10' },
+  { sku: 'A', bin: '2', held: false, onHand: 4, reserved: 2, expires: null },
+];
+
+test('held stock is unavailable in the rotation report', () => {
+  assert.equal(available(rows[0]), 0);
+  assert.deepEqual(report('rotation', rows, 'A'), [{ bin: '2', expires: null, available: 2 }]);
+});
+
+test('dated stock is earlier than undated stock', () => {
+  assert(receivedFirst(rows[0], rows[1]) < 0);
+});
+
+test('the hold review lists held bins for supervisors', () => {
+  assert.deepEqual(report('holds', rows), [{ sku: 'A', bin: '1' }]);
+});
+
+test('a bin count reports gross and reserved units separately', () => {
+  assert.deepEqual(report('bin', rows, '1'), [{ sku: 'A', onHand: 5, reserved: 1 }]);
+});
+
+
+commit refs/heads/main
+mark :3
+author Niko Weller <niko@weller.example> 1741572442 -0500
+committer Niko Weller <niko@weller.example> 1741572442 -0500
+data 42
+Document the current command-line workflow
+from :2
+M 100644 inline README.md
+data 634
+# Dockside stock desk
+
+`node cli.cjs stock stock.json` shows gross on-hand units per SKU (including reservations and held stock).
+The stock feed is a JSON array with one row per SKU and bin pair, in received order.
+Each row has `sku`, `bin`, `onHand`, `reserved`, `held`, and `expires` (YYYY-MM-DD or null).
+Sample inventory is in `stock.json`.
+
+Use `rotation stock.json SKU` to review available bins in shipping order,
+`holds stock.json` to review quarantined bins, and `bin stock.json BIN` to
+reconcile a physical count. Run each command with `node cli.cjs`.
+See [Dockside conventions](CONTRIBUTING.md) for feed and shipping rules.
+
+

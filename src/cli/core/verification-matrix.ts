@@ -2,6 +2,7 @@ import { readClosedSprint } from '../checkpoints/history';
 import { allTasks, loadSprintForAnalysis } from './analysis';
 import { hasStaleReview } from './review-material';
 import type { ActiveSprint, SprintFile, Task } from '../types';
+import { localEvidenceProof } from './evidence-proof';
 
 /**
  * Read-only scenario verification matrix: how much stored backing each spec scenario has.
@@ -25,6 +26,9 @@ export interface MatrixTask {
   verdictBy: string | null;
   sameDeclaredActor?: true;
   disposition?: string;
+  /** Present with evidence: executed by Kyro, or only reported. */
+  proof?: 'executed' | 'reported';
+  notRunHere?: true;
   notes: string[];
 }
 
@@ -122,8 +126,10 @@ function taskRow(task: Task, sprintN: number, source: MatrixTask['source'], live
   }
   const disposition = typeof task.disposition?.kind === 'string' ? task.disposition.kind : undefined;
   if (disposition) notes.push(`disposed (${disposition}); not counted`);
+  const proof = localEvidenceProof(task);
   return {
-    id: task.id, sprint: sprintN, source, level, counted: !disposition, evidenceBy, verdictBy,
+    id: task.id, sprint: sprintN, source, level,
+    ...(proof ? { proof: proof.proof, ...(proof.notRunHere ? { notRunHere: true as const } : {}) } : {}), counted: !disposition, evidenceBy, verdictBy,
     ...(evidenceBy && verdictBy && evidenceBy === verdictBy ? { sameDeclaredActor: true as const } : {}),
     ...(disposition ? { disposition } : {}),
     notes,

@@ -1,0 +1,3 @@
+{
+  "list.cjs": "function list(ledger) {\n  return { value: ledger.entries.slice().sort((a, b) => a.id - b.id) };\n}\n\nmodule.exports = { list };\n"
+}

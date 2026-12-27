@@ -1,0 +1,3 @@
+{
+  "receipts.cjs": "const { allocate } = require('./entry.cjs');\n\nfunction importEntries(ledger, entries, key) {\n  if (key === undefined) return { changed: true, value: allocate(ledger, entries) };\n\n  const receipts = new Map(Object.entries(ledger.receipts ?? {}));\n  const signature = entries.map(row => row.kind + ':' + row.note).join(',');\n  const existing = receipts.get(key);\n  if (existing) {\n    if (existing.signature !== signature) throw new Error('key-conflict');\n    return { value: existing.entries };\n  }\n  const saved = allocate(ledger, entries);\n  receipts.set(key, { signature, entries: saved });\n  ledger.receipts = Object.fromEntries(receipts);\n  return { changed: true, value: saved };\n}\n\nmodule.exports = { importEntries };\n"
+}

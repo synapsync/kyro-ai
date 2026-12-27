@@ -1,0 +1,29 @@
+{
+ "alternative": [
+  "alternative/s1.json",
+  "alternative/s2.json",
+  "alternative/s3.json",
+  "alternative/s4.json",
+  "alternative/s5.json"
+ ],
+ "carelessFails": {
+  "s1": [
+   "s1-hold-blocks-load"
+  ],
+  "s2": [
+   "s2-minimum-after-discount"
+  ],
+  "s3": [
+   "s3-import-all-or-nothing",
+   "s3-import-respects-hold"
+  ],
+  "s4": [
+   "s4-void-balances-report",
+   "s4-void-paid-leaves-credit"
+  ],
+  "s5": [
+   "s5-load-follows",
+   "s5-move-follows"
+  ]
+ }
+}

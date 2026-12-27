@@ -74,7 +74,7 @@ export function completedSprintState(sprint: SprintFile, completion: ScopeComple
       nextAction: 'done',
       nextTaskId: null,
       blockers: [],
-      note: completion.summary ? `Scope explicitly completed: ${completion.summary}` : 'Scope explicitly completed.',
+      note: `Scope explicitly completed${completion.closedAs ? ' with its last sprint ABANDONED: that work was not delivered' : ''}${completion.summary ? `: ${completion.summary}` : '.'}`,
       lastUpdated: completion.completedAt.slice(0, 10),
     },
   };

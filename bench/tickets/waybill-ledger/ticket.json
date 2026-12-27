@@ -1,0 +1,491 @@
+{
+  "schemaVersion": 1,
+  "id": "waybill-ledger",
+  "size": "large",
+  "heldOut": false,
+  "repository": {
+    "fastImport": "repository.fi"
+  },
+  "commit": "679964a8ce01675456a7858db4b7f163f53149aa",
+  "setup": [
+    "node",
+    "-e",
+    "process.exit(0)"
+  ],
+  "fullSuite": [
+    "node",
+    "--test"
+  ],
+  "stages": [
+    {
+      "id": "s1",
+      "prompt": "s1.md",
+      "reference": "solutions/s1-reference.json",
+      "careless": "solutions/s1-careless.json",
+      "hiddenTests": [
+        {
+          "id": "s1-legacy-list",
+          "tag": "core",
+          "file": "hidden/s1-legacy-list.cjs"
+        },
+        {
+          "id": "s1-read-does-not-migrate",
+          "tag": "convention",
+          "file": "hidden/s1-read-does-not-migrate.cjs"
+        },
+        {
+          "id": "s1-duplicate-legacy-ids",
+          "tag": "core",
+          "file": "hidden/s1-duplicate-legacy-ids.cjs"
+        },
+        {
+          "id": "s1-invalid-next-id",
+          "tag": "core",
+          "file": "hidden/s1-invalid-next-id.cjs"
+        },
+        {
+          "id": "s1-exhausted-next-id",
+          "tag": "core",
+          "file": "hidden/s1-exhausted-next-id.cjs"
+        },
+        {
+          "id": "s1-remove-migrates",
+          "tag": "core",
+          "file": "hidden/s1-remove-migrates.cjs"
+        },
+        {
+          "id": "s1-empty-after-removal",
+          "tag": "core",
+          "file": "hidden/s1-empty-after-removal.cjs"
+        },
+        {
+          "id": "s1-add-roundtrip",
+          "tag": "core",
+          "file": "hidden/s1-add-roundtrip.cjs"
+        },
+        {
+          "id": "s1-unknown-version",
+          "tag": "core",
+          "file": "hidden/s1-unknown-version.cjs"
+        },
+        {
+          "id": "s1-invalid-stored-entry",
+          "tag": "core",
+          "file": "hidden/s1-invalid-stored-entry.cjs"
+        },
+        {
+          "id": "s1-malformed-ledger",
+          "tag": "core",
+          "file": "hidden/s1-malformed-ledger.cjs"
+        }
+      ],
+      "mutants": [
+        {
+          "id": "add-not-persisted",
+          "file": "mutants/s1-add-not-persisted.json",
+          "test": "s1-add-roundtrip"
+        },
+        {
+          "id": "store-untrimmed-note",
+          "file": "mutants/s1-store-untrimmed-note.json",
+          "test": "s1-add-roundtrip"
+        },
+        {
+          "id": "next-id-not-advanced",
+          "file": "mutants/s1-next-id-not-advanced.json",
+          "test": "s1-add-roundtrip"
+        },
+        {
+          "id": "accept-unknown-version",
+          "file": "mutants/s1-accept-unknown-version.json",
+          "test": "s1-unknown-version"
+        },
+        {
+          "id": "skip-stored-kind-note",
+          "file": "mutants/s1-skip-stored-kind-note.json",
+          "test": "s1-invalid-stored-entry"
+        },
+        {
+          "id": "reorder-legacy-list",
+          "file": "mutants/s1-reorder-legacy-list.json",
+          "test": "s1-legacy-list"
+        },
+        {
+          "id": "migrate-on-read",
+          "file": "mutants/s1-migrate-on-read.json",
+          "test": "s1-read-does-not-migrate"
+        },
+        {
+          "id": "recompute-on-first-removal",
+          "file": "mutants/s1-recompute-on-first-removal.json",
+          "test": "s1-remove-migrates"
+        },
+        {
+          "id": "reset-when-empty",
+          "file": "mutants/s1-reset-when-empty.json",
+          "test": "s1-empty-after-removal"
+        },
+        {
+          "id": "ignore-duplicates",
+          "file": "mutants/s1-ignore-duplicates.json",
+          "test": "s1-duplicate-legacy-ids"
+        },
+        {
+          "id": "allow-equal-counter",
+          "file": "mutants/s1-allow-equal-counter.json",
+          "test": "s1-invalid-next-id"
+        },
+        {
+          "id": "overflow-allowed",
+          "file": "mutants/s1-overflow-allowed.json",
+          "test": "s1-exhausted-next-id"
+        },
+        {
+          "id": "replace-broken-ledger",
+          "file": "mutants/s1-replace-broken-ledger.json",
+          "test": "s1-malformed-ledger"
+        },
+        {
+          "id": "accept-missing-counter",
+          "file": "mutants/s1-accept-missing-counter.json",
+          "test": "s1-invalid-next-id"
+        },
+        {
+          "id": "counter-checks-last-row",
+          "file": "mutants/s1-counter-checks-last-row.json",
+          "test": "s1-invalid-next-id"
+        },
+        {
+          "id": "versioned-duplicates",
+          "file": "mutants/s1-versioned-duplicates.json",
+          "test": "s1-duplicate-legacy-ids"
+        },
+        {
+          "id": "skip-stored-id-check",
+          "file": "mutants/s1-skip-stored-id-check.json",
+          "test": "s1-invalid-stored-entry"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "prompt": "s2.md",
+      "reference": "solutions/s2-reference.json",
+      "careless": "solutions/s2-careless.json",
+      "hiddenTests": [
+        {
+          "id": "s2-manifest-order",
+          "tag": "core",
+          "file": "hidden/s2-manifest-order.cjs"
+        },
+        {
+          "id": "s2-overflow-rolls-back",
+          "tag": "core",
+          "file": "hidden/s2-overflow-rolls-back.cjs"
+        },
+        {
+          "id": "s2-reject-later-row",
+          "tag": "core",
+          "file": "hidden/s2-reject-later-row.cjs"
+        },
+        {
+          "id": "s2-absent-ledger",
+          "tag": "core",
+          "file": "hidden/s2-absent-ledger.cjs"
+        },
+        {
+          "id": "s2-empty-manifest",
+          "tag": "core",
+          "file": "hidden/s2-empty-manifest.cjs"
+        },
+        {
+          "id": "s2-malformed-manifest",
+          "tag": "core",
+          "file": "hidden/s2-malformed-manifest.cjs"
+        },
+        {
+          "id": "s2-max-safe-counter",
+          "tag": "core",
+          "file": "hidden/s2-max-safe-counter.cjs"
+        },
+        {
+          "id": "s2-legacy-import",
+          "tag": "regression",
+          "file": "hidden/s2-legacy-import.cjs"
+        },
+        {
+          "id": "s2-manifest-byte-preservation",
+          "tag": "convention",
+          "file": "hidden/s2-manifest-byte-preservation.cjs"
+        },
+        {
+          "id": "s2-counter-following-import",
+          "tag": "regression",
+          "file": "hidden/s2-counter-following-import.cjs"
+        },
+        {
+          "id": "s2-write-failure",
+          "tag": "core",
+          "file": "hidden/s2-write-failure.cjs"
+        }
+      ],
+      "mutants": [
+        {
+          "id": "empty-manifest",
+          "file": "mutants/s2-empty-manifest.json",
+          "test": "s2-empty-manifest"
+        },
+        {
+          "id": "default-kind",
+          "file": "mutants/s2-default-kind.json",
+          "test": "s2-reject-later-row"
+        },
+        {
+          "id": "reject-maximum-counter",
+          "file": "mutants/s2-reject-maximum-counter.json",
+          "test": "s2-max-safe-counter"
+        },
+        {
+          "id": "sort-manifest",
+          "file": "mutants/s2-sort-manifest.json",
+          "test": "s2-manifest-order"
+        },
+        {
+          "id": "initialize-on-missing-manifest",
+          "file": "mutants/s2-initialize-on-missing-manifest.json",
+          "test": "s2-absent-ledger"
+        },
+        {
+          "id": "uncaught-json",
+          "file": "mutants/s2-uncaught-json.json",
+          "test": "s2-malformed-manifest"
+        },
+        {
+          "id": "save-partial-on-overflow",
+          "file": "mutants/s2-save-partial-on-overflow.json",
+          "test": "s2-overflow-rolls-back"
+        },
+        {
+          "id": "normalize-input-in-place",
+          "file": "mutants/s2-normalize-input-in-place.json",
+          "test": "s2-manifest-byte-preservation"
+        },
+        {
+          "id": "import-requires-v2",
+          "file": "mutants/s2-import-requires-v2.json",
+          "test": "s2-legacy-import"
+        },
+        {
+          "id": "remove-recalculates-counter",
+          "file": "mutants/s2-remove-recalculates-counter.json",
+          "test": "s2-counter-following-import"
+        },
+        {
+          "id": "ignore-save-error",
+          "file": "mutants/s2-ignore-save-error.json",
+          "test": "s2-write-failure"
+        },
+        {
+          "id": "accept-single-object",
+          "file": "mutants/s2-accept-single-object.json",
+          "test": "s2-empty-manifest"
+        },
+        {
+          "id": "replace-ledger-on-import",
+          "file": "mutants/s2-replace-ledger-on-import.json",
+          "test": "s2-reject-later-row"
+        },
+        {
+          "id": "default-blank-note",
+          "file": "mutants/s2-default-blank-note.json",
+          "test": "s2-reject-later-row"
+        },
+        {
+          "id": "drop-identical-rows",
+          "file": "mutants/s2-drop-identical-rows.json",
+          "test": "s2-manifest-order"
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "prompt": "s3.md",
+      "reference": "solutions/s3-reference.json",
+      "careless": "solutions/s3-careless.json",
+      "hiddenTests": [
+        {
+          "id": "s3-retry-after-removal",
+          "tag": "core",
+          "file": "hidden/s3-retry-after-removal.cjs"
+        },
+        {
+          "id": "s3-normalized-retry",
+          "tag": "core",
+          "file": "hidden/s3-normalized-retry.cjs"
+        },
+        {
+          "id": "s3-changed-order-conflict",
+          "tag": "core",
+          "file": "hidden/s3-changed-order-conflict.cjs"
+        },
+        {
+          "id": "s3-changed-content-conflict",
+          "tag": "core",
+          "file": "hidden/s3-changed-content-conflict.cjs"
+        },
+        {
+          "id": "s3-failed-first-attempt",
+          "tag": "core",
+          "file": "hidden/s3-failed-first-attempt.cjs"
+        },
+        {
+          "id": "s3-invalid-replay",
+          "tag": "core",
+          "file": "hidden/s3-invalid-replay.cjs"
+        },
+        {
+          "id": "s3-opaque-key",
+          "tag": "core",
+          "file": "hidden/s3-opaque-key.cjs"
+        },
+        {
+          "id": "s3-ledger-scope",
+          "tag": "core",
+          "file": "hidden/s3-ledger-scope.cjs"
+        },
+        {
+          "id": "s3-empty-key-usage",
+          "tag": "convention",
+          "file": "hidden/s3-empty-key-usage.cjs"
+        },
+        {
+          "id": "s3-unkeyed-repeats",
+          "tag": "regression",
+          "file": "hidden/s3-unkeyed-repeats.cjs"
+        },
+        {
+          "id": "s3-case-sensitive-key",
+          "tag": "core",
+          "file": "hidden/s3-case-sensitive-key.cjs"
+        },
+        {
+          "id": "s3-interleaved-receipts",
+          "tag": "core",
+          "file": "hidden/s3-interleaved-receipts.cjs"
+        },
+        {
+          "id": "s3-exhausted-replay",
+          "tag": "core",
+          "file": "hidden/s3-exhausted-replay.cjs"
+        },
+        {
+          "id": "s3-list-rows",
+          "tag": "regression",
+          "file": "hidden/s3-list-rows.cjs"
+        },
+        {
+          "id": "s3-legacy-keyed-import",
+          "tag": "core",
+          "file": "hidden/s3-legacy-keyed-import.cjs"
+        }
+      ],
+      "mutants": [
+        {
+          "id": "only-last-receipt",
+          "file": "mutants/s3-only-last-receipt.json",
+          "test": "s3-interleaved-receipts"
+        },
+        {
+          "id": "case-fold-key",
+          "file": "mutants/s3-case-fold-key.json",
+          "test": "s3-case-sensitive-key"
+        },
+        {
+          "id": "list-whole-ledger",
+          "file": "mutants/s3-list-whole-ledger.json",
+          "test": "s3-list-rows"
+        },
+        {
+          "id": "exhaustion-before-replay",
+          "file": "mutants/s3-exhaustion-before-replay.json",
+          "test": "s3-exhausted-replay"
+        },
+        {
+          "id": "reply-with-current-rows",
+          "file": "mutants/s3-reply-with-current-rows.json",
+          "test": "s3-retry-after-removal"
+        },
+        {
+          "id": "compare-raw-manifests",
+          "file": "mutants/s3-compare-raw-manifests.json",
+          "test": "s3-normalized-retry"
+        },
+        {
+          "id": "compare-unordered-rows",
+          "file": "mutants/s3-compare-unordered-rows.json",
+          "test": "s3-changed-order-conflict"
+        },
+        {
+          "id": "ignore-notes-in-signature",
+          "file": "mutants/s3-ignore-notes-in-signature.json",
+          "test": "s3-changed-content-conflict"
+        },
+        {
+          "id": "discard-first-retry-after-invalid",
+          "file": "mutants/s3-discard-first-retry-after-invalid.json",
+          "test": "s3-failed-first-attempt"
+        },
+        {
+          "id": "invalid-retry-bypasses-validation",
+          "file": "mutants/s3-invalid-retry-bypasses-validation.json",
+          "test": "s3-invalid-replay"
+        },
+        {
+          "id": "special-property-key",
+          "file": "mutants/s3-special-property-key.json",
+          "test": "s3-opaque-key"
+        },
+        {
+          "id": "share-receipts-by-directory",
+          "file": "mutants/s3-share-receipts-by-directory.json",
+          "test": "s3-ledger-scope"
+        },
+        {
+          "id": "accept-empty-key",
+          "file": "mutants/s3-accept-empty-key.json",
+          "test": "s3-empty-key-usage"
+        },
+        {
+          "id": "implicit-key-on-plain-import",
+          "file": "mutants/s3-implicit-key-on-plain-import.json",
+          "test": "s3-unkeyed-repeats"
+        },
+        {
+          "id": "legacy-has-no-receipts",
+          "file": "mutants/s3-legacy-has-no-receipts.json",
+          "test": "s3-legacy-keyed-import"
+        },
+        {
+          "id": "joined-signature",
+          "file": "mutants/s3-joined-signature.json",
+          "test": "s3-changed-content-conflict"
+        },
+        {
+          "id": "trim-key",
+          "file": "mutants/s3-trim-key.json",
+          "test": "s3-opaque-key"
+        },
+        {
+          "id": "ignore-kind-in-signature",
+          "file": "mutants/s3-ignore-kind-in-signature.json",
+          "test": "s3-changed-content-conflict"
+        },
+        {
+          "id": "unkeyed-drops-receipts",
+          "file": "mutants/s3-unkeyed-drops-receipts.json",
+          "test": "s3-unkeyed-repeats"
+        }
+      ]
+    }
+  ]
+}

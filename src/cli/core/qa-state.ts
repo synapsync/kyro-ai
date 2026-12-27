@@ -3,7 +3,7 @@ import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import type { Stats } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from './digest';
-import { KyroCoreError } from './errors';
+import { KyroCoreError, oneLine } from './errors';
 import { isKyroManagedPath, readGitHead, runGit } from './git-capture';
 import { reviewedMaterialDigest } from './review-material';
 import { collectSprintTasks, isPassingQaStatus, isSprintClosable } from './status';
@@ -26,6 +26,8 @@ export function sprintDigest(scope: string, sprint: Pick<SprintFile, 'activeSpri
     schemaVersion: 1,
     scope,
     sprint: { n: active.n, slug: active.slug, objective: active.objective, definitionOfDone: active.definitionOfDone },
+    // Added only for process-2 sprints, so digests recorded under 7.x rules stay comparable.
+    ...(active.process ? { process: active.process, risks: collectSprintTasks(active).map((task) => task.risk ?? null) } : {}),
     spec: sprint.spec ?? null,
     tasks: collectSprintTasks(active).map((task) => ({
       reviewedMaterialDigest: reviewedMaterialDigest(scope, active, task),
@@ -232,7 +234,11 @@ export function evaluateSprintQa(
   const tree = record.treeDigest === null || liveTreeDigest === null
     ? 'unverifiable'
     : record.treeDigest === liveTreeDigest ? 'match' : 'mismatch';
-  const base = { verdict: record.verdict, by: record.by, recordedAt: record.recordedAt, tree, auditTarget } as const;
+  const base = {
+    verdict: record.verdict, by: record.by, recordedAt: record.recordedAt, tree, auditTarget,
+    ...(record.reviewer ? { reviewer: record.reviewer } : {}),
+    ...(record.verdict === 'waived' ? { waivedReason: record.note ?? '' } : {}),
+  } as const;
   // A failing verdict outranks staleness: remediation edits must not turn it into a clearable stale one.
   if (!isPassingQaStatus(record.verdict)) {
     return { ...base, status: record.verdict, staleBecause: [], closeBlockedBy: 'QA_REMEDIATION_REQUIRED' };
@@ -253,10 +259,14 @@ export function inspectSprintQa(scope: string, sprint: SprintFile, cwd = process
 
 /** The one-line QA state shown by status and context-pack text output. */
 export function describeQaState(qa: QaEvaluation): string {
+  const unverifiable = qa.status !== 'not_run' && qa.tree === 'unverifiable' ? ' (code tree unverifiable)' : '';
+  if (qa.status === 'waived') return oneLine(`waived by ${qa.by} (not reviewed): ${qa.waivedReason}${unverifiable}`);
+  // Process 2 records say who reviewed, whatever the outcome.
+  const reviewer = qa.reviewer ? ` (${qa.reviewer} review)` : '';
   if (qa.status === 'stale') {
-    if (qa.tree !== 'unverifiable' || !qa.staleBecause.includes('tree')) return 'stale (code/contract changed since approval) — re-run QA';
-    return `stale (${qa.staleBecause.includes('sprint') ? 'contract changed, ' : ''}code tree unverifiable) — re-run QA`;
+    if (qa.tree !== 'unverifiable' || !qa.staleBecause.includes('tree')) return `stale (code/contract changed since approval)${reviewer} — re-run QA`;
+    return `stale (${qa.staleBecause.includes('sprint') ? 'contract changed, ' : ''}code tree unverifiable)${reviewer} — re-run QA`;
   }
-  if (qa.status === 'changes_required' || qa.status === 'rejected') return `${qa.status} — re-QA required`;
-  return qa.status !== 'not_run' && qa.tree === 'unverifiable' ? `${qa.status} (code tree unverifiable)` : qa.status;
+  if (qa.status === 'changes_required' || qa.status === 'rejected') return `${qa.status}${reviewer} — re-QA required${reviewer ? unverifiable : ''}`;
+  return `${qa.status}${reviewer}${unverifiable}`;
 }

@@ -35,6 +35,10 @@ import {
   readSharedProjectState,
 } from '../state';
 import { KyroCoreError } from '../core/errors';
+import { readJsonSafely } from '../artifacts/json';
+import { sprintJsonPath } from '../artifacts/paths';
+import { isProcessV2 } from '../core/process';
+import type { ActiveSprint } from '../types';
 import { TOOL_OWNED_VERBS } from '../core/capabilities';
 import { ADAPTERS, getInstallableAdapters } from '../adapters/registry';
 import { readMachineAdapterRegistry } from '../adapters/machine-registry';
@@ -99,6 +103,7 @@ export function runDoctorChecks(includeTokenAudit: boolean, includeArtifactAudit
     checkUnregisteredScopes(),
     ...(kyroScope ? [] : checkForeignScopeDirectories()),
     checkTeamMinPackageVersion(),
+    ...checkProcessFloor(),
     checkGlobalRuntime(),
     checkCliInvocation(),
     checkCliCapabilities(),
@@ -482,6 +487,33 @@ function checkTeamMinPackageVersion(): CheckResult {
     name: 'team minPackageVersion',
     detail: `runtime ${runtimeVersion} meets team minPackageVersion ${minVersion}`,
   };
+}
+
+/** First release that knows `activeSprint.process` (process 2); older runtimes apply 7.x rules to it. */
+export const PROCESS_V2_MIN_RUNTIME = '8.0.0';
+const PROCESS_FLOOR_REMEDY = `In .agents/kyro/project.json set "team": { "minPackageVersion": "${PROCESS_V2_MIN_RUNTIME}" } (or newer).`;
+
+/**
+ * Null when the shared floor already covers process 2. Only the floor is compared, never the running
+ * version, so the answer is the same before and after this package is numbered 8.0.0.
+ */
+export function processFloorAdvisory(): string | null {
+  const floor = readProjectState()?.team?.minPackageVersion;
+  if (typeof floor === 'string' && (compareSemverLike(floor.trim(), PROCESS_V2_MIN_RUNTIME) ?? -1) >= 0) return null;
+  return `Kyro runtimes older than ${PROCESS_V2_MIN_RUNTIME} do not know process 2: they read this sprint as 7.x and can close it without its final review. `
+    + `Set team.minPackageVersion to "${PROCESS_V2_MIN_RUNTIME}" or newer in .agents/kyro/project.json so older runtimes warn in kyro doctor.`;
+}
+
+/** Only while a process 2 sprint is live; closed history does not need the floor. */
+function checkProcessFloor(): CheckResult[] {
+  const advisory = processFloorAdvisory();
+  if (!advisory) return [];
+  const live = listScopes().scopes.map((entry) => entry.id).filter((id) => {
+    const read = readJsonSafely(sprintJsonPath(id));
+    return isProcessV2((read.value as { activeSprint?: ActiveSprint | null } | null)?.activeSprint);
+  });
+  if (live.length === 0) return [];
+  return [{ status: 'warn', name: 'process 2 team floor', detail: `live process 2 sprint in ${live.join(', ')}. ${advisory}`, remedy: PROCESS_FLOOR_REMEDY }];
 }
 
 /** Compare dotted numeric versions (optional prerelease suffix ignored for floor checks). Returns -1/0/1 or null if unparsable. */
