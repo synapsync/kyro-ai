@@ -6,11 +6,11 @@ import { KyroCoreError, oneLine } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
 import { auditTargetDigest, captureContentTreeDigest, sprintDigest } from '../core/qa-state';
 import { resolveScope } from '../core/scope-resolution';
-import { deriveLiveWorkHandoff, executedDownstreamTaskIds, isPassingQaStatus, isSettledState, isSprintClosable, taskExecutionInfo } from '../core/status';
+import { collectSprintTasks, deriveLiveWorkHandoff, executedDownstreamTaskIds, isPassingQaStatus, isSettledState, taskExecutionInfo } from '../core/status';
 import { emitBlockedReason, emitToolCommandRun } from '../core/trace';
 import { evaluateGuard, makerCheckerPolicy } from '../core/policy';
 import { isProcessV2 } from '../core/process';
-import { RESULTS_SHAPE, assertSeparateReviewer, assertVerdictMatches, parseReviewer, readReviewResults, reviewGaps } from '../core/final-review';
+import { RESULTS_SHAPE, assertSeparateReviewer, assertVerdictMatches, isReadyForFinalReview, parseReviewer, readReviewResults, reviewGaps } from '../core/final-review';
 import { buildNextTaskBrief, buildReviewPlanForSprint, printNextTaskBrief } from './review';
 import { printCommandHelp } from '../help';
 import { readProjectState } from '../state';
@@ -96,6 +96,7 @@ function runRecord(args: RecordQaArgs): void {
   const done = [`QA verdict ${verdict} recorded for ${scope}${reviewer ? ` (${reviewer} review)` : ''}. Next action: ${next.handoff.nextAction}.`];
   if (reopened.taskIds.length > 0) done.push(`Reopened (not_met): ${reopened.taskIds.join(', ')}. Fix and record them again; add no new task for these.${reopened.dependants.length > 0 ? ` Dependants, judged again by the next review: ${reopened.dependants.join(', ')}.` : ''}`);
   for (const item of (results ?? []).filter((entry) => entry.result === 'not_met')) done.push(`Not met: ${item.id} (${item.criterion}) — ${item.reference}`);
+  if ((results ?? []).some((item) => item.result === 'not_met' && !reopened.taskIds.includes(item.taskId))) done.push('A disposed task is not reopened: deliver its work with kyro add-emergent and review again, or close as abandoned.');
   for (const gap of reviewGaps(results ?? [])) done.push(`Not verifiable: ${gap.id} (${gap.criterion}) — ${gap.reference}`);
   if (tree === null) done.push('Code tree unverifiable: no git content tree could be captured, so later code changes cannot stale this verdict.');
   const nextTask = finalReview ? buildNextTaskBrief(next) : null;
@@ -111,7 +112,7 @@ function runRecord(args: RecordQaArgs): void {
 
 /** Every task must be done with (reviewed, waiting for this review, or disposed) before it is judged. */
 function assertReadyForReview(scope: string, sprint: SprintFile): void {
-  if (isSprintClosable(sprint)) return;
+  if (isReadyForFinalReview(sprint)) return;
   const open = taskExecutionInfo(sprint).filter((info) => !isSettledState(info.state) && info.state !== 'disposed');
   throw new KyroCoreError(
     'QA_PRECONDITION',
@@ -122,7 +123,9 @@ function assertReadyForReview(scope: string, sprint: SprintFile): void {
 
 /** A `not_met` criterion sends its task back through the same transition as a failed `kyro review`. */
 function reopenNotMet(scope: string, sprint: SprintFile, results: FinalReviewResult[], by: string): { sprint: SprintFile; taskIds: string[]; dependants: string[] } {
-  const taskIds = [...new Set(results.filter((item) => item.result === 'not_met').map((item) => item.taskId))];
+  // A disposed task takes no review: the failing record itself keeps the sprint from closing.
+  const disposed = new Set(collectSprintTasks(sprint.activeSprint!).filter((task) => task.disposition).map((task) => task.id));
+  const taskIds = [...new Set(results.filter((item) => item.result === 'not_met' && !disposed.has(item.taskId)).map((item) => item.taskId))];
   let next = sprint;
   for (const taskId of taskIds) {
     const own = results.filter((item) => item.taskId === taskId);

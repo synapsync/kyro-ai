@@ -560,15 +560,21 @@ Forge states a level and one reason before new work, and follows the user's choi
 
 ```text
 kyro quick start --objective <text> --criterion <text>... --check <id>:<criterion numbers>[@file,...]... [--file <path>...] [--kyro-scope <name>]
-kyro quick finish --kyro-scope <scope> --yes
-kyro quick grow --kyro-scope <scope>
+kyro quick finish --kyro-scope <scope> --yes [<record-qa review flags> | --waive --reason <text> --by <human>]
+kyro quick grow --kyro-scope <scope> [--risk high]
 ```
 
 A quick change is an ordinary scope with one sprint and one task (`process.level: "quick"`); check ids come from `validation.json` v2. `start` runs nothing, leaves another active scope alone and says what to approve if the checks are not trusted. `finish` runs the checks and the `close` and `integration` tiers, closes and completes the scope through the same code and policy as `close-sprint` and `scope complete`. Repeating it after an interruption resumes.
 
-The final review is skipped only when receipts executed and recorded on this machine, for the current code tree, cover every criterion through `--check` numbers. Reported evidence never counts, and neither does an unverifiable tree, a high-risk task or `requireSeparateChecker`. Otherwise `finish` names the missing criteria and prints the `record-qa` command (review or human waiver). A closed change that skipped it says that executed checks covered every criterion and nobody reviewed it. It is never called approved.
+The final review is skipped only when receipts executed and recorded on this machine, for the current code tree, cover every criterion through `--check` numbers. Reported evidence never counts, and neither does an unverifiable tree, a high-risk task or `requireSeparateChecker`. Otherwise `finish` names the missing criteria, prints the review target and the command: the same `finish` with the `record-qa` review flags, or with a human's waiver, records it through `record-qa` and closes in that call (3 calls in all). A closed change that skipped it says that executed checks covered every criterion and nobody reviewed it. It is never called approved.
 
-`grow` turns an unclosed quick scope into standard: task, criteria and evidence stay, the final review becomes required, and there is no way back.
+Disposing a task (cancelled, deferred, superseded) does not drop its criteria in a quick change, grown or not: closing needs a review or waiver that includes them, and then closes `partial`, which `finish` never completes. `--outcome abandoned` drops the work; completing such a scope is recorded and shown as abandoned (`completion.closedAs`).
+
+Once a close checkpoint exists, a repeated `finish` resumes it from the frozen proof: later code changes are not rechecked, and review flags are ignored.
+
+`grow` turns an unclosed quick scope into standard: task, criteria and evidence stay, the final review becomes required, and there is no way back. `--risk high` also gives T1 its own review.
+
+In any sprint, `plan --update-active` refuses to change, reorder or remove the criteria of a task whose checks declare `covers` unless the same update restates `checks`; `clarify` drops the `covers` of a criterion it rewrites. Repeating a one-call plan whose sprint is still untouched only activates the scope.
 
 ## Process 2: one final review
 

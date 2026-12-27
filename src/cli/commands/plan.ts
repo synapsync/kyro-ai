@@ -94,6 +94,11 @@ export function runPlanCommand(rawArgs: string[]): void {
     throw new KyroCoreError('INVALID_SPRINT_SHAPE', `Cannot plan for "${scope}": sprint.json has shape drift — ${detail}.`, 'Fix sprint.json shape first (kyro repair may help).');
   }
   const currentSprint = asSprintFile(existing.value)!;
+  const oneCall = record.phases !== undefined && record.roadmap === undefined && record.title !== undefined;
+  if (oneCall && currentSprint.activeSprint !== null) {
+    finishStandardActivation(record, scope, currentSprint, args);
+    return;
+  }
   if (currentSprint.activeSprint !== null) {
     throw new KyroCoreError(
       'SPRINT_ALREADY_ACTIVE',
@@ -292,7 +297,7 @@ function runPlanInitMode(raw: unknown, scope: string, args: PlanArgs, state: Kyr
  * A standard scope: one call creates it and plans its only sprint. The roadmap is derived, so the
  * scope reaches disk once, already planned. Open questions would be skipped by that shortcut.
  */
-function runPlanStandardMode(record: Record<string, unknown>, scope: string, args: PlanArgs, state: KyroProjectState): void {
+function parseStandardPlan(record: Record<string, unknown>, scope: string) {
   const title = record.title;
   const input = parseLeanPlanInput({
     ...record,
@@ -302,13 +307,36 @@ function runPlanStandardMode(record: Record<string, unknown>, scope: string, arg
   if (input.spec.openQuestions.length > 0) {
     throw new KyroCoreError('INVALID_INPUT', 'A one-call plan cannot carry open questions.', 'Answer them first, or create the scope with a roadmap and resolve them with kyro clarify.');
   }
-  const { sprint: empty } = buildPlanInitPlan(scope, input);
-  runPlanSprintMode({
+  const sprintInput = {
     definitionOfDone: input.successCriteria,
     ...record,
     sprint: record.sprint ?? { n: 1, slug: scope, title: input.title, objective: input.objective },
-  }, scope, empty, args, state);
+  };
+  return { input, sprintInput };
+}
+
+function runPlanStandardMode(record: Record<string, unknown>, scope: string, args: PlanArgs, state: KyroProjectState): void {
+  const { input, sprintInput } = parseStandardPlan(record, scope);
+  const { sprint: empty } = buildPlanInitPlan(scope, input);
+  runPlanSprintMode(sprintInput, scope, empty, args, state);
   if (!args.dryRun) registerScopeInProjectState(scope);
+}
+
+/**
+ * The same one-call plan again: an earlier run wrote the scope and stopped before activating it.
+ * Only an untouched sprint holding exactly this plan qualifies; anything else is someone's work.
+ */
+function finishStandardActivation(record: Record<string, unknown>, scope: string, current: SprintFile, args: PlanArgs): void {
+  const { input, sprintInput } = parseStandardPlan(record, scope);
+  const empty: SprintFile = { ...current, activeSprint: null, ledger: [], roadmap: { ...current.roadmap, sprints: [] } };
+  const planned = current.ledger.length === 0 ? buildPlanSprintPlan(scope, empty, parseLeanSprintInput(sprintInput, empty)).sprint.activeSprint! : null;
+  const contract = (sprint: SprintFile['activeSprint'], rest: unknown) => canonicalJson([sprint!.n, sprint!.slug, sprint!.title, sprint!.objective, sprint!.phases, sprint!.definitionOfDone, rest]);
+  if (!planned || contract(current.activeSprint, [current.title, current.objective, current.successCriteria]) !== contract(planned, [input.title, input.objective, input.successCriteria])) {
+    throw new KyroCoreError('SPRINT_ALREADY_ACTIVE', `Scope "${scope}" already exists with a different or started sprint.`, `Work on it with --kyro-scope ${scope}, or give the new plan another "scope" name.`);
+  }
+  if (!args.dryRun) registerScopeInProjectState(scope);
+  setCliMachineResult(args.dryRun ? 'preview' : 'noop', { outcome: args.dryRun ? 'preview' : 'noop', mode: 'sprint', scope, sprint: planned.n, nextAction: current.handoff.nextAction, affectedFiles: [] });
+  console.log(`Scope "${scope}" already holds this plan${args.dryRun ? '' : ' and is now the active scope'}. Next action: ${current.handoff.nextAction}.`);
 }
 
 function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFile, args: PlanArgs, state: KyroProjectState): void {

@@ -3,7 +3,7 @@ import { isTrusted } from './check-trust';
 import { inspectCloseValidationStamp, readExecutedVerification } from './close-validation';
 import { KyroCoreError, oneLine } from './errors';
 import { findReusableRun } from './evidence-proof';
-import { isQuick, reviewerStillNeeded, type ProofFacts } from './process';
+import { isFromQuick, isQuick, reviewerStillNeeded, type ProofFacts } from './process';
 import { captureContentTreeDigest } from './qa-state';
 import { loadChecks } from './validation-checks';
 import { collectSprintTasks } from './status';
@@ -63,11 +63,13 @@ export function proofFacts(): ProofFacts {
 
 /** Refuses when neither a review answering every criterion nor a waiver is recorded. */
 export function assertFinalReview(scope: string, active: ActiveSprint): void {
-  // Every task disposed: there is nothing to judge.
-  if (collectSprintTasks(active).every((task) => task.disposition)) return;
+  // Every task disposed: there is nothing to judge, unless the sprint promised a quick change.
+  const fromQuick = isFromQuick(active);
+  if (!fromQuick && collectSprintTasks(active).every((task) => task.disposition)) return;
+  const abandon = fromQuick ? ` To drop the work instead: kyro close-sprint --kyro-scope ${scope} --outcome abandoned --yes.` : '';
   const refuse = (what: string): never => {
     throw new KyroCoreError('FINAL_REVIEW_REQUIRED', `Cannot close ${scope}: ${what}.`,
-      `Review every criterion in kyro context-pack --kyro-scope ${scope} --json (finalReview) and record it with kyro record-qa. Only a human can waive it: kyro record-qa --kyro-scope ${scope} --waive --reason "..." --by <human> --yes.`);
+      `Review every criterion in kyro context-pack --kyro-scope ${scope} --json (finalReview) and record it with kyro record-qa. Only a human can waive it: kyro record-qa --kyro-scope ${scope} --waive --reason "..." --by <human> --yes.${abandon}`);
   };
   const record = active.qa;
   const criteria = finalReviewCriteria(active);
@@ -99,7 +101,7 @@ export function describeCloseProof(active: ActiveSprint, close: SprintCloseInput
   const record = active.qa;
   const unverifiable = record?.treeDigest === null ? ' — code tree unverifiable' : '';
   const review = !record
-    ? (collectSprintTasks(active).every((task) => task.disposition) ? 'none needed: every task was disposed, so there was nothing to judge'
+    ? (!isFromQuick(active) && collectSprintTasks(active).every((task) => task.disposition) ? 'none needed: every task was disposed, so there was nothing to judge'
       // The gate let a quick close through without a record only on full executed coverage.
       : isQuick(active) && close.outcome !== 'abandoned' && close.outcome !== 'aborted' ? 'not reviewed: executed checks covered every criterion and nobody reviewed it' : 'none recorded')
     : record.verdict === 'waived' ? `WAIVED, not reviewed — by ${oneLine(record.by)} on ${record.recordedAt}: ${oneLine(record.note ?? '')}`

@@ -4,7 +4,7 @@ import { sprintJsonPath } from '../artifacts/paths';
 import { loadScopeSprint, verifyWrittenSprint } from '../artifacts/load-sprint';
 import { validateSprintFile } from '../artifacts/schema';
 import { countClarificationMarkers } from '../core/analysis';
-import { deriveLiveWorkHandoff } from '../core/status';
+import { collectSprintTasks, deriveLiveWorkHandoff } from '../core/status';
 import { KyroCoreError } from '../core/errors';
 import { dryRunFlag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import { resolveScope } from '../core/scope-resolution';
@@ -145,7 +145,7 @@ function applyResolution(sprint: SprintFile, resolution: ClarificationResolution
   if (!hasMarker(sprint, target.text)) {
     throw new KyroCoreError('CLARIFICATION_NOT_FOUND', `Clarification marker was not found: "${target.text}".`, 'Copy the marker payload exactly from kyro analyze or sprint.json.');
   }
-  const replaced = replaceMarker(sprint, target.text, answer);
+  const replaced = uncoverRewritten(sprint, replaceMarker(sprint, target.text, answer));
   const replacedSpec = replaced.spec ?? { requirements: [], scenarios: [], nonGoals: [], openQuestions: [] };
   return withResolution(replaced, {
     ...replacedSpec,
@@ -179,6 +179,23 @@ function replaceMarker(value: SprintFile, marker: string, answer: string): Sprin
     return current;
   };
   return visit(value) as SprintFile;
+}
+
+/** A `covers` declared for the unanswered text does not carry over to the answered one. */
+function uncoverRewritten(before: SprintFile, after: SprintFile): SprintFile {
+  if (!after.activeSprint) return after;
+  const previous = new Map(collectSprintTasks(before.activeSprint!).map((task) => [task.id, task]));
+  for (const task of collectSprintTasks(after.activeSprint)) {
+    const rewritten = new Set((task.acceptance_criteria ?? []).flatMap((text, index) => text === previous.get(task.id)?.acceptance_criteria[index] ? [] : [index + 1]));
+    if (!task.checks || rewritten.size === 0) continue;
+    for (const check of task.checks) {
+      const kept = check.covers?.filter((position) => !rewritten.has(position));
+      if (!check.covers || kept!.length === check.covers.length) continue;
+      console.log(`⚠ ${task.id}: check ${check.check} no longer covers criterion ${check.covers.filter((position) => rewritten.has(position)).join(', ')}; its text changed.`);
+      if (kept!.length > 0) check.covers = kept; else delete check.covers;
+    }
+  }
+  return after;
 }
 
 function loadValidSprint(scope: string): SprintFile {

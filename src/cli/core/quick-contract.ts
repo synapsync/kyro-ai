@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { readScopeSprint, listScopeFolders } from '../artifacts/scopes';
 import { scopeRoot } from '../artifacts/paths';
 import { resolveManagedPath } from '../fs';
@@ -66,8 +67,20 @@ export function chooseScope(requested: string | null, contract: QuickContract): 
     const read = readScopeSprint(scope);
     if (read.kind === 'valid' && isSameChange(read.sprint, contract)) return { scope, existing: read.sprint };
     if (!registered.has(scope) && !existsSync(resolveManagedPath(scopeRoot(scope)))) return { scope, existing: null };
+    if (isAbortedStart(scope)) return { scope, existing: null };
     if (requested !== null) throw new KyroCoreError('SCOPE_ALREADY_INITIALIZED', `Scope "${scope}" already exists with other content.`, 'Omit --kyro-scope, or choose another name.');
   }
+}
+
+/** What a `start` killed before its atomic write leaves, removed: a folder with no content of anyone's. */
+function isAbortedStart(scope: string): boolean {
+  const root = resolveManagedPath(scopeRoot(scope));
+  try {
+    const names = readdirSync(root);
+    if (!names.every((name) => name.startsWith('sprint.json.tmp-') || (name === 'sprint.json' && statSync(join(root, name)).size === 0))) return false;
+    for (const name of names) rmSync(join(root, name));
+    return true;
+  } catch { return false; }
 }
 
 function slugOf(text: string): string {

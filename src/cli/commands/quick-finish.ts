@@ -24,6 +24,7 @@ import { withStateWriterLock } from '../pipeline/state-writer-lock';
 import type { ActiveSprint, LoadedChecks, SprintCloseCheckpointV1, SprintFile, Task } from '../types';
 import { executeConfirmedClose, finalizeClose, postCloseContext, type CloseSprintArgs, type PostCloseContext } from './close-sprint';
 import { checkpointPath, interruptForTest, type QuickArgs } from './quick';
+import { runRecordQaCommand } from './record-qa';
 import { completeScope } from './scope';
 import { readTask, recordRuns } from './verify';
 import { runFinalChecks } from './verify-final';
@@ -33,8 +34,8 @@ import { runFinalChecks } from './verify-final';
  * may close is decided where it always is; repeating it continues wherever an attempt stopped.
  */
 export async function runQuickFinish(args: QuickArgs): Promise<void> {
-  if (args.objective || args.criteria.length || args.checks.length || args.files.length) {
-    throw new KyroCoreError('INVALID_INPUT', 'The contract was fixed at kyro quick start.', 'Pass only --kyro-scope, --yes and --notes.');
+  if (args.objective || args.criteria.length || args.checks.length || args.files.length || args.risk !== null) {
+    throw new KyroCoreError('INVALID_INPUT', 'The contract was fixed at kyro quick start.', 'Pass --kyro-scope, --yes, --notes, or the review of the printed target (record-qa flags).');
   }
   const scope = args.scope === null ? onlyUnfinished() : resolveScope(args.scope);
   let sprint = loadScopeSprint(scope, { strict: true, action: 'finish' });
@@ -43,12 +44,33 @@ export async function runQuickFinish(args: QuickArgs): Promise<void> {
     assertStillQuick(scope, active);
     confirm(scope, args);
     // A published checkpoint means the close already passed its gates; it only has to be resumed.
-    if (!readSprintCloseCheckpoint(checkpointPath(scope, active))) await prove(scope, active, args);
+    // Writing anything under it, a review included, would leave that close unresumable.
+    if (!readSprintCloseCheckpoint(checkpointPath(scope, active))) {
+      // Recorded before anything runs, so its target is the state that was printed and reviewed.
+      if (args.review.length > 0) recordReview(scope, args);
+      await prove(scope, active, args);
+    } else ignoredReview(args);
     close(scope);
     interruptForTest('close');
     sprint = loadScopeSprint(scope, { strict: true, action: 'finish' });
   }
+  if (active === null) ignoredReview(args);
   complete(scope, sprint, args, active === null);
+}
+
+function ignoredReview(args: QuickArgs): void {
+  if (args.review.length > 0) console.log('⚠ Review flags ignored: the close had already started, with what was recorded then.');
+}
+
+/** `kyro record-qa` itself: its target check, results, policy and confirmation. Stops on anything but a pass. */
+function recordReview(scope: string, args: QuickArgs): void {
+  // Only a waiver takes --yes there, and finish's own --yes is that confirmation.
+  runRecordQaCommand([...args.review, '--kyro-scope', scope, ...(args.review.includes('--waive') ? ['--yes'] : [])]);
+  const record = loadScopeSprint(scope).activeSprint!.qa!;
+  if (!isPassingQaStatus(record.verdict)) {
+    throw new KyroCoreError('QA_REMEDIATION_REQUIRED', `The review was recorded as ${record.verdict}; "${scope}" is not closed.`, `Fix the findings above, then run kyro quick finish --kyro-scope ${scope} --yes.`);
+  }
+  interruptForTest('review');
 }
 
 function assertStillQuick(scope: string, active: ActiveSprint): void {
@@ -125,10 +147,12 @@ function close(scope: string): void {
     // Hand over everything the review needs, so it costs no extra read.
     const sheet = reviewSheetTextIfReady(scope);
     if (sheet) console.log(sheet);
+    const finish = `kyro quick finish --kyro-scope ${scope} --yes`;
     throw new KyroCoreError(error.code, error.message,
-      `Either record a review of the target above: kyro record-qa --kyro-scope ${scope} --verdict <verdict> --target <target> --reviewer independent|same_session --results <file> --by <actor>\n`
-      + `or, only if a human decides so: kyro record-qa --kyro-scope ${scope} --waive --reason "<their reason>" --by <human> --yes\n`
-      + `Then: kyro quick finish --kyro-scope ${scope} --yes`);
+      `Review the target above (a fresh reviewer is independent, the implementer is same_session), then in one call:\n`
+      + `${finish} --verdict <verdict> --target <target> --reviewer independent|same_session --results <file> --by <actor>\n`
+      + `or, only if a human decides so: ${finish} --waive --reason "<their reason>" --by <human>\n`
+      + `To drop the work instead: kyro close-sprint --kyro-scope ${scope} --outcome abandoned --yes`);
   }
 }
 
@@ -149,7 +173,7 @@ function complete(scope: string, sprint: SprintFile, args: QuickArgs, resumedClo
   }
   const outcome = checkpoint.close.outcome;
   if (outcome !== 'shipped' && outcome !== 'completed') {
-    throw new KyroCoreError('NOT_READY_TO_COMPLETE', `Scope "${scope}" was closed as ${oneLine(outcome)}, so it is not completed automatically.`, `Decide with kyro scope complete or discard (--kyro-scope ${scope}).`);
+    throw new KyroCoreError('NOT_READY_TO_COMPLETE', `Scope "${scope}" was closed as ${oneLine(outcome)}: the work was not all delivered, so it is not completed.`, `Deliver the rest in a new change, or decide with kyro scope complete (--kyro-scope ${scope}).`);
   }
   const already = sprint.completion !== undefined;
   if (!already) {
@@ -173,9 +197,11 @@ function report(scope: string, closed: ActiveSprint, checkpoint: SprintCloseChec
 function onlyUnfinished(): string {
   const open = listScopeFolders().filter((id) => {
     const read = readScopeSprint(id);
-    if (read.kind !== 'valid') return false;
+    if (read.kind !== 'valid' || read.sprint.retirement || read.sprint.completion) return false;
     if (isQuick(read.sprint.activeSprint)) return true;
-    return read.sprint.activeSprint === null && !read.sprint.completion && read.sprint.ledger.at(-1)?.slug === 'quick';
+    // Closed but not yet completed: only a delivered close is something finish can still complete.
+    const last = read.sprint.ledger.at(-1);
+    return read.sprint.activeSprint === null && last?.slug === 'quick' && (last.outcome === 'shipped' || last.outcome === 'completed');
   });
   if (open.length === 1) return open[0];
   throw new KyroCoreError('SCOPE_NOT_FOUND', open.length === 0 ? 'No quick change is open.' : `Several quick changes are open: ${open.sort().join(', ')}.`, 'Pass --kyro-scope <scope>.');

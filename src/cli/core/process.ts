@@ -69,7 +69,7 @@ export function parseTaskRisk(value: unknown, field: string): 'high' | undefined
 export function brokenFoundationIds(active: ActiveSprint): Set<string> {
   const broken = new Set<string>();
   if (!isProcessV2(active)) return broken;
-  const tasks = [...(active.phases ?? []).flatMap((phase) => phase.tasks ?? []), ...(active.emergentTasks ?? [])];
+  const tasks = allTasks(active);
   const byId = new Map(tasks.map((task) => [task.id, task]));
   for (let changed = true; changed;) {
     changed = false;
@@ -88,6 +88,15 @@ export function brokenFoundationIds(active: ActiveSprint): Set<string> {
 export function isQuick(active: Sprint): boolean {
   const quick: SprintProcess['level'] = 'quick';
   return isProcessV2(active) && quick === active!.process!.level;
+}
+
+/**
+ * A quick sprint, or one grown from it. Its contract was promised as delivered work, so disposing a
+ * task does not drop the duty to prove or judge that task's criteria.
+ */
+export function isFromQuick(active: Sprint): boolean {
+  const quick: SprintProcess['level'] = 'quick';
+  return isQuick(active) || (isProcessV2(active) && quick === active!.process!.from);
 }
 
 /** What the caller observed now; the rule below only judges it. */
@@ -123,6 +132,11 @@ export function reviewerStillNeeded(active: ActiveSprint, facts: ProofFacts): st
     .map((item) => `no executed check proves ${item.taskId} criterion ${item.position} (${JSON.stringify(item.criterion)})`);
   if (tasks.length === 0) why.push('no task is left to prove');
   if (facts.tree === null) why.push('the code tree is unverifiable');
+  for (const task of allTasks(active).filter((entry) => entry.disposition !== undefined)) {
+    for (const [index, criterion] of (task.acceptance_criteria ?? []).entries()) {
+      why.push(`${task.id} criterion ${index + 1} (${JSON.stringify(criterion)}) was ${task.disposition!.kind}, not delivered`);
+    }
+  }
   if (facts.separateCheckerRequired) why.push('policy.json requires a separate checker');
   for (const task of tasks) {
     if (task.risk !== undefined) why.push(`${task.id} is high risk`);
@@ -132,7 +146,10 @@ export function reviewerStillNeeded(active: ActiveSprint, facts: ProofFacts): st
   return why;
 }
 
+function allTasks(active: ActiveSprint): Task[] {
+  return [...(active.phases ?? []).flatMap((phase) => phase.tasks ?? []), ...(active.emergentTasks ?? [])];
+}
+
 function liveTasks(active: ActiveSprint): Task[] {
-  return [...(active.phases ?? []).flatMap((phase) => phase.tasks ?? []), ...(active.emergentTasks ?? [])]
-    .filter((task) => task.disposition === undefined);
+  return allTasks(active).filter((task) => task.disposition === undefined);
 }

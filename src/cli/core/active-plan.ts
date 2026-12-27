@@ -14,6 +14,7 @@ import { taskCheckIssues } from './check-records';
 import { canonicalJson, sha256 } from './digest';
 import { parseLeanTaskChecks } from './task-checks';
 import { KyroCoreError } from './errors';
+import { isFromQuick } from './process';
 import { policyIssues, loadPolicy } from './policy';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, executionByTaskId } from './status';
 import { emitToolCommandRun } from './trace';
@@ -175,6 +176,12 @@ export function prepareActivePlan(scope: string, input: ActivePlanInput): Active
       }
       continue;
     }
+    // `covers` points at positions: it may not outlive the texts it was declared for.
+    if (update.acceptance_criteria && !('checks' in update) && task.checks?.some((check) => check.covers?.length)
+      && canonicalJson(update.acceptance_criteria) !== canonicalJson(task.acceptance_criteria)) {
+      throw new KyroCoreError('INVALID_INPUT', `Task ${task.id}: its criteria change, so its checks must be restated in the same update.`,
+        `Add "checks" to task ${task.id}, with "covers" numbering the new criteria (only what each check really tests), or "checks": [] to remove them.`);
+    }
     for (const field of TASK_FIELDS) {
       // An empty list removes the selection, so the validation.json task rules apply again.
       const value = field === 'checks' && update.checks?.length === 0 ? undefined : update[field];
@@ -184,6 +191,13 @@ export function prepareActivePlan(scope: string, input: ActivePlanInput): Active
         mark(task.id, 'edited', field);
       }
     }
+  }
+  // A quick scope's success criteria are its task's: keep them saying the same thing.
+  if (isFromQuick(current.activeSprint)) {
+    const before = allTasks(active)[0];
+    const after = tasks[0];
+    if (canonicalJson(current.successCriteria) === canonicalJson(before?.acceptance_criteria)
+      && change('sprint', 'successCriteria', current.successCriteria, after.acceptance_criteria)) next.successCriteria = [...after.acceptance_criteria];
   }
   for (const task of tasks) {
     if (task.checks === undefined || !input.tasks.some((update) => update.id === task.id)) continue;

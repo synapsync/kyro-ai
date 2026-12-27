@@ -25,6 +25,8 @@ export interface ScopeCompletion {
   completedAt: string;
   by: string;
   summary?: string;
+  /** Present when the last sprint was abandoned: completing does not say the work was delivered. */
+  closedAs?: 'abandoned';
   /**
    * sha256({kind:'scope-completion', schemaVersion, part:'request', scope, summary}). Present on
    * completions written by the locked transactional apply; absent on legacy pre-fix records, which
@@ -347,6 +349,8 @@ export interface SprintProcess {
   version: 2;
   /** `quick`: one task, and no reviewer when executed checks cover every criterion. */
   level: 'standard' | 'quick';
+  /** Kept by `kyro quick grow`: the contract began as a quick change. */
+  from?: 'quick';
 }
 
 // The marker lives beside its type: the schema reads it and must stay free of Node builtins.

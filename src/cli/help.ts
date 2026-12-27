@@ -119,9 +119,12 @@ const COMMAND_HELP = new Map<string, () => string[]>([
   ['quick', () => [`Usage:
   kyro quick start --objective <text> --criterion <text> [...] --check <id>:<criterion numbers>[@file,...] [...] [--file <expected> ...] [--kyro-scope <name>]
   kyro quick finish [--kyro-scope <scope>] --yes [--notes <text>]
-  kyro quick grow [--kyro-scope <scope>]
+      [--verdict <v> --target <digest> --reviewer independent|same_session --results <file> --by <actor> [--note <text>]]
+      [--waive --reason <text> --by <human>]
+  kyro quick grow [--kyro-scope <scope>] [--risk high]
 start writes one scope, sprint and task; it runs nothing. finish runs the checks, records them,
-closes and completes. It closes without a review only when executed checks cover every criterion.`]],
+closes and completes. It closes without a review only when executed checks cover every criterion.
+The review flags are record-qa's: finish records the review or a human's waiver and closes in one call.`]],
   ['verify', () => [`Usage:
   kyro verify <task> [--kyro-scope <scope>] [--summary <text>] [--file <path> ...] [--notes <text>] [--by <actor>] [--dry-run] [--json]
   kyro verify --final [--kyro-scope <scope>] [--dry-run] [--json]
