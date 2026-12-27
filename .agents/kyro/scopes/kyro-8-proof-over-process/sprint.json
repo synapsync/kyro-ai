@@ -215,6 +215,34 @@
         "given": "an interrupted v2 close",
         "when": "it is retried",
         "then": "it resumes from the same frozen inputs, review and verification included"
+      },
+      {
+        "id": "S16",
+        "requirement": "R13",
+        "given": "a two-file change whose checks cover every criterion",
+        "when": "it goes through quick",
+        "then": "it completes in at most 3 kyro calls without a reviewer"
+      },
+      {
+        "id": "S17",
+        "requirement": "R13",
+        "given": "a quick change with a criterion no check covers",
+        "when": "finishing it",
+        "then": "it does not close and the criterion is named"
+      },
+      {
+        "id": "S18",
+        "requirement": "R7",
+        "given": "a completed quick change",
+        "when": "doctor --artifacts reads its scope",
+        "then": "it passes like any other scope"
+      },
+      {
+        "id": "S19",
+        "requirement": "R13",
+        "given": "a quick change that turns out larger",
+        "when": "it grows into standard",
+        "then": "its evidence is kept and the final review is required"
       }
     ],
     "nonGoals": [
@@ -251,13 +279,13 @@
         "n": 3,
         "slug": "final-review",
         "title": "One final review per sprint",
-        "state": "active"
+        "state": "closed"
       },
       {
         "n": 4,
         "slug": "process-by-size",
         "title": "Process by size",
-        "state": "planned"
+        "state": "active"
       },
       {
         "n": 5,
@@ -313,218 +341,115 @@
         "dirty": false
       },
       "checkpointSha256": "942184d054d03c798ec9dcc82345225c2d4f81e53b6891b5a6c3446bb3a2da94"
+    },
+    {
+      "n": 3,
+      "slug": "final-review",
+      "outcome": "shipped",
+      "closedAt": "2026-12-27",
+      "archive": "archive/sprint-003-final-review.md",
+      "snapshot": "archive/sprint-003-final-review.json",
+      "checkpoint": "archive/sprint-003-final-review.checkpoint.json",
+      "recommendations": [
+        "Sprint 4: reuse the close and verification code for quick; do not add a second path.",
+        "Try the prompts with a live agent before the full measurement."
+      ],
+      "git": {
+        "branch": "feat/kyro-8-proof-over-process",
+        "startCommit": "9f49290338fcb484824dee1a0c1eb33a2ae64ff8",
+        "endCommit": "ee0381ad57148d58b112938b46d9b5a42741e2ce",
+        "dirty": false
+      },
+      "checkpointSha256": "18eb5643da54338daac7657aa0ae5a76bbd7f1e6dfc95a8756975a670d4ef448"
     }
   ],
   "previousSprint": {
-    "n": 2,
-    "slug": "kyro-verify",
-    "outcome": "shipped",
-    "summary": "kyro verify runs trusted checks and records receipts; one independent review found four blocking defects, all fixed and the attacks replayed."
-  },
-  "activeSprint": {
     "n": 3,
     "slug": "final-review",
-    "title": "One final review per sprint",
-    "objective": "New sprints are judged once, criterion by criterion, by one reviewer; per-task review remains only for high-risk tasks.",
-    "status": "complete",
+    "outcome": "shipped",
+    "summary": "New sprints are judged once, criterion by criterion; high-risk tasks keep their own review. The independent review found four blocking defects, all fixed and replayed."
+  },
+  "activeSprint": {
+    "n": 4,
+    "slug": "process-by-size",
+    "title": "Process by size",
+    "objective": "A small change costs at most three kyro calls and keeps the same guarantees; Forge proposes the level and the user decides.",
+    "status": "planned",
     "phases": [
       {
         "id": "P1",
-        "title": "Process v2",
-        "objective": "Replace per-task approvals with executed proof and one final review, without changing 7.x sprints.",
-        "status": "done",
+        "title": "Levels",
+        "objective": "Add quick, make standard light and keep roadmap for multi-sprint work.",
+        "status": "pending",
         "tasks": [
           {
-            "id": "T3.1",
-            "title": "Process v2 task completion and routing",
-            "description": "High risk: changes what completes a task. Mark new sprints as process v2, and let recorded evidence satisfy an ordinary task while high-risk tasks keep their own review.",
+            "id": "T4.1",
+            "title": "quick: one command to start, one to finish",
+            "description": "High risk: a close path without a reviewer. Add kyro quick start and kyro quick finish on top of the existing scope, sprint, verification and close code.",
             "files_to_touch": [
+              "src/cli/commands/quick.ts",
+              "src/cli/core/",
+              "src/cli/commands/plan.ts",
+              "src/cli/commands/close-sprint.ts",
+              "src/cli/commands/scope.ts",
               "src/cli/types/",
               "src/cli/artifacts/",
-              "src/cli/core/process.ts",
-              "src/cli/core/status.ts",
-              "src/cli/core/analysis.ts",
-              "src/cli/core/active-plan.ts",
-              "src/cli/core/verification-matrix.ts",
-              "src/cli/commands/plan.ts",
-              "src/cli/commands/status.ts",
-              "src/cli/commands/context-pack.ts",
-              "src/cli/commands/review.ts",
-              "scripts/check-process-v2.mjs",
+              "scripts/check-levels.mjs",
               "scripts/lib/check-steps.mjs",
               "package.json"
             ],
-            "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, laws L2, L5, L6, decisions D6 to D10, section WS3. activeSprint.process = { version: 2, level }; plan writes it for every new sprint, with level standard for now (levels are sprint 4). Absent means 7.x rules. task.risk is high or absent, set at plan time. For process v2 an ordinary task is satisfied by fresh passing receipts for all its checks, or by reported evidence that the final review must judge; a high-risk task needs kyro review and its dependants wait for it. nextAction values do not change: review_task is used only for high-risk tasks and qa_or_close means the final review. The rule lives in one module, not repeated per command.",
+            "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, laws L2 and L5, decision D11, section WS4, A7 and A10. quick creates one scope, one sprint and one task in the existing format with process level quick: objective, criteria, checks with covers, expected files. finish runs the final verification, records evidence, closes the sprint and completes the scope. No scratch JSON and no parallel schema. The reviewer is skipped only when executed checks cover every criterion; otherwise finish asks for a final review or a human's confirmation, recorded as such. A failure at any step leaves a state that the same command resumes.",
             "acceptance_criteria": [
-              "kyro plan marks new sprints as process v2; a sprint without the marker behaves exactly as in 7.x, including one already in progress",
-              "In a v2 sprint an ordinary task with evidence needs no kyro review, and routing goes to the next task and then to qa_or_close",
-              "A high-risk task routes to review_task, and its dependants stay blocked until it passes",
-              "Status, context-pack and analyze never show a completed ordinary v2 task as pending review or as approved",
-              "The existing 7.x suites pass without weaker assertions, and node scripts/check-process-v2.mjs passes"
+              "A quick change uses at most 3 kyro calls from request to completed scope, counted by a scripted replay",
+              "quick finish refuses while a criterion has no executed coverage and names it; a final review or a recorded human waiver unblocks it",
+              "A failing check, a code change after the checks, or an untrusted definition never closes the change",
+              "An interrupted finish resumes with the same command and never duplicates or loses records",
+              "A completed quick scope passes doctor --artifacts and its checkpoint verifies like any other",
+              "node scripts/check-levels.mjs, npm run check:process-v2 and npm run check:lossless-checkpoints pass"
             ],
             "depends_on": [],
             "scenario_refs": [
-              "S11",
-              "S12"
+              "S16",
+              "S17"
             ],
-            "status": "done",
-            "evidence": {
-              "summary": "Process v2 marker, one completion rule in core/process.ts, and high-risk tasks that block every descendant until they pass.",
-              "validation": [
-                "node scripts/check-process-v2.mjs: exit 0",
-                "npm run check: 83 of 83 steps passed on the final code (2026-12-27)"
-              ],
-              "files_changed": [
-                "src/cli/core/process.ts",
-                "src/cli/core/recordable.ts",
-                "src/cli/core/status.ts",
-                "scripts/check-process-v2.mjs"
-              ],
-              "by": "claude-sonnet-5-6 (maker)",
-              "recordedAt": "2026-12-27T05:21:50.441Z"
-            },
-            "verdict": {
-              "result": "pass",
-              "checked_criteria": [
-                "kyro plan marks new sprints as process v2; a sprint without the marker behaves exactly as in 7.x, including one already in progress",
-                "In a v2 sprint an ordinary task with evidence needs no kyro review, and routing goes to the next task and then to qa_or_close",
-                "A high-risk task routes to review_task, and its dependants stay blocked until it passes",
-                "Status, context-pack and analyze never show a completed ordinary v2 task as pending review or as approved",
-                "The existing 7.x suites pass without weaker assertions, and node scripts/check-process-v2.mjs passes"
-              ],
-              "findings": [],
-              "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the failing cases",
-              "reviewedAt": "2026-12-27T05:21:50.852Z",
-              "requestDigest": "a8ad5b4a314397dfa2afccf0cfe02f1b23ee52e1ab9fd79b9f7c8f9dc0fbf4e0",
-              "reviewedMaterialDigest": "f100ee566ef52b9e705ec71bdd97103611bfce12ba770be0fa41175e1b40844e"
-            }
+            "status": "pending",
+            "evidence": null,
+            "verdict": null
           },
           {
-            "id": "T3.2",
-            "title": "Final review with a result per criterion",
-            "description": "Extend the sprint QA record with one judgement per acceptance criterion and the reviewer's independence, and reopen tasks whose criteria are not met.",
+            "id": "T4.2",
+            "title": "Forge chooses the level and quick can grow",
+            "description": "Forge proposes quick, standard or roadmap with a one-line reason, the user can change it, and a quick change can become standard without losing evidence.",
             "files_to_touch": [
-              "src/cli/commands/record-qa.ts",
-              "src/cli/core/qa-state.ts",
-              "src/cli/core/final-review.ts",
-              "src/cli/artifacts/schema-sprint-records.ts",
-              "src/cli/types/sprint-model.ts",
-              "src/cli/commands/context-pack.ts",
-              "src/cli/commands/status.ts",
-              "scripts/check-process-v2.mjs"
-            ],
-            "context": "Plan: laws L1 and L2, decisions D6 and D7, section WS3, A3 and A9. record-qa keeps its target and freshness rules. For v2 it reads a result per criterion from a file: met, not_met or not_verifiable, each with a reference. Reviewer independence is independent or same_session, recorded as reported by the caller. context-pack gives the reviewer the exact list of criteria to answer.",
-            "acceptance_criteria": [
-              "For a v2 sprint record-qa refuses a review with a missing, duplicate or unknown criterion and names it",
-              "approved requires every criterion to be met; one not_verifiable allows at most approved_with_notes with the gap listed; a not_met never yields an approval",
-              "A not_met criterion reopens its task through the existing failure path, and dependants are listed",
-              "The review stores independent or same_session, and status and context-pack show it",
-              "context-pack returns the exact criteria list and the target the reviewer needs, so no other call is required",
-              "node scripts/check-process-v2.mjs and npm run check:record-qa pass"
-            ],
-            "depends_on": [
-              "T3.1"
-            ],
-            "scenario_refs": [
-              "S13"
-            ],
-            "status": "done",
-            "evidence": {
-              "summary": "record-qa takes one result per criterion plus reviewer independence; not_met reopens the task and the next session sees why.",
-              "validation": [
-                "node scripts/check-process-v2.mjs: exit 0",
-                "npm run check: 83 of 83 steps passed on the final code (2026-12-27)"
-              ],
-              "files_changed": [
-                "src/cli/core/final-review.ts",
-                "src/cli/commands/record-qa.ts"
-              ],
-              "by": "claude-sonnet-5-6 (maker)",
-              "recordedAt": "2026-12-27T05:21:50.576Z"
-            },
-            "verdict": {
-              "result": "pass",
-              "checked_criteria": [
-                "For a v2 sprint record-qa refuses a review with a missing, duplicate or unknown criterion and names it",
-                "approved requires every criterion to be met; one not_verifiable allows at most approved_with_notes with the gap listed; a not_met never yields an approval",
-                "A not_met criterion reopens its task through the existing failure path, and dependants are listed",
-                "The review stores independent or same_session, and status and context-pack show it",
-                "context-pack returns the exact criteria list and the target the reviewer needs, so no other call is required",
-                "node scripts/check-process-v2.mjs and npm run check:record-qa pass"
-              ],
-              "findings": [],
-              "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the failing cases",
-              "reviewedAt": "2026-12-27T05:21:51.215Z",
-              "requestDigest": "6f7072633cdb7b358e49cd5a314e9900c57dc00d478834451768ba200ed230a7",
-              "reviewedMaterialDigest": "849699241fa1cc25f0b4478a72f32b9534d2e7c44f3e69dda18beadd9e602b5a"
-            }
-          },
-          {
-            "id": "T3.3",
-            "title": "Close gate, waiver and shorter prompts",
-            "description": "Make the close of a v2 sprint require a fresh final verification and a fresh review or a recorded human waiver, and rewrite the Forge prompts for the shorter path.",
-            "files_to_touch": [
-              "src/cli/commands/close-sprint.ts",
-              "src/cli/checkpoints/",
-              "src/cli/commands/record-qa.ts",
+              "commands/forge.md",
               "internal/skills/sprint-forge/",
-              "internal/skills/qa-review/",
               "internal/skills/kyro-sprint-executor/",
-              "commands/",
               "agents/orchestrator.md",
+              "src/cli/commands/plan.ts",
+              "src/cli/core/active-plan.ts",
               "docs/",
-              "scripts/check-process-v2.mjs"
+              "README.md",
+              "scripts/check-levels.mjs"
             ],
-            "context": "Plan: laws L3, L6, L7, decision D7, section WS3, A3, A4, A8. New close data enters the checkpoint's frozen close inputs. abandoned closes need neither verification nor review. When the project has no executable checks the close validation stays reported and must say so. A standard sprint of 4 tasks needs at most 12 kyro calls, preflight included. Prompts must not grow and must keep the rule against repeating the full suite.",
+            "context": "Plan: section WS4. quick by default: at most 2 files and no public contract, permissions, money or migration. standard: one sprint without a roadmap exercise. roadmap: the multi-sprint flow. For trivial edits Forge says Kyro is not needed. Prompts must not exceed their token ceilings, and the quick path must load as little as possible.",
             "acceptance_criteria": [
-              "A v2 close refuses without a fresh final verification, and without a fresh review or a waiver; it names the missing criterion or step",
-              "A waiver needs a human's reason, is stored as waived, and no output shows it as approved",
-              "A source change after the review makes the close refuse as stale; a commit alone does not",
-              "abandoned closes work, 7.x checkpoints verify unchanged and an interrupted v2 close resumes",
-              "A scripted 4-task v2 sprint, from preflight to close, uses at most 12 kyro calls",
-              "Forge, QA and executor prompts describe the new path, 7.x sprints keep theirs, and no prompt path exceeds its token ceiling",
-              "node scripts/check-process-v2.mjs and npm run check:lossless-checkpoints pass"
+              "Forge states the proposed level and one reason, and follows the level the user chooses",
+              "A standard scope needs no roadmap input: planning and starting it takes one plan call",
+              "A scripted 4-task standard sprint uses at most 12 kyro calls, including the creation of its scope",
+              "A quick change can grow into standard and keeps its task, criteria and valid evidence; the final review then becomes required",
+              "For a trivial edit the prompt tells the agent to work without Kyro",
+              "The quick prompt path is smaller than the standard one, with its own ceiling in doctor --tokens, and node scripts/check-levels.mjs passes"
             ],
             "depends_on": [
-              "T3.2"
+              "T4.1"
             ],
             "scenario_refs": [
-              "S14",
-              "S15"
+              "S18",
+              "S19"
             ],
-            "status": "done",
-            "evidence": {
-              "summary": "Close gate with fresh verification and review or a human waiver; prompts have one v2 path; 11 calls for a 4-task sprint, 15 with a high-risk task and a repair.",
-              "validation": [
-                "node scripts/check-process-v2.mjs: exit 0",
-                "npm run check: 83 of 83 steps passed on the final code (2026-12-27)"
-              ],
-              "files_changed": [
-                "src/cli/core/close-gate.ts",
-                "src/cli/commands/close-sprint.ts",
-                "internal/skills/sprint-forge/assets/modes/process-2.md"
-              ],
-              "notes": "No live agent has followed the new prompts yet; the call counts come from scripted replays.",
-              "by": "claude-sonnet-5-6 (maker)",
-              "recordedAt": "2026-12-27T05:21:50.714Z"
-            },
-            "verdict": {
-              "result": "pass",
-              "checked_criteria": [
-                "A v2 close refuses without a fresh final verification, and without a fresh review or a waiver; it names the missing criterion or step",
-                "A waiver needs a human's reason, is stored as waived, and no output shows it as approved",
-                "A source change after the review makes the close refuse as stale; a commit alone does not",
-                "abandoned closes work, 7.x checkpoints verify unchanged and an interrupted v2 close resumes",
-                "A scripted 4-task v2 sprint, from preflight to close, uses at most 12 kyro calls",
-                "Forge, QA and executor prompts describe the new path, 7.x sprints keep theirs, and no prompt path exceeds its token ceiling",
-                "node scripts/check-process-v2.mjs and npm run check:lossless-checkpoints pass"
-              ],
-              "findings": [],
-              "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the failing cases",
-              "reviewedAt": "2026-12-27T05:21:51.473Z",
-              "requestDigest": "96b1c54dcca0785ac855c18fb905f049dd8bc1223dc40893498d187bc02405c4",
-              "reviewedMaterialDigest": "fc234795bf19d4099f506050320e79b8da5a9f2af8f9d13cf57659304a7f1b1e"
-            }
+            "status": "pending",
+            "evidence": null,
+            "verdict": null
           }
         ]
       }
@@ -537,7 +462,7 @@
     ],
     "git": {
       "branch": "feat/kyro-8-proof-over-process",
-      "startCommit": "9f49290338fcb484824dee1a0c1eb33a2ae64ff8"
+      "startCommit": "ee0381ad57148d58b112938b46d9b5a42741e2ce"
     }
   },
   "debt": [
@@ -561,11 +486,11 @@
     }
   ],
   "handoff": {
-    "nextAction": "qa_or_close",
-    "nextTaskId": null,
+    "nextAction": "execute_task",
+    "nextTaskId": "T4.1",
     "blockers": [],
-    "note": "Task T3.3 passed checker review.",
-    "lastUpdated": "2026-12-27T05:21:51.473Z"
+    "note": "Sprint 4 planned; ready to execute.",
+    "lastUpdated": "2026-12-27"
   },
   "author": {
     "name": "Roimer Peraza",
