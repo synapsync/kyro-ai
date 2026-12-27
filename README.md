@@ -9,7 +9,7 @@ An agent that plans in a chat window forgets the plan when the session ends, mar
 - **State lives in the project.** Plans, tasks, evidence, reviews and debt are JSON and Markdown under `.agents/kyro/`, committed with the code.
 - **The CLI owns the writes.** Agents call `kyro` verbs; the CLI checks the schema and the transition, takes a lock, and writes. Changes to closed history are detected.
 - **Proof is labelled.** `kyro verify` runs the checks you approved and records them as `executed`. Anything you only tell Kyro is `reported`.
-- **One review per sprint.** It answers every acceptance criterion and says whether the reviewer was `independent` or the `same_session`. A human can waive it, and a quick change whose criteria are all covered by executed checks has none.
+- **One review per sprint.** It answers every acceptance criterion and says whether the reviewer was `independent` or the `same_session`. A human can waive it. There is none for an abandoned sprint, for a sprint whose tasks were all disposed, or for a quick change whose criteria are all covered by executed checks. A task marked high risk also gets its own review.
 - **Closed work stays closed.** Closing a sprint writes a checkpoint with SHA-256 digests of the scope before and after, plus the git range of the code.
 - **One install, several hosts.** Claude Code, Codex, OpenCode and Pi use the same skills and the same state.
 
@@ -58,7 +58,7 @@ Before it, `/kyro-idea` can mature a rough idea into a plan. It does not choose 
 
 The CLI has no runtime dependencies. A workflow adds steps, so it adds agent turns and tokens; for a one-line fix with a clear test, skip it. Use Kyro when the work spans sessions or people, or when someone has to be able to check it later.
 
-Do not expect better code from it. In a [pilot on one feature](https://github.com/SynapSync/kyro-ai/blob/main/bench/results/2026-12-24-ghostfile-pilot/README.md) (two runs per arm, one model), Kyro 7.1 cost 2.0 times as much as no workflow, took 1.6 times as long, and no difference in hidden tests appeared. In a [later test](https://github.com/SynapSync/kyro-ai/blob/main/bench/results/2026-12-26-ticket-difficulty/README.md), no workflow passed every hidden test on three small synthetic tickets, so those tickets cannot show a quality gain. Kyro 8.0 has not been measured.
+Do not expect better code from it. In a [pilot on one feature](https://github.com/SynapSync/kyro-ai/blob/main/bench/results/2026-12-24-ghostfile-pilot/README.md) (two runs per arm, one model), Kyro 7.1 cost 2.0 times as much as no workflow, took 1.6 times as long, and no difference in hidden tests appeared. In a [later test](https://github.com/SynapSync/kyro-ai/blob/main/bench/results/2026-12-26-ticket-difficulty/README.md), the arm without a workflow passed every hidden test on three small synthetic tickets, so those tickets cannot show a quality benefit. Kyro 8.0 has not been measured.
 
 ## Supported hosts
 

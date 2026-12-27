@@ -27,13 +27,29 @@ A sprint planned with 7.x has no `process` field. Kyro 8.0 keeps its rules: ever
 
 `kyro verify` also works in such a sprint. It records executed evidence, but the task still needs `kyro review`.
 
+## Upgrade
+
+Each person upgrades their own machine. Once 8.0 is published:
+
+```bash
+npm install -g kyro-ai@8.0.0
+kyro sync
+kyro --version
+```
+
+`kyro sync` refreshes the runtime and the skills of your installed adapters. Your repositories do not change.
+
 ## Move `validation.json` to version 2
 
 Version 1 still works as advice. Kyro never runs its commands. Version 2 is needed for `kyro verify` and `kyro quick`.
 
 1. If you have a version 1 file, rename it. `--init` never overwrites a file.
 2. Run `kyro verify --init`. It proposes checks from your project files and runs nothing.
-3. Edit the file. A check is a list of arguments, not a shell line. Put pipes in a project script. Copy your path rules into `task`.
+3. Edit the file. A check is a list of arguments, not a shell line. Put pipes in a project script. Carry your version 1 keys over:
+   - Each command becomes an entry in `checks`, with an `id` and its `argv`.
+   - `task` keeps each rule's `id` and `paths`; `commands` becomes `checks`, a list of ids.
+   - `fallback`, `close` and `integration` become lists of ids.
+   - `integrationBoundary` and `escalate` stay as they are.
 4. Run `kyro verify --trust` in your own terminal. Read the commands, then type `yes`.
 
 The format is in [Validation tiers](validation-tiers.md#executed-checks-validationversion-2-kyro-verify).
@@ -162,10 +178,12 @@ const { total } = require('../src/total');
 test('no fee from 50', () => assert.strictEqual(total([{ price: 50 }]), 50));
 ```
 
-Let Kyro run the check and record the task, then run the final verification:
+Commit the change, so the sprint's Git range holds it. Then let Kyro run the check and record the task, and run the final verification:
 
 <!-- example:run -->
 ```bash
+git add -A
+git commit -m "add the shipping fee"
 kyro verify T1 --kyro-scope shipping
 kyro verify --final --kyro-scope shipping
 ```
@@ -221,17 +239,32 @@ Set the floor in `.agents/kyro/project.json`:
 
 ## How to go back
 
-1. In 8.0, close every process 2 sprint, or close it with `--outcome abandoned`. 7.x would apply its own rules to it.
-2. Restore your version 1 `validation.json`, or delete the version 2 file.
-3. Remove `team.minPackageVersion`, or lower it.
-4. Install the old version and refresh the runtime:
+Do this **before** you install the old version.
+
+**1. Close every process 2 sprint in 8.0.** 7.x would apply its own rules to it. If the work is finished, close it as usual. If not, give each unfinished task a disposition (`cancelled`, `deferred` or `superseded`), then abandon the sprint. A close without the dispositions is refused. For the sprint of the worked example, with nothing finished:
+
+<!-- example:back -->
+```bash
+kyro record-evidence T1 --kyro-scope shipping --disposition cancelled --reason "going back to 7.1" --summary "Not finished." --validation "not run"
+kyro close-sprint --kyro-scope shipping --outcome abandoned --yes
+```
+
+`deferred` and `superseded` also need `--target`. A high-risk task that is done but not reviewed cannot take a disposition, and the close is still refused: record its review with `kyro review` first. After a failing review it can take one.
+
+**Do not then complete that scope in 8.0** (`kyro scope complete`). 8.0 records the completion as abandoned. 7.1.0 does not know that field: its `status` reports the scope as `diverged` and its `doctor --artifacts` fails. The history that 8.0 wrote is not damaged; 8.0 still reads it without failures. This applies to abandoned quick changes too, and `kyro scope reopen` does not repair it. Leave the scope open. 7.1.0 can complete it after you go back.
+
+**2.** Restore your version 1 `validation.json`, or delete the version 2 file.
+
+**3.** Remove `team.minPackageVersion`, or lower it.
+
+**4.** Install the old version and refresh the runtime:
 
 ```bash
 npm install -g kyro-ai@7.1.0
 kyro sync
 ```
 
-The files in `~/.agents/kyro/` that hold approvals and receipts can stay. 7.x does not read them. Your closed sprints stay in the repository.
+The files in `~/.agents/kyro/` that hold approvals and receipts can stay. 7.x does not read them. Closed sprints stay in the repository, and 7.1.0 accepted them in our test, except in a scope completed as abandoned.
 
 ## What this does not promise
 

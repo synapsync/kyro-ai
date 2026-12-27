@@ -19,12 +19,13 @@ Planned as 8.0.0. Sprints planned before it keep the 7.x rules; see [Moving from
 ### Changed
 
 - In a new sprint an ordinary task continues on its recorded evidence; only a task planned with `"risk": "high"` needs its own `kyro review`. Sprints without `activeSprint.process` are unchanged.
-- `close-sprint` of a process 2 sprint needs a fresh final verification and a fresh review or waiver, except with `--outcome abandoned`.
+- `close-sprint` of a process 2 sprint needs a fresh final verification and a fresh review or waiver, except with `--outcome abandoned`. A sprint whose tasks were all disposed needs no review, unless it grew from a quick change.
 - Evidence is labelled `executed` or `reported` wherever it is shown.
 
 ### Fixed
 
 - `kyro status` printed `Blockers: [object Object]` for a structured blocker.
+- `kyro quick <unknown>` and `kyro adapters <unknown>` are refused with `--help` too, and the `UNDISPOSED_TASKS` remedy no longer offers the `blocked` disposition that new writes reject.
 - A process 2 sprint whose tasks were all disposed routed to `await_scope_completion` while still active; it now routes to its close. 7.x sprints keep their route.
 
 ## [7.1.0] - 2026-11-30

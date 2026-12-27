@@ -21,13 +21,16 @@ const read = (path) => readFileSync(resolve(repoRoot, path), 'utf8').replace(/\r
 const GUIDE = 'docs/migrating-to-8.md';
 const FILES = ['README.md', ...readdirSync(resolve(repoRoot, 'docs')).filter((name) => name.endsWith('.md')).map((name) => `docs/${name}`), 'docs/plans/adr-adaptive-sprint-lifecycle.md'];
 
+/** The unreleased entry ships with the next version; released entries describe older CLIs. */
+const unreleased = () => /^## \[Unreleased\][\s\S]*?(?=^## \[)/m.exec(read('CHANGELOG.md'))?.[0] ?? '';
+
 /** Fenced blocks and the inline code spans of the prose around them. */
-function parse(file) {
+function parse(file, text = read(file)) {
   const blocks = [];
   const spans = [];
   let block = null;
   let marker = null;
-  read(file).split('\n').forEach((line, index) => {
+  text.split('\n').forEach((line, index) => {
     const fence = /^\s*(```+|~~~+)\s*([\w-]*)/.exec(line);
     if (block) {
       if (fence && fence[1].startsWith(block.fence)) { blocks.push(block); block = null; }
@@ -35,14 +38,14 @@ function parse(file) {
       return;
     }
     if (fence) { block = { file, line: index + 1, fence: fence[1], lang: fence[2], lines: [], marker }; marker = null; return; }
-    const tag = /^<!--\s*example:(run|file)\s*(\S*)\s*-->$/.exec(line);
+    const tag = /^<!--\s*example:(run|file|back)\s*(\S*)\s*-->$/.exec(line);
     if (tag) { marker = { kind: tag[1], path: tag[2] }; return; }
     for (const match of line.matchAll(/`([^`]+)`/g)) spans.push({ file, line: index + 1, text: match[1].replace(/\\\|/g, '|') });
   });
   return { blocks, spans };
 }
 
-const documents = FILES.map(parse);
+const documents = [...FILES.map((file) => parse(file)), parse('CHANGELOG.md', unreleased())];
 
 // ---------------------------------------------------------------- commands
 
@@ -137,7 +140,8 @@ function refusal({ path, flags }) {
 await check('every documented kyro command and flag exists', () => {
   assert(commands.length > 200, `only ${commands.length} commands found; the extractor is stale`);
   same(refusal({ path: ['plan'], flags: ['--not-real'] }), 'kyro plan has no --not-real', 'self-test: flag');
-  assert(refusal({ path: ['debt', 'nope'], flags: [] }), 'self-test: subcommand');
+  for (const verb of ['debt', 'quick', 'adapters']) assert(refusal({ path: [verb, 'nope'], flags: [] }), `self-test: ${verb} subcommand`);
+  assert(unreleased(), 'the changelog has no [Unreleased] entry to scan');
   assert(refusal({ path: ['delegate'], flags: [] }), 'self-test: verb');
   const wrong = commands.flatMap(({ where, text }) => uses(text).map(refusal).filter(Boolean).map((why) => `${where}: ${why} (in "${text}")`));
   assert(wrong.length === 0, `\n  ${wrong.join('\n  ')}`);
@@ -210,7 +214,12 @@ const SHAPES = [
   ['task verdict', (v) => v.result && v.checked_criteria, (v) => collect(validateTaskVerdict, v)],
   ['delegate status', (v) => v.taskId && v.filesChanged, (v) => same(Object.keys(v), ['taskId', 'status', 'summary', 'filesChanged', 'validation', 'blockers'], 'the contract in delegates/implementer.md')],
   ['effective project state', (v) => v.schemaVersion === 4 && v.scopes, (v) => none(validateProjectStateShape(v, 'doc'))],
-  ['shared project state', (v) => v.artifactRoot, (v) => none(validateSharedProjectStateShape(v, 'doc'))],
+  ['shared project state', (v) => v.artifactRoot, (v) => {
+    none(validateSharedProjectStateShape(v, 'doc'));
+    // The validator tolerates unknown keys; an example must not teach a misspelled one.
+    same(Object.keys(v).filter((key) => !['schemaVersion', 'artifactRoot', 'principles', 'conventions', 'team', 'scopes'].includes(key)), [], 'project.json keys');
+    same(Object.keys(v.team ?? {}).filter((key) => !['minPackageVersion', 'recommendedAdapters'].includes(key)), [], 'team keys');
+  }],
   ['local project state', (v) => v.execution || v.git, (v) => none(validateLocalProjectStateShape({ ...LOCAL, ...v }, 'doc'))],
   ['policy', (v) => v.policyVersion, (v) => {
     const ws = inWorkspace(v, (target) => writeFileSync(join(target.root, '.agents/kyro/policy.json'), JSON.stringify(v)));
@@ -265,7 +274,7 @@ await check(`the worked example in ${GUIDE} runs from start to end`, () => {
   const ws = workspace({ git: false });
   ws.git('init', '-q');
   for (const [key, value] of [['user.name', 'Kyro Docs'], ['user.email', 'docs@example.invalid'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) ws.git('config', key, value);
-  const steps = parse(GUIDE).blocks.filter((block) => block.marker);
+  const steps = parse(GUIDE).blocks.filter((block) => block.marker && block.marker.kind !== 'back');
   assert(steps.length > 8, `only ${steps.length} example steps`);
   let sheet = '';
   let closed = false;
@@ -288,6 +297,7 @@ await check(`the worked example in ${GUIDE} runs from start to end`, () => {
       if (args.join(' ') === 'verify --trust') { ws.driver({ op: 'digest', approve: true }); continue; }
       const out = ws.run(args);
       assert(out.status === 0, `line ${line}: ${command}\n${out.stdout}${out.stderr}`);
+      assert(!/outside this sprint's git range/.test(`${out.stdout}${out.stderr}`), `line ${line}: the example leaves its change uncommitted`);
       sheet += out.stdout;
       closed ||= args[0] === 'scope' && args[1] === 'complete';
     }
@@ -295,6 +305,33 @@ await check(`the worked example in ${GUIDE} runs from start to end`, () => {
   assert(closed, 'the example never completes its scope');
   const sprint = JSON.parse(readFileSync(join(ws.root, '.agents/kyro/scopes/shipping/sprint.json'), 'utf8'));
   same([sprint.handoff.nextAction, sprint.ledger.length, Boolean(sprint.completion)], ['done', 1, true], 'end state');
+});
+
+// The going-back commands, on a process 2 sprint with nothing finished: the case that needs them most.
+await check(`the going-back commands in ${GUIDE} abandon an unfinished sprint`, () => {
+  const ws = workspace({ git: false });
+  writeFileSync(join(ws.root, '.agents/kyro/project.json'), JSON.stringify({ schemaVersion: 4, artifactRoot: '.agents/kyro/scopes', scopes: [] }));
+  writeFileSync(join(ws.root, '.agents/kyro/local.json'), JSON.stringify(LOCAL));
+  const blocks = parse(GUIDE).blocks;
+  const plan = blocks.find((block) => block.marker?.path === '../plan.json');
+  const back = blocks.filter((block) => block.marker?.kind === 'back').flatMap((block) => block.lines.map((item) => item.trim()).filter(Boolean));
+  assert(plan && back.some((command) => command.includes(' --disposition ')), 'the guide lost its plan or its disposition step');
+  writeFileSync(join(ws.sandbox.root, 'plan.json'), plan.lines.join('\n'));
+  const run = (command) => {
+    const [program, ...args] = [...command.matchAll(/"([^"]*)"|(\S+)/g)].map((match) => match[1] ?? match[2]);
+    same(program, 'kyro', command);
+    return ws.run(args);
+  };
+  const planned = run('kyro plan --from ../plan.json --kyro-scope shipping');
+  assert(planned.status === 0, `${planned.stdout}${planned.stderr}`);
+  const early = run(back.find((command) => command.startsWith('kyro close-sprint')));
+  assert(/UNDISPOSED_TASKS/.test(`${early.stdout}${early.stderr}`), 'closing without the dispositions must be refused');
+  for (const command of back) {
+    const out = run(command);
+    assert(out.status === 0, `${command}\n${out.stdout}${out.stderr}`);
+  }
+  const sprint = JSON.parse(readFileSync(join(ws.root, '.agents/kyro/scopes/shipping/sprint.json'), 'utf8'));
+  same([sprint.activeSprint, sprint.ledger[0]?.outcome, Boolean(sprint.completion)], [null, 'abandoned', false], 'end state');
 });
 
 for (const sandbox of sandboxes) sandbox.cleanup();

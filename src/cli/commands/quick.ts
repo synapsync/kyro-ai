@@ -38,6 +38,10 @@ export interface QuickArgs {
 
 export async function runQuickCommand(rawArgs: string[]): Promise<void> {
   const args = parseQuickArgs(rawArgs);
+  // Before help: `--help` must not make an invented subcommand look real.
+  if (args.action && !['start', 'finish', 'grow'].includes(args.action)) {
+    throw new KyroCoreError('UNKNOWN_SUBCOMMAND', `Unknown quick subcommand: ${printableBlock(args.action)}.`, 'Use start, finish or grow.');
+  }
   if (args.help || !args.action) {
     printCommandHelp('quick');
     return;
@@ -48,8 +52,7 @@ export async function runQuickCommand(rawArgs: string[]): Promise<void> {
   try {
     if (args.action === 'start') withStateWriterLock(() => start(args));
     else if (args.action === 'grow') withStateWriterLock(() => grow(args));
-    else if (args.action === 'finish') await (require('./quick-finish') as typeof import('./quick-finish')).runQuickFinish(args);
-    else throw new KyroCoreError('UNKNOWN_SUBCOMMAND', `Unknown quick subcommand: ${args.action}.`, 'Use start, finish or grow.');
+    else await (require('./quick-finish') as typeof import('./quick-finish')).runQuickFinish(args);
   } catch (error) {
     if (!(error instanceof KyroCoreError)) throw error;
     throw new KyroCoreError(error.code, printableBlock(error.message), error.remedy && printableBlock(error.remedy));

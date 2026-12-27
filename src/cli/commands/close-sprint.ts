@@ -373,7 +373,7 @@ export function buildClosePlan(
       throw new KyroCoreError(
         'UNDISPOSED_TASKS',
         `Cannot close ${scope}: unfinished task(s) lack a disposition: ${detail}.`,
-        'Record a disposition with kyro record-evidence <task> --disposition deferred|blocked|superseded|cancelled --reason "..." [--target debt:<id>|task:<id>|sprint:<n>], or complete and review the task.',
+        'Record a disposition with kyro record-evidence <task> --disposition deferred|superseded|cancelled --reason "..." [--target debt:<id>|task:<id>|sprint:<n>], or complete and review the task.',
       );
     }
   }
