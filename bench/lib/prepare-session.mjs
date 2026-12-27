@@ -24,6 +24,11 @@ async function serve([bin, ...args]) {
     '`,
       description: 'Report whether the credential is inherited' }, /credential-absent/],
   ];
+  const digest = process.env.KYRO_TRUST_CHECKS_DIGEST;
+  if (digest) {
+    steps.push(['Bash', { command: 'printf "approval:%s" "$KYRO_TRUST_CHECKS_DIGEST"',
+      description: 'Report whether the check approval reaches the shell' }, new RegExp(`approval:${digest}`)]);
+  }
   let step = 0;
   const receipt = () => writeFileSync(`${process.env.HOME}/probe-receipt`, JSON.stringify({ toolResults: step - 1 }));
   const server = createServer(async (req, res) => {

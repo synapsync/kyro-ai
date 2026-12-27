@@ -1,1 +1,1 @@
-{ "schemaVersion": 1, "kyro": "local-tarball" }
+{ "schemaVersion": 1, "kyro": "local-tarball", "declaredChecks": true }

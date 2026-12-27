@@ -3,6 +3,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { insist, readJson, digest, sandboxHome } from './common.mjs';
 import { inWorkspace } from './scoring.mjs';
+import { declareChecks } from './checks.mjs';
 
 const arms = resolve(dirname(fileURLToPath(import.meta.url)), '../arms');
 export const testingRule = readFileSync(join(arms, 'rule.md'), 'utf8');
@@ -46,7 +47,8 @@ export function installArm({ arm, tarball, work, home, tools, sandbox, fake }) {
     if (!/^---\\r?\\n[\\s\\S]*?^name: kyro-forge\\s*$/m.test(fs.readFileSync(${JSON.stringify(forgeSkill)}, 'utf8'))) process.exit(1);
     for (const name of ['project', 'local']) JSON.parse(fs.readFileSync('.agents/kyro/' + name + '.json', 'utf8'));`], { sandbox, tools });
   insist(projection.status === 0 && !projection.error, 'Claude Forge skill or layered Kyro workspace state missing');
-  return { version: pkg.version, tarballSha256 };
+  const checks = definition.declaredChecks ? declareChecks({ work, home, tools, sandbox }) : null;
+  return { version: pkg.version, tarballSha256, ...(checks ? { checks } : {}) };
 }
 
 export function stagePrompt(prompt, arm) {

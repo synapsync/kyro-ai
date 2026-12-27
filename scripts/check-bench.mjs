@@ -19,6 +19,7 @@ import { installWrappers, readMetrics, startMetrics, sessionPath, projectedKyroC
 import { createCampaign } from '../bench/lib/campaign.mjs';
 import { saveStage, stageScore } from '../bench/lib/artifacts.mjs';
 import { createScorePool } from '../bench/lib/score-pool.mjs';
+import { checkDeclaredChecks } from './check-bench-checks.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'check-kyro-bench-'));
 const sandbox = hasBwrap();
@@ -633,5 +634,6 @@ if (command === 'status') {
   const explicitError = await stream('provider-error', [JSON.stringify({ type: 'result', subtype: 'error_during_execution' })], 1);
   assert.equal(explicitError.status, 'agent_error');
   assert.equal(readdirSync(storage).filter(x => x.endsWith('.jsonl')).length, 1);
+  checkDeclaredChecks(root, { sandbox });
   console.log('check:bench — fixture validation, two clean stages, scoring copies, JSONL, diff, metrics, failure paths, parser and budget gates passed (offline)');
 } finally { rmSync(root, { recursive: true, force: true }); }

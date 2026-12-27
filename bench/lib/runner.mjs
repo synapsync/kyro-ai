@@ -8,6 +8,7 @@ import { loadTicket, prepareRepo } from './ticket.mjs';
 import { hasBwrap, nativeClaude, sandboxCommand } from './sandbox.mjs';
 import { score, inWorkspace, finalDiff, preparedFiles } from './scoring.mjs';
 import { installArm, stagePrompt, copyInstalledHome, forgeSkill } from './arms.mjs';
+import { trustEnv, checksState, proveChecks } from './checks.mjs';
 import { claudeArgs } from './claude.mjs';
 import { runSession } from './session.mjs';
 import { probeFile, probeText, probeToken, probeUrl } from './prepare-session.mjs';
@@ -49,16 +50,17 @@ function credential(path) {
   return token;
 }
 
-export function sessionEnv(kyroVersion) {
+export function sessionEnv(kyroVersion, checks) {
   return {
+    ...trustEnv(checks),
     PATH: sessionPath(kyroVersion), CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '3',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1',
   };
 }
 
-function claudeSession({ work, home, tools, metricsLog, kyroVersion, model, budgetMicros, offline = false }) {
+function claudeSession({ work, home, tools, metricsLog, kyroVersion, checks, model, budgetMicros, offline = false }) {
   startMetrics(metricsLog);
-  const env = sessionEnv(kyroVersion);
+  const env = sessionEnv(kyroVersion, checks);
   if (offline) {
     env.ANTHROPIC_BASE_URL = probeUrl;
     if (kyroVersion) env.PROBE_SKILL_READ = '1';
@@ -142,6 +144,12 @@ export async function prepareBenchmark(options) {
       const skill = inWorkspace(work, home, ['/usr/bin/test', '-r', forgeSkill], probe);
       insist(skill.status === 0 && !skill.error, 'Forge skill is unreadable in a fresh stage home');
     }
+    const checks = metadata.kyro.checks ?? null;
+    let checksProbe = null;
+    if (checks) {
+      phase = 'declared_checks';
+      checksProbe = proveChecks({ work, seedHome, root, tools, checks });
+    }
     phase = 'public_suite';
     const suite = inWorkspace(work, home, ticket.fullSuite, { ...probe, timeoutMs: 120_000 });
     insist(suite.status === 0 && !suite.error, 'Public suite failed (output withheld)');
@@ -164,7 +172,7 @@ export async function prepareBenchmark(options) {
     insist(!existsSync(join(work, probeFile)), 'Offline probe file already exists in the ticket');
     const budgetMicros = 1_000_000;
     const cmd = claudeSession({ work, home: sessionHome, tools, metricsLog: join(root, 'log-session'),
-      kyroVersion, model: 'claude-sonnet-5-5', budgetMicros, offline: true });
+      kyroVersion, checks, model: 'claude-sonnet-5-5', budgetMicros, offline: true });
     const redact = redactor([probeToken]);
     const session = await runSession({ ...cmd, cwd: work, env: cleanEnv(sessionHome),
       secret: probeToken, requireBypass: true, input: stagePrompt('Execute the offline harness probe.', options.arm),
@@ -172,7 +180,7 @@ export async function prepareBenchmark(options) {
     insist(!session.failureMessage, session.failureMessage);
     const receiptPath = join(sessionHome, 'probe-receipt');
     const receipt = existsSync(receiptPath) ? JSON.parse(readFileSync(receiptPath, 'utf8')) : {};
-    const expectedToolResults = kyroVersion ? 5 : 4;
+    const expectedToolResults = (kyroVersion ? 5 : 4) + (checks ? 1 : 0);
     insist(session.status === 'completed' && session.completion.complete && receipt.toolResults === expectedToolResults,
       `Offline Claude probe failed (${session.status}; ${receipt.failedTool ?? `${receipt.toolResults ?? 0} tool results`})`);
     phase = 'claude_snapshot';
@@ -189,6 +197,7 @@ export async function prepareBenchmark(options) {
     return { status: 'prepared', ticket: ticket.id, commit: ticket.commit, arm: options.arm,
       claudeVersion: metadata.agentVersion, claudeHelp: true, nodeVersion: metadata.node,
       kyroVersion, forgeSkill: kyroVersion ? forgeSkill : null, workspaceInitialized: kyroVersion !== null,
+      kyroTarballSha256: metadata.kyro.tarballSha256, declaredChecks: checks, checksProbe,
       publicSuite: { exitCode: suite.status, testCounts }, metrics,
       scoring: { stage: stage.id, passed: tests.filter(test => test.passed).length, total: tests.length },
       productDiffEmpty: diff.patch.length === 0, ignoredPaths: diff.ignoredPaths,
@@ -321,7 +330,7 @@ export async function runBenchmark(options) {
         cmd = sandbox ? sandboxCommand({ work, home, tools }, argv)
           : { bin: process.execPath, args: [join(tools, 'fake-agent.mjs'), stage.id, options.fakeScenario ?? 'success'] };
       } else {
-        cmd = claudeSession({ work, home, tools, metricsLog, kyroVersion: metadata.kyro.version,
+        cmd = claudeSession({ work, home, tools, metricsLog, kyroVersion: metadata.kyro.version, checks: metadata.kyro.checks,
           model: options.model, budgetMicros: remaining });
       }
       const input = stagePrompt(readFileSync(join(ticket.root, stage.prompt), 'utf8'), options.arm);
@@ -350,6 +359,9 @@ export async function runBenchmark(options) {
         session.snapshot = snapshot;
       } catch (error) { session.snapshotErrorMessage = safeError(error, redact); }
       Object.assign(session, stageScore(ticket, stage, work, session.completion, { sandbox, redact }));
+      if (metadata.kyro.checks) {
+        session.checks = checksState({ work, home, seedHome, tools, sandbox, checks: metadata.kyro.checks });
+      }
       appendRecord(journal, { kind: 'stage', runId: id, session }, redact);
       cleanup(home, `home-${stage.id}`);
       if (session.status !== 'completed') { failure = session.status; break; }
@@ -386,6 +398,7 @@ export async function runBenchmark(options) {
     versions: { agentCli: metadata.agentVersion, kyro: metadata.kyro.version, node: metadata.node, harnessNode: process.version },
     kyroRepositoryCommit, kyroRepositoryDirty,
     kyroTarballSha256: metadata.kyro.tarballSha256,
+    declaredChecks: metadata.kyro.checks ?? null,
     sandbox: sandbox ? 'bwrap' : 'offline-unsandboxed', sessions,
     artifacts, ignoredPaths, finalDiff: failure === 'harness_error' ? null : join(artifacts, 'final.diff'),
   };

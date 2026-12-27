@@ -234,6 +234,43 @@ During `prepare`, both `kyro --version` and the projected CLI invoked directly
 with Node must report the installed package version. Offline fake runs support
 only `none-rule`.
 
+### Declared checks for `kyro-8`
+
+A real Kyro 8 project has a version 2 `validation.json` and a person who approved
+it. Without them the agent cannot use `kyro verify` or close a quick change on
+executed proof. An arm file with `"declaredChecks": true` (only `kyro-8`) gets
+both after installation, through the candidate itself:
+
+1. `kyro verify --init` proposes the map from the ticket's own project files. The
+   harness writes nothing into it. For the current four tickets that is `test`
+   (`npm test`) and `test-files` (`node --test`), with no close tier, because the
+   projects have no lint, typecheck or build script.
+2. The sandbox of each session gets `KYRO_TRUST_CHECKS_DIGEST` with the digest of
+   that map, the documented path for runs without a terminal. No trust file is
+   written and the product's rules are unchanged. Every stage gets the same value,
+   and the offline probe checks that it reaches Claude's Bash tool.
+
+This is fair because the checks are commands every arm already finds in
+`package.json`; they say nothing about hidden tests. No prompt changes. The other
+arms get no file and no variable. Approving them stands for the owner's one-time
+approval, which Kyro 8 asks of every real user.
+
+`prepare` proves the setup for free on a disposable copy of the workspace: a
+quick change starts in one stage home and finishes in another, is refused with
+`CHECKS_NOT_TRUSTED` without the variable, and leaves an executed receipt for
+every check with it. `prepare` output and run records carry `declaredChecks`
+(digest and map) next to `kyroTarballSha256`.
+
+**Changed definitions or scripts.** The harness never approves again. If an agent
+or a stage edits `validation.json`, its digest no longer matches and Kyro refuses
+to run it, in that session and in later stages; the agent can still record
+`reported` evidence. Each session records `checks`: `digestAfter`, `unchanged`
+and `trustFileWritten`. Read these before comparing runs. They do not show an
+agent that set the variable itself inside one command; that is only visible in the
+stream log. A stage that changes a project script (for example what `npm test`
+runs) keeps the approval, as in the product: trust covers command lines, not the
+scripts they call.
+
 Each stage gets a fresh copy of the installed arm home and a fresh process,
 while sharing the same project working tree, including authored code, docs, Git
 index and project Kyro state. No agent conversation or automatic home memory is

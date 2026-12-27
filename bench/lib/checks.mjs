@@ -1,0 +1,73 @@
+// Declared checks and their approval for arms that execute proof (`declaredChecks` in the arm file).
+// Everything goes through the installed candidate: what `kyro verify --init` proposes from the
+// ticket's own project files, approved with the documented KYRO_TRUST_CHECKS_DIGEST variable.
+import { cpSync, existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { insist, readJson, sandboxHome } from './common.mjs';
+import { inWorkspace } from './scoring.mjs';
+
+export const checkMapFile = '.agents/kyro/validation.json';
+const trustVariable = 'KYRO_TRUST_CHECKS_DIGEST';
+const kyro = `${sandboxHome}/runtime/bin/kyro`;
+const loader = `${sandboxHome}/runtime/lib/node_modules/kyro-ai/dist/cli/core/validation-checks.js`;
+
+// The candidate's own digest of the file as it is now; null when it cannot load it.
+export function checksDigest({ work, home, tools, sandbox = true }) {
+  const result = inWorkspace(work, home, ['/usr/bin/node', '-e',
+    `process.stdout.write(require(${JSON.stringify(loader)}).loadChecks(process.cwd()).digest)`], { sandbox, tools });
+  return result.status === 0 && /^[a-z0-9:-]+$/.test(result.stdout) ? result.stdout : null;
+}
+
+export function declareChecks({ work, home, tools, sandbox = true }) {
+  insist(!existsSync(join(work, checkMapFile)), 'The ticket already declares checks');
+  const init = inWorkspace(work, home, [kyro, 'verify', '--init'], { sandbox, tools });
+  insist(init.status === 0 && !init.error, 'kyro verify --init proposed no checks for this ticket');
+  const map = readJson(join(work, checkMapFile));
+  const digest = checksDigest({ work, home, tools, sandbox });
+  insist(digest, 'The candidate cannot load its own proposed checks');
+  return { digest, map };
+}
+
+export const trustEnv = checks => checks ? { [trustVariable]: checks.digest } : {};
+
+// After a session: did the agent or the stage leave the approved definitions, or approve others?
+// Nothing is re-approved: later stages keep the original digest, so changed checks stay untrusted.
+export function checksState({ work, home, seedHome, tools, sandbox = true, checks }) {
+  const digestAfter = checksDigest({ work, home: seedHome, tools, sandbox });
+  return { digestAfter, unchanged: digestAfter === checks.digest,
+    trustFileWritten: existsSync(join(home, '.agents/kyro/trust.json')) };
+}
+
+// Free proof on a disposable copy of the prepared workspace: a quick change started in one stage
+// home and finished in another one executes every declared check, and only with the approval.
+export function proveChecks({ work, seedHome, root, tools, sandbox = true, checks }) {
+  const copy = join(root, 'checks-work');
+  cpSync(work, copy, { recursive: true, verbatimSymlinks: true });
+  const scope = 'checks-probe';
+  const stageHome = name => {
+    const home = join(root, name);
+    cpSync(seedHome, home, { recursive: true, verbatimSymlinks: true });
+    return home;
+  };
+  const run = (home, args, env) => inWorkspace(copy, home, [kyro, ...args], { sandbox, tools, env, timeoutMs: 180_000 });
+  const ids = checks.map.checks.map(check => check.id);
+  const first = stageHome('checks-home-1');
+  const start = run(first, ['quick', 'start', '--kyro-scope', scope, '--objective', 'Run the declared checks.',
+    '--criterion', 'The declared checks pass.', ...ids.flatMap(id => ['--check', `${id}:1`])]);
+  insist(start.status === 0 && !start.error, 'Checks probe could not start a quick change');
+  const second = stageHome('checks-home-2');
+  const finish = ['quick', 'finish', '--kyro-scope', scope, '--yes'];
+  const refused = run(second, finish);
+  insist(refused.status !== 0 && `${refused.stdout}${refused.stderr}`.includes('CHECKS_NOT_TRUSTED'),
+    'Checks ran or failed differently without the approval');
+  const done = run(second, finish, trustEnv(checks));
+  insist(done.status === 0 && !done.error, 'Checks probe did not finish with the approval');
+  const folder = join(copy, '.agents/kyro/scopes', scope);
+  const closed = readJson(join(folder, 'sprint.json')).ledger.at(-1);
+  const sprint = JSON.parse(readFileSync(join(folder, closed.checkpoint), 'utf8')).beforeClose.activeSprint;
+  const runs = sprint.phases.flatMap(phase => phase.tasks).flatMap(task => task.evidence?.runs ?? []);
+  insist(ids.every(id => runs.some(receipt => receipt.checkId === id && receipt.exitCode === 0 && !receipt.timedOut)),
+    'A declared check left no executed receipt');
+  return { executed: runs.map(receipt => ({ check: receipt.checkId, argv: receipt.argv, exitCode: receipt.exitCode })),
+    refusedWithoutApproval: true, laterStageHome: true };
+}
