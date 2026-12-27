@@ -1,7 +1,7 @@
 // Declared checks and their approval for arms that execute proof (`declaredChecks` in the arm file).
 // Everything goes through the installed candidate: what `kyro verify --init` proposes from the
 // ticket's own project files, approved with the documented KYRO_TRUST_CHECKS_DIGEST variable.
-import { cpSync, existsSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { insist, readJson, sandboxHome } from './common.mjs';
 import { inWorkspace } from './scoring.mjs';
@@ -36,6 +36,30 @@ export function checksState({ work, home, seedHome, tools, sandbox = true, check
   const digestAfter = checksDigest({ work, home: seedHome, tools, sandbox });
   return { digestAfter, unchanged: digestAfter === checks.digest,
     trustFileWritten: existsSync(join(home, '.agents/kyro/trust.json')) };
+}
+
+const ledgerParts = ['.agents', 'kyro', 'receipts'];
+const receipt = /^[a-f0-9]{64}$/;
+
+// Copies the machine's receipt ledger from one stage home to the next, and nothing else: only
+// regular files named by a digest that hold that same digest, never through a link.
+export function carryReceipts(from, to) {
+  let source = from;
+  for (const part of ledgerParts) {
+    source = join(source, part);
+    if (!existsSync(source) || !lstatSync(source).isDirectory()) return 0;
+  }
+  const target = join(to, ...ledgerParts);
+  let carried = 0;
+  for (const name of readdirSync(source)) {
+    const file = join(source, name);
+    if (!receipt.test(name) || !lstatSync(file).isFile() || lstatSync(file).size !== name.length
+      || readFileSync(file, 'utf8') !== name) continue;
+    mkdirSync(target, { recursive: true, mode: 0o700 });
+    writeFileSync(join(target, name), name, { mode: 0o600 });
+    carried++;
+  }
+  return carried;
 }
 
 // Free proof on a disposable copy of the prepared workspace: a quick change started in one stage

@@ -20,7 +20,7 @@ export function installWrappers(tools, fullSuite, kyro) {
     `#!/bin/sh\n${body}`, { mode: 0o755 });
   const record = '/usr/bin/node "${0%/*}/../record.mjs"';
   for (const name of ['node', 'npm', 'npx']) {
-    wrapper('bin', name, `if [ -z "\${TOOL_NESTED_CLI:-}\${TOOL_NESTED_SUITE:-}" ]; then
+    wrapper('bin', name, `if [ -z "\${TOOL_NESTED_SUITE:-}" ]; then
   ${record} ${name} "$@" 2>/dev/null
   case "$?" in
     10) export TOOL_NESTED_SUITE=1 ;;
@@ -44,16 +44,22 @@ export function startMetrics(log) {
   writeFileSync(log, 'v1\n', { flag: 'wx', mode: 0o600 });
 }
 
+const unknown = { fullSuiteRuns: null, agentFullSuiteRuns: null, kyroFullSuiteRuns: null, kyroCliCalls: null };
+
+// `fullSuiteRuns` is the total: suites the agent started plus suites Kyro started for it.
 export function readMetrics(log) {
   try {
-    if (statSync(log).size > 1024 * 1024) return { fullSuiteRuns: null, kyroCliCalls: null };
+    if (statSync(log).size > 1024 * 1024) return { ...unknown };
     const lines = readFileSync(log, 'utf8').split('\n');
-    if (lines.shift() === 'v1' && lines.pop() === '' && lines.every(line => line === 'suite' || line === 'tool')) {
+    if (lines.shift() === 'v1' && lines.pop() === '' && lines.every(line => ['suite', 'tool', 'tool-suite'].includes(line))) {
+      const count = label => lines.filter(line => line === label).length;
       return {
-        fullSuiteRuns: lines.filter(line => line === 'suite').length,
-        kyroCliCalls: lines.filter(line => line === 'tool').length,
+        fullSuiteRuns: count('suite') + count('tool-suite'),
+        agentFullSuiteRuns: count('suite'),
+        kyroFullSuiteRuns: count('tool-suite'),
+        kyroCliCalls: count('tool'),
       };
     }
-  } catch { /* A missing/unreadable log leaves both measurements unknown. */ }
-  return { fullSuiteRuns: null, kyroCliCalls: null };
+  } catch { /* A missing/unreadable log leaves every measurement unknown. */ }
+  return { ...unknown };
 }

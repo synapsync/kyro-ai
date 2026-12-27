@@ -48,7 +48,8 @@ export function installArm({ arm, tarball, work, home, tools, sandbox, fake }) {
     for (const name of ['project', 'local']) JSON.parse(fs.readFileSync('.agents/kyro/' + name + '.json', 'utf8'));`], { sandbox, tools });
   insist(projection.status === 0 && !projection.error, 'Claude Forge skill or layered Kyro workspace state missing');
   const checks = definition.declaredChecks ? declareChecks({ work, home, tools, sandbox }) : null;
-  return { version: pkg.version, tarballSha256, ...(checks ? { checks } : {}) };
+  return { version: pkg.version, tarballSha256, ...(checks ? { checks } : {}),
+    ...(pkg.candidateSourceCommit ? { sourceCommit: pkg.candidateSourceCommit } : {}) };
 }
 
 export function stagePrompt(prompt, arm) {

@@ -17,6 +17,9 @@ fresh session.
 is unproven until paid control-only runs, which the owner must approve. If the control
 (`none-rule`) never fails a core test in those runs, the ticket is discarded.
 
+Later stages also re-run the earlier tests that still apply (`earlierTests` in
+`ticket.json`): 10, 24, 40 and 51 of them in s2 to s5. See `bench/README.md`.
+
 ## Why mistakes are expected
 
 This is a hypothesis, not a measurement. Every requirement is written in a prompt or in

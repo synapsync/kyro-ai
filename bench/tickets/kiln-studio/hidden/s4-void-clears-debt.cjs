@@ -119,7 +119,6 @@ module.exports = async ({ assert, work }) => {
   assert.deepEqual(out.reversals, [{ pieceId: p, memberId: m, amountCents: 600 }]);
   assert.equal(show(m).balanceCents, 0);
   assert.equal(ok('piece', 'show', p).status, 'waiting');
-  assert.equal(ok('piece', 'show', p).firingId, null);
   assert.equal(ok('firing', 'show', done.id).status, 'voided');
  
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

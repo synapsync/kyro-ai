@@ -40,10 +40,12 @@ function isTool() {
   return entry !== null && tool.entries.some(path => entry === realPath(path));
 }
 
-if (isTool()) {
+// Below the tool, only suites are noted, under their own label: its own calls to itself are not.
+const nested = Boolean(process.env.TOOL_NESTED_CLI);
+if (!nested && isTool()) {
   appendFileSync(log, 'tool\n');
   process.exitCode = 11;
 } else if (process.cwd() === '/work' && isFullSuite()) {
-  appendFileSync(log, 'suite\n');
+  appendFileSync(log, nested ? 'tool-suite\n' : 'suite\n');
   process.exitCode = 10; // The shell wrapper suppresses descendants of this invocation.
 }

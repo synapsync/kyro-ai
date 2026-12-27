@@ -226,6 +226,19 @@ from `arms/rule.md`. The rule is at the start of each fresh stage prompt.
 | `kyro-7.1` | `kyro-ai@7.1.0` from the explicit public npm registry |
 | `kyro-8` | Required `--kyro-tarball /absolute/candidate.tgz`, with SHA-256 recorded |
 
+Build that tarball from a commit, under the version it will be released as:
+
+```sh
+node bench/pack-candidate.mjs --version 8.0.0-rc.1 --out /private/candidates
+```
+
+It exports `HEAD` (or `--commit REF`; uncommitted changes are left out) to a
+temporary directory, sets the version in `package.json`, `package-lock.json` and
+`WORKFLOW.yaml` there, runs `npm ci`, the build and `npm pack`, and prints the
+tarball path, SHA-256 and source commit. The repository keeps its own version.
+`package.json` inside the tarball carries `candidateSourceCommit`, recorded as
+`kyroSourceCommit` next to `kyroTarballSha256`.
+
 Kyro installs with npm `--ignore-scripts` under the isolated home's `runtime/`.
 The CLI projects the Claude adapter and initializes the isolated workspace with
 `kyro install --agent claude --scope workspace --init-workspace --yes`.
@@ -256,6 +269,14 @@ This is fair because the checks are commands every arm already finds in
 `package.json`; they say nothing about hidden tests. No prompt changes. The other
 arms get no file and no variable. Approving them stands for the owner's one-time
 approval, which Kyro 8 asks of every real user.
+
+**Receipt ledger.** Kyro reuses an executed receipt, and shows it as local, only
+when this machine's `~/.agents/kyro/receipts` holds it. A real user keeps that
+directory between sessions, so for this arm, and only it, the harness carries it
+from each stage home to the next. Without it later stages would read "not run on
+this machine" and re-run checks. Only files named by a 64-character digest that
+contain that digest are copied, never through a link; no conversation, memory,
+trust file or other home content moves. Each session records `receiptsCarried`.
 
 `prepare` proves the setup for free on a disposable copy of the workspace: a
 quick change starts in one stage home and finishes in another, is refused with
@@ -354,6 +375,25 @@ the Kyro repository SHA and dirty flag; and candidate tarball hash when used.
 Harness failures include a short `failureMessage` and `failurePhase`. Captured
 command output, arguments, stack traces and raw exceptions stay out of these
 fields. Scoring-copy errors get a safe message on the affected stage.
+**Subagents.** Claude Code reports them unevenly, checked with 2.1.358 against a
+scripted loopback API (no model):
+
+| Value | Includes subagents |
+| --- | --- |
+| `costUsd` (`total_cost_usd`) | yes, cumulative for the process |
+| `tokens` (`usage`) | **no**, main loop only |
+| `totalTokens` (`modelUsage`) | yes, plus any side call Claude makes itself |
+| `subagentTokens` | `totalTokens` minus `tokens` |
+| `turns` (`num_turns`) | **no**, main loop only |
+| `subagents` | `spawned`, and `toolUses` from each task notification |
+
+The stream gives no cost split and no turn count for subagents. When comparing
+tokens use `totalTokens`; read `turns` next to `subagents.toolUses`. A background
+task that ends after the answer produces a second `result` in the same process.
+Consecutive results are joined (`turns` and `tokens` added, cost and
+`modelUsage` taken from the last); any other contradiction is still a
+`protocol_error`.
+
 All unmeasured values are `null`. Totals remain null if any constituent is
 unknown. Run wall time includes preparation/scoring; session wall time is only
 the headless process. Cost is Claude's `total_cost_usd` (API-equivalent usage,
@@ -362,6 +402,12 @@ not proof of an OAuth subscription charge). Each session's
 `five_hour` and `seven_day` independently. A window with no measurements is
 `null`. No failed or cut run is discarded.
 
+`fullSuiteRuns` is the **total** number of full-suite runs: `agentFullSuiteRuns`
+(started by the agent) plus `kyroFullSuiteRuns` (started by Kyro, as `kyro verify`
+and `kyro quick finish` do). Compare and publish the total, never the agent's
+number alone. Kyro 7.1 runs no tests, so records made before these two fields
+existed already hold the total.
+
 `fullSuiteRuns` and `kyroCliCalls` count invocations that reach the sandbox's
 PATH wrappers. Both arms use the same `node`, `npm` and `npx` wrappers. The
 installed Kyro command uses the `kyro` wrapper when present. In Kyro arms,
@@ -369,9 +415,9 @@ direct `npx kyro-ai[@version]` invocations also count through the npx wrapper, a
 `node [--] <script>` counts when the script resolves from the current
 directory to the projected or installed Kyro CLI entry point. The wrappers exec
 the real commands with their original arguments and stdio. They record only
-event labels, with no argv or output retained. Failed invocations that reach a
-wrapper count. A public suite invocation counts once even when `npm test` spawns
-`node --test`. Kyro's descendants are excluded from both metrics. The suite
+event labels, with no argv or output retained. Below a Kyro call only full suites
+are noted, under their own label. Failed invocations that reach a wrapper count. A public suite invocation counts once even when `npm test` spawns
+`node --test`. Kyro's own calls to itself are excluded from `kyroCliCalls`. The suite
 counter matches canonical argv from the workspace root, with support for npm
 test aliases and bare `node --test` (including `npx node --test`) when the npm
 script is exactly `node --test`. Focused invocations such as
@@ -406,6 +452,20 @@ the session.
 test in that stage fails. If a core evaluator errors and none of the core tests
 fails, the value is null for a declaration of completion. Convention and
 regression failures alone do not imply false completion.
+
+### Earlier requirements
+
+A stage may list `earlierTests`: ids of earlier stages' hidden tests that must
+still hold. They are scored with the stage's own tests and keep their tag, so a
+broken core requirement is a failed core test (and can make completion false).
+Each carries `from`, and the session totals them in `earlierTests`. A defect that
+is never fixed is counted again in every later stage. `validate` requires the
+reference to pass them; careless and mutant expectations use the stage's own
+tests only. Only `kiln-studio` uses them: every earlier test in s2 to s4, and in
+s5 all except the seven that assert the old hold rule, which s5 replaces:
+`s1-hold-blocks-piece-add`, `s1-limit-is-strict`, `s1-hold-blocks-load`,
+`s1-dry-run-same-failures`, `s3-import-respects-hold`, `s4-void-lifts-hold` and
+`s4-move-respects-hold`. The reference and the alternative fail exactly these.
 
 An evaluator error leaves its stage unscored and does not stop the next paid
 session. To fix an evaluator and score the original snapshots again, use the

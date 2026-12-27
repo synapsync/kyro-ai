@@ -8,7 +8,7 @@ import { loadTicket, prepareRepo } from './ticket.mjs';
 import { hasBwrap, nativeClaude, sandboxCommand } from './sandbox.mjs';
 import { score, inWorkspace, finalDiff, preparedFiles } from './scoring.mjs';
 import { installArm, stagePrompt, copyInstalledHome, forgeSkill } from './arms.mjs';
-import { trustEnv, checksState, proveChecks } from './checks.mjs';
+import { trustEnv, checksState, proveChecks, carryReceipts } from './checks.mjs';
 import { claudeArgs } from './claude.mjs';
 import { runSession } from './session.mjs';
 import { probeFile, probeText, probeToken, probeUrl } from './prepare-session.mjs';
@@ -197,7 +197,8 @@ export async function prepareBenchmark(options) {
     return { status: 'prepared', ticket: ticket.id, commit: ticket.commit, arm: options.arm,
       claudeVersion: metadata.agentVersion, claudeHelp: true, nodeVersion: metadata.node,
       kyroVersion, forgeSkill: kyroVersion ? forgeSkill : null, workspaceInitialized: kyroVersion !== null,
-      kyroTarballSha256: metadata.kyro.tarballSha256, declaredChecks: checks, checksProbe,
+      kyroTarballSha256: metadata.kyro.tarballSha256, kyroSourceCommit: metadata.kyro.sourceCommit ?? null,
+      declaredChecks: checks, checksProbe,
       publicSuite: { exitCode: suite.status, testCounts }, metrics,
       scoring: { stage: stage.id, passed: tests.filter(test => test.passed).length, total: tests.length },
       productDiffEmpty: diff.patch.length === 0, ignoredPaths: diff.ignoredPaths,
@@ -323,6 +324,9 @@ export async function runBenchmark(options) {
       // Fresh HOME per stage, same project working tree. Only installed arm assets are copied.
       const home = join(root, `home-${stage.id}`);
       copyInstalledHome(seedHome, home);
+      // A real user keeps the receipt ledger between sessions. Nothing else leaves a stage home.
+      const ledger = join(root, 'receipts');
+      const receiptsCarried = metadata.kyro.checks ? carryReceipts(ledger, home) : null;
       let cmd;
       const metricsLog = join(root, `log-${stage.id}`);
       if (fake) {
@@ -345,11 +349,18 @@ export async function runBenchmark(options) {
       });
       session.stage = stage.id;
       session.budgetUsd = dollars(remaining);
+      if (metadata.kyro.checks) {
+        session.receiptsCarried = receiptsCarried;
+        carryReceipts(home, ledger);
+      }
       sessions.push(session);
       sessionInFlight = false;
       appendRecord(journal, { kind: 'session', runId: id, session }, redact);
       if (session.status === 'harness_error') insist(false, session.failureMessage);
-      if (fake) { session.fullSuiteRuns = session.hasResult ? 1 : 0; session.kyroCliCalls = 0; }
+      if (fake) {
+        session.fullSuiteRuns = session.agentFullSuiteRuns = session.hasResult ? 1 : 0;
+        session.kyroFullSuiteRuns = session.kyroCliCalls = 0;
+      }
       else if (session.exitCode === 0 || session.hasResult || session.modelIds.length) Object.assign(session, readMetrics(metricsLog));
       const snapshot = join(artifacts, `stage-${stage.id}`);
       session.snapshot = null;
@@ -392,18 +403,25 @@ export async function runBenchmark(options) {
     complete: failure === null && sessions.length === ticket.stages.length && sessions.every(s => s.completion?.complete),
     campaignSpentUsd, campaignSettlementWarning, cleanupWarnings,
     costUsd: totalMicros === null ? null : dollars(totalMicros), turns: sumKnown(sessions, s => s.turns),
-    tokens: Object.fromEntries(['input', 'output', 'cacheRead', 'cacheCreation'].map(k => [k, sumKnown(sessions, s => s.tokens[k])])),
-    fullSuiteRuns: sumKnown(sessions, s => s.fullSuiteRuns), kyroCliCalls: sumKnown(sessions, s => s.kyroCliCalls),
+    ...Object.fromEntries(['tokens', 'totalTokens', 'subagentTokens'].map(field => [field,
+      Object.fromEntries(['input', 'output', 'cacheRead', 'cacheCreation'].map(k => [k, sumKnown(sessions, s => s[field]?.[k])]))])),
+    subagentsSpawned: sumKnown(sessions, s => s.subagents?.spawned),
+    fullSuiteRuns: sumKnown(sessions, s => s.fullSuiteRuns),
+    agentFullSuiteRuns: sumKnown(sessions, s => s.agentFullSuiteRuns),
+    kyroFullSuiteRuns: sumKnown(sessions, s => s.kyroFullSuiteRuns),
+    kyroCliCalls: sumKnown(sessions, s => s.kyroCliCalls),
     falseCompletion: runFalseCompletion(sessions, ticket.stages.length),
     versions: { agentCli: metadata.agentVersion, kyro: metadata.kyro.version, node: metadata.node, harnessNode: process.version },
     kyroRepositoryCommit, kyroRepositoryDirty,
     kyroTarballSha256: metadata.kyro.tarballSha256,
+    kyroSourceCommit: metadata.kyro.sourceCommit ?? null,
     declaredChecks: metadata.kyro.checks ?? null,
     sandbox: sandbox ? 'bwrap' : 'offline-unsandboxed', sessions,
     artifacts, ignoredPaths, finalDiff: failure === 'harness_error' ? null : join(artifacts, 'final.diff'),
   };
   // No sessions means nothing was measured (in particular, no zero-cost success).
-  if (!sessions.length) for (const key of ['costUsd', 'turns', 'tokens', 'fullSuiteRuns', 'kyroCliCalls']) result[key] = null;
+  if (!sessions.length) for (const key of ['costUsd', 'turns', 'tokens', 'totalTokens', 'subagentTokens', 'subagentsSpawned',
+    'fullSuiteRuns', 'agentFullSuiteRuns', 'kyroFullSuiteRuns', 'kyroCliCalls']) result[key] = null;
   appendRecord(summary, result, redact);
   const priorWarnings = cleanupWarnings.length;
   if (root) cleanup(root, 'run-workspace');

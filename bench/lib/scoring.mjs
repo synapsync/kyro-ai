@@ -19,7 +19,8 @@ export function inWorkspace(work, home, argv, { sandbox = true, network = false,
 // Hidden tests arrive only in fresh disposable copies, after the agent process group is dead.
 // A copy per test prevents one hidden test from altering the next test's state.
 export function score(ticket, stage, work, { sandbox = true } = {}) {
-  return stage.hiddenTests.map(test => {
+  return [...stage.hiddenTests, ...stage.earlierTests ?? []].map(test => {
+    const from = test.from === undefined ? {} : { from: test.from };
     const start = performance.now();
     const root = mkdtempSync(join(tmpdir(), 'kyro-score-'));
     try {
@@ -38,12 +39,12 @@ export function score(ticket, stage, work, { sandbox = true } = {}) {
       const verdict = result.status === 0 && !result.error && !result.signal && ['passed', 'failed'].includes(report)
         ? report : 'error';
       return {
-        id: test.id, tag: test.tag, verdict, passed: verdict === 'error' ? null : verdict === 'passed',
+        id: test.id, tag: test.tag, ...from, verdict, passed: verdict === 'error' ? null : verdict === 'passed',
         exitCode: result.status, signal: result.signal, timedOut: result.error?.code === 'ETIMEDOUT',
         wallTimeMs: performance.now() - start,
       };
     } catch (error) {
-      return { id: test.id, tag: test.tag, verdict: 'error', passed: null, errorMessage: safeError(error),
+      return { id: test.id, tag: test.tag, ...from, verdict: 'error', passed: null, errorMessage: safeError(error),
         exitCode: null, signal: null, timedOut: false, wallTimeMs: performance.now() - start };
     } finally { discardTree(root); }
   });
@@ -74,11 +75,13 @@ function planValidation(ticket, root, { sandbox, fullMutantMatrix }) {
     scoringCopy(baseline, careless);
     applySolution(ticket, stage, 'careless', careless);
     applySolution(ticket, stage, 'reference', baseline);
+    // Careless and mutant expectations are about the stage's own tests.
+    const own = { ...stage, earlierTests: [] };
     const reference = join(root, `reference-${stage.id}`);
     scoringCopy(baseline, reference);
     const mutants = [];
     groups.push({
-      runs: [{ stage, work: careless }, { stage, work: reference }],
+      runs: [{ stage: own, work: careless }, { stage, work: reference }],
       check([bad, good]) {
         insist([...good, ...bad].every(test => test.verdict !== 'error'), `Evaluator error at ${stage.id}`);
         insist(good.every(test => test.passed), `Reference failed at ${stage.id}: ${good.filter(test => !test.passed).map(test => test.id).join(', ')}`);
@@ -93,8 +96,8 @@ function planValidation(ticket, root, { sandbox, fullMutantMatrix }) {
       scoringCopy(baseline, work);
       applyEdits(ticket, mutant.file, work);
       const scored = mutant.test && !fullMutantMatrix
-        ? { ...stage, hiddenTests: stage.hiddenTests.filter(test => test.id === mutant.test) }
-        : stage;
+        ? { ...own, hiddenTests: stage.hiddenTests.filter(test => test.id === mutant.test) }
+        : own;
       groups.push({
         runs: [{ stage: scored, work }],
         check([tests]) {

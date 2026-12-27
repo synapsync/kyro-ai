@@ -54,6 +54,11 @@ export function loadTicket(file, { releaseCandidate = false } = {}) {
       insist(['core', 'convention', 'regression'].includes(test.tag), 'Invalid hidden test tag');
       checkedFile(root, test.file);
     }
+    const earlier = ticket.stages.slice(0, ticket.stages.indexOf(stage));
+    insist(stage.earlierTests === undefined || Array.isArray(stage.earlierTests)
+      && new Set(stage.earlierTests).size === stage.earlierTests.length
+      && stage.earlierTests.every(id => !testIds.has(id) && earlier.some(s => s.hiddenTests.some(t => t.id === id))),
+    'earlierTests must name hidden tests of earlier stages');
     for (const kind of ['reference', 'careless']) solutionEdits(root, stage[kind]);
     if (stage.mutants === undefined && legacyTickets.has(`${ticket.id}@${ticket.commit}`)) continue;
     insist(Array.isArray(stage.mutants) && stage.mutants.length >= 6, 'Every new stage needs at least six mutants');
@@ -73,7 +78,17 @@ export function loadTicket(file, { releaseCandidate = false } = {}) {
       mutantContents.add(content);
     }
   }
-  return { ...ticket, root };
+  // Resolved here so that a stage carries everything it is scored with.
+  const stages = ticket.stages.map((stage, index) => stage.earlierTests === undefined ? stage : {
+    ...stage,
+    earlierTests: stage.earlierTests.map(id => {
+      for (const origin of ticket.stages.slice(0, index)) {
+        const test = origin.hiddenTests.find(candidate => candidate.id === id);
+        if (test) return { ...test, from: origin.id };
+      }
+    }),
+  });
+  return { ...ticket, stages, root };
 }
 
 export function prepareRepo(ticket, work) {

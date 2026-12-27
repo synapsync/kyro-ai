@@ -45,6 +45,9 @@ function assertNeutralFixture(ticket, work) {
   }
 }
 
+const runs = (agent, kyro, calls) =>
+  ({ fullSuiteRuns: agent + kyro, agentFullSuiteRuns: agent, kyroFullSuiteRuns: kyro, kyroCliCalls: calls });
+
 // A ticket with checks.json also proves a second correct design and the exact careless failures.
 async function assertTicketChecks(fixture, report, work, pool) {
   const checks = JSON.parse(readFileSync(join(fixture.root, 'checks.json'), 'utf8'));
@@ -585,10 +588,10 @@ if (command === 'status') {
     symlinkSync('../lib/node_modules/kyro-ai/dist/cli.js', join(home, 'runtime/bin/kyro'));
     const wrappedSuite = inWorkspace(work, home, ['npm', 'test'], wrapped);
     assert.equal(wrappedSuite.status, 0);
-    assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 1, kyroCliCalls: 0 });
+    assert.deepEqual(readMetrics(metricsLog), runs(1, 0, 0));
     assert.equal(inWorkspace(work, home, ['node', '--test', 'sample.test.cjs'], wrapped).status, 0);
     assert.equal(inWorkspace(work, home, ['npm', 'test', '--', 'sample.test.cjs'], wrapped).status, 0);
-    assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 1, kyroCliCalls: 0 });
+    assert.deepEqual(readMetrics(metricsLog), runs(1, 0, 0));
     assert.equal(inWorkspace(work, home, ['node', '--test'], wrapped).status, 0);
     const kyroInvocations = [
       ['node', projectedKyroCli],
@@ -601,23 +604,25 @@ if (command === 'status') {
       assert.equal(kyro.status, 7, argv.join(' '));
       assert.equal(kyro.stdout, '["two words","--flag"]\n');
       assert.equal(kyro.stderr, 'stdin\n');
-      assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: index + 1 }, argv.join(' '));
+      // The suite the tool starts itself counts, apart from the agent's; a run outside the workspace root does not.
+      assert.deepEqual(readMetrics(metricsLog), runs(2, index + 1 - (index ? 1 : 0), index + 1), argv.join(' '));
     }
     mkdirSync(join(work, 'dist'));
     writeFileSync(join(work, 'dist/cli.js'), '');
     assert.equal(inWorkspace(work, home, ['node', 'dist/cli.js'], wrapped).status, 0);
-    assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: 4 });
+    assert.deepEqual(readMetrics(metricsLog), runs(2, 3, 4));
     const signal = inWorkspace(work, home, ['/usr/bin/node', '-e',
       "console.log(require('node:child_process').spawnSync('node', [process.argv[1], 'signal']).signal)",
       projectedKyroCli], wrapped);
     assert.equal(signal.status, 0);
     assert.equal(signal.stdout, 'SIGTERM\n');
-    assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: 5 });
+    assert.deepEqual(readMetrics(metricsLog), runs(2, 3, 5));
     mkdirSync(join(work, 'node_modules/.bin'), { recursive: true });
     writeFileSync(join(work, 'node_modules/.bin/kyro-ai'), '#!/bin/sh\nkyro --version\nnode --test >/dev/null\n', { mode: 0o755 });
     assert.equal(inWorkspace(work, home, ['npx', 'kyro-ai', 'status'], wrapped).status, 0);
-    assert.deepEqual(readMetrics(metricsLog), { fullSuiteRuns: 2, kyroCliCalls: 6 });
-    assert.deepEqual(readMetrics(join(root, 'missing-log')), { fullSuiteRuns: null, kyroCliCalls: null });
+    assert.deepEqual(readMetrics(metricsLog), runs(2, 4, 6));
+    assert.deepEqual(readMetrics(join(root, 'missing-log')),
+      { fullSuiteRuns: null, agentFullSuiteRuns: null, kyroFullSuiteRuns: null, kyroCliCalls: null });
     assertNeutralSandbox();
     console.log('check:bench — sandbox denial, neutrality and credential pipe assertions passed');
   } else console.log('check:bench — SKIP sandbox assertions: bwrap unavailable; real runs will refuse');
@@ -648,6 +653,20 @@ if (command === 'status') {
   const contradiction = await stream('contradiction', [JSON.stringify(streamResult),
     JSON.stringify({ ...streamResult, total_cost_usd: 0.30 })]);
   assert.equal(contradiction.status, 'protocol_error');
+  // A background task that ends after the answer: a second result in the same process.
+  const answer = (index, cost, input, turns, extra = {}) => ({ ...streamResult, result_index: index, total_cost_usd: cost,
+    num_turns: turns, usage: { input_tokens: input, output_tokens: 1 },
+    modelUsage: { m: { inputTokens: input * 100, outputTokens: 50 } }, subagent_stats: { spawned: 1 }, ...extra });
+  const continued = await stream('continued', [
+    { type: 'system', subtype: 'task_started', task_id: 't', task_type: 'local_agent' },
+    { type: 'system', subtype: 'task_notification', task_id: 't', usage: { tool_uses: 3 } },
+    answer(0, 0.2, 10, 3), answer(1, 0.3, 20, 2)].map(event => JSON.stringify(event)));
+  assert.equal(continued.status, 'completed');
+  assert.deepEqual([continued.costUsd, continued.turns, continued.tokens.input, continued.totalTokens.input,
+    continued.subagentTokens.input], [0.3, 5, 30, 2000, 1970]);
+  assert.deepEqual(continued.subagents, { spawned: 1, toolUses: 3 });
+  const shrinking = await stream('shrinking', [answer(0, 0.3, 10, 1), answer(1, 0.2, 10, 1)].map(e => JSON.stringify(e)));
+  assert.equal(shrinking.status, 'protocol_error');
   const explicitError = await stream('provider-error', [JSON.stringify({ type: 'result', subtype: 'error_during_execution' })], 1);
   assert.equal(explicitError.status, 'agent_error');
   assert.equal(readdirSync(storage).filter(x => x.endsWith('.jsonl')).length, 1);

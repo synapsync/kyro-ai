@@ -72,7 +72,11 @@ export function stageScore(ticket, stage, work, completion, { sandbox, redact })
     const tests = hiddenTests.filter(test => test.tag === tag);
     return [tag, { passed: tests.filter(test => test.passed).length, total: tests.length }];
   }));
-  return { hiddenTests, hiddenByTag, scoringStatus: scoringError ? 'unscored' : 'scored',
+  // Earlier requirements count like any hidden test, and are also totalled on their own.
+  const carried = scoringError ? null : hiddenTests.filter(test => test.from !== undefined);
+  const earlierTests = carried?.length ? { passed: carried.filter(test => test.passed).length, total: carried.length,
+    failed: carried.filter(test => !test.passed).map(({ id, from, tag }) => ({ id, from, tag })) } : null;
+  return { hiddenTests, hiddenByTag, ...(stage.earlierTests?.length ? { earlierTests } : {}), scoringStatus: scoringError ? 'unscored' : 'scored',
     scoringError, scoringErrorMessage, falseCompletion };
 }
 

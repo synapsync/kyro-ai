@@ -24,9 +24,23 @@ export function completion(value) {
     && Object.keys(value).every(k => ['complete', 'unverified'].includes(k)) ? value : null;
 }
 
+const tokenFields = { input: ['input_tokens', 'inputTokens'], output: ['output_tokens', 'outputTokens'],
+  cacheRead: ['cache_read_input_tokens', 'cacheReadInputTokens'],
+  cacheCreation: ['cache_creation_input_tokens', 'cacheCreationInputTokens'] };
+const known = values => values.length && values.every(x => x !== null) ? values.reduce((a, b) => a + b, 0) : null;
+
+// A background task that ends after the answer makes Claude answer again in the same process.
+// Cost and `modelUsage` are cumulative; `usage` and `num_turns` cover one answer of the main loop.
+function continues(previous, next) {
+  return Number.isInteger(previous.result_index) && next.result_index === previous.result_index + 1
+    && number(next.total_cost_usd) !== null && next.total_cost_usd >= previous.total_cost_usd;
+}
+
 // Each parser belongs to ONE process. Partial assistant events never get counted twice.
 export function streamParser(fullSuite) {
-  let result = null;
+  const results = [];
+  const agentTasks = new Set();
+  const agentToolUses = new Map();
   let malformed = false;
   let initialized = false;
   let permissionMode = null;
@@ -42,7 +56,11 @@ export function streamParser(fullSuite) {
       let event;
       try { event = JSON.parse(line); } catch { warnings.nonJsonLines++; return; }
       if (!event || typeof event !== 'object' || Array.isArray(event)) { warnings.invalidEvents++; return; }
-      if (result && event.type !== 'result') warnings.trailingEvents++;
+      if (results.length && event.type !== 'result') warnings.trailingEvents++;
+      if (event.type === 'system' && event.subtype === 'task_started' && event.task_type === 'local_agent') agentTasks.add(event.task_id);
+      if (event.type === 'system' && event.subtype === 'task_notification' && agentTasks.has(event.task_id)) {
+        agentToolUses.set(event.task_id, number(event.usage?.tool_uses));
+      }
       if (event.type === 'system' && event.subtype === 'init') {
         // Preserve the first init that failed to report bypassPermissions.
         if (!initialized || permissionMode === 'bypassPermissions') {
@@ -72,25 +90,39 @@ export function streamParser(fullSuite) {
         }
       }
       if (event.type === 'result') {
-        if (!result) result = event;
-        else if (isDeepStrictEqual(result, event)) warnings.duplicateResults++;
+        if (!results.length) results.push(event);
+        else if (results.some(seen => isDeepStrictEqual(seen, event))) warnings.duplicateResults++;
+        else if (continues(results.at(-1), event)) results.push(event);
         else malformed = true;
       }
     },
     value() {
-      const usage = result?.usage;
+      const result = results.at(-1) ?? null;
+      const failed = results.find(r => r.is_error === true || r.subtype !== 'success') ?? result;
       const costMicros = malformed ? null : microDollars(result?.total_cost_usd);
+      const spawned = number(result?.subagent_stats?.spawned);
+      const tokens = {};
+      const totalTokens = {};
+      const subagentTokens = {};
+      for (const [key, [main, all]] of Object.entries(tokenFields)) {
+        tokens[key] = known(results.map(r => number(r.usage?.[main])));
+        const models = Object.values(result?.modelUsage ?? {});
+        totalTokens[key] = known(models.map(model => number(model?.[all])));
+        // Everything outside the main loop: subagents, and any side call Claude makes itself.
+        subagentTokens[key] = tokens[key] !== null && totalTokens[key] !== null && totalTokens[key] >= tokens[key]
+          ? totalTokens[key] - tokens[key] : null;
+      }
       return {
-        costMicros, costUsd: costMicros === null ? null : dollars(costMicros), turns: number(result?.num_turns),
-        tokens: {
-          input: number(usage?.input_tokens), output: number(usage?.output_tokens),
-          cacheRead: number(usage?.cache_read_input_tokens), cacheCreation: number(usage?.cache_creation_input_tokens),
-        },
-        completion: completion(result?.structured_output),
-        subtype: result?.subtype ?? null, isError: result?.is_error === true,
+        costMicros, costUsd: costMicros === null ? null : dollars(costMicros),
+        turns: known(results.map(r => number(r.num_turns))),
+        tokens, totalTokens, subagentTokens,
+        subagents: { spawned, toolUses: agentToolUses.size === agentTasks.size && spawned !== null
+          ? [...agentToolUses.values()].reduce((a, b) => a === null || b === null ? null : a + b, 0) : null },
+        completion: completion(results.findLast(r => r.structured_output)?.structured_output),
+        subtype: failed?.subtype ?? null, isError: failed?.is_error === true,
         malformed, streamWarnings: { ...warnings }, hasResult: result !== null, modelIds: [...modelIds],
         initialized, permissionMode, rateLimitUtilization: { ...rateLimitUtilization },
-        fullSuiteRuns: null, kyroCliCalls: null,
+        fullSuiteRuns: null, agentFullSuiteRuns: null, kyroFullSuiteRuns: null, kyroCliCalls: null,
         observedCommands: { fullSuite: fullCommands, kyro: kyroCommands, source: 'stream-tool-requests', exhaustive: false },
       };
     },
