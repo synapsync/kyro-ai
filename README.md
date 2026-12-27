@@ -7,8 +7,9 @@
 An agent that plans in a chat window forgets the plan when the session ends, marks its own work as done, and leaves nothing a second person can check. Kyro moves the plan, the evidence and the review out of the conversation and into the repository, behind a command-line tool that validates every change to that state.
 
 - **State lives in the project.** Plans, tasks, evidence, reviews and debt are JSON and Markdown under `.agents/kyro/`, committed with the code.
-- **The CLI owns the writes.** Agents call `kyro` verbs; the CLI checks the schema and the transition, takes a lock, and writes. Hand edits are detected.
-- **Makers do not approve themselves.** Recorded evidence is a claim. One final review per sprint, against every criterion, decides whether it holds.
+- **The CLI owns the writes.** Agents call `kyro` verbs; the CLI checks the schema and the transition, takes a lock, and writes. Changes to closed history are detected.
+- **Proof is labelled.** `kyro verify` runs the checks you approved and records them as `executed`. Anything you only tell Kyro is `reported`.
+- **One review per sprint.** It answers every acceptance criterion and says whether the reviewer was `independent` or the `same_session`. A human can waive it, and a quick change whose criteria are all covered by executed checks has none.
 - **Closed work stays closed.** Closing a sprint writes a checkpoint with SHA-256 digests of the scope before and after, plus the git range of the code.
 - **One install, several hosts.** Claude Code, Codex, OpenCode and Pi use the same skills and the same state.
 
@@ -28,7 +29,7 @@ Then ask your agent for an outcome:
 /kyro-forge Add OAuth login with Google and GitHub
 ```
 
-That is the Claude Code spelling; see [Supported hosts](#supported-hosts) for the others. The agent plans, stops at the approval gates, implements, records evidence and asks for review. You can stop at any point and continue in a fresh session with `/kyro-task-context`: the state is on disk, not in the chat.
+That is the Claude Code spelling; see [Supported hosts](#supported-hosts) for the others. The agent plans, stops at the approval gates, implements, verifies or records evidence, and has the sprint reviewed. You can stop at any point and continue in a fresh session with `/kyro-task-context`: the state is on disk, not in the chat.
 
 ## How it works
 
@@ -36,8 +37,8 @@ That is the Claude Code spelling; see [Supported hosts](#supported-hosts) for th
 you ──► agent command (/kyro-forge)
               │  reads a context pack built from project state
               ▼
-        agent proposes: plan, evidence, verdict
-              │  kyro plan · record-evidence · review · close-sprint
+        agent proposes: plan, evidence, review
+              │  kyro plan · verify · record-evidence · record-qa · close-sprint
               ▼
         kyro CLI validates schema and transition, locks, writes
               │
@@ -49,13 +50,15 @@ The agent never edits `sprint.json` directly. Each verb is revision-bound, so a 
 
 ## The workflow
 
-Forge picks a level by size (`quick`, `standard` or `roadmap`; see the [CLI reference](docs/cli.md#process-by-size)) and you can override it. It goes from a scope to a sprint, its tasks and their reviews, then to QA or close and a checkpoint. State lives in `.agents/kyro/scopes/<scope>/sprint.json`. It gives you sprint checkpoints, a roadmap, tracked debt and independent certification.
+Forge picks a level by size (`quick`, `standard` or `roadmap`; see the [CLI reference](docs/cli.md#process-by-size)) and you can override it. It goes from a scope to a sprint and its tasks, then to one final review and a checkpoint. Only tasks marked high risk are reviewed one by one. Sprints planned before 8.0 keep their rules: every task is reviewed and QA is optional ([moving from 7.1](docs/migrating-to-8.md)). State lives in `.agents/kyro/scopes/<scope>/sprint.json`. It gives you sprint checkpoints, a roadmap, tracked debt and independent certification.
 
 Before it, `/kyro-idea` can mature a rough idea into a plan. It does not choose or create a scope for you.
 
 ## Footprint
 
-The CLI stays out of the way: no runtime dependencies, a 0.7 MB package, and `kyro --version` returns in about 35 ms. A workflow adds steps, so it adds agent turns and tokens; for a one-line fix with a clear test, skip it. Use Kyro when the work spans sessions or people, or when someone has to be able to check it later.
+The CLI has no runtime dependencies. A workflow adds steps, so it adds agent turns and tokens; for a one-line fix with a clear test, skip it. Use Kyro when the work spans sessions or people, or when someone has to be able to check it later.
+
+Do not expect better code from it. In a [pilot on one feature](https://github.com/SynapSync/kyro-ai/blob/main/bench/results/2026-12-24-ghostfile-pilot/README.md) (two runs per arm, one model), Kyro 7.1 cost 2.0 times as much as no workflow, took 1.6 times as long, and no difference in hidden tests appeared. In a [later test](https://github.com/SynapSync/kyro-ai/blob/main/bench/results/2026-12-26-ticket-difficulty/README.md), no workflow passed every hidden test on three small synthetic tickets, so those tickets cannot show a quality gain. Kyro 8.0 has not been measured.
 
 ## Supported hosts
 
@@ -96,8 +99,9 @@ Agent commands guide the agent. The CLI makes the deterministic state changes.
 | --- | --- |
 | `kyro status` · `kyro context-pack` | Read-only view of a scope, and the context package an agent starts from |
 | `kyro quick start` · `finish` · `grow` | A small change: one call to start, one to finish |
+| `kyro verify` | Run the approved checks and record executed evidence |
 | `kyro plan` · `record-evidence` · `review` · `close-sprint` | The sprint write path |
-| `kyro record-qa` | Record the sprint QA verdict; a failing or stale one blocks close |
+| `kyro record-qa` | Record the final review or a waiver; a failing or stale one blocks close |
 | `kyro debt` · `adr` · `rule` · `scenario` · `clarify` | Tracked debt, decisions, conventions and requirements |
 | `kyro doctor [--artifacts] [--adapters] [--tokens]` | Diagnose the install, the artifacts and the prompt budgets |
 | `kyro capabilities --json` | The verbs this installed runtime supports |
@@ -118,12 +122,14 @@ Kyro writes its own `.agents/kyro/.gitignore`, which excludes local state, locks
 
 The runtime lives at `~/.agents/kyro/current/` and is not a project file. `kyro uninstall` removes workspace assets and keeps the machine install; `kyro uninstall --machine` removes Kyro's skills, projections, integration blocks and registry.
 
-Checkpoints that record a sprint's git range (`close.git`, written since 6.5.0) cannot be verified by older runtimes, so teams that share scopes should set `team.minPackageVersion`; see [Sprint git range](docs/sprint-close-checkpoints.md#sprint-git-range).
+Checkpoints that record a sprint's git range (`close.git`, written since 6.5.0) cannot be verified by older runtimes, so teams that share scopes should set `team.minPackageVersion`; see [Sprint git range](docs/sprint-close-checkpoints.md#sprint-git-range). Runtimes older than 8.0.0 read a process 2 sprint as 7.x, so set the floor to `8.0.0` before planning one; see [moving from 7.1](docs/migrating-to-8.md#shared-scopes-with-teammates-on-7x).
 
 ## What Kyro guarantees, and what it does not
 
 - **It guarantees the record.** `sprint.json` has a validated schema and transitions, and only CLI verbs write it. A checkpoint commits to its content with SHA-256, so a later edit to a closed sprint is detectable.
-- **It does not prove the work is correct.** A recorded command with a `passed` result is the maker's claim. A passing review is a checker's attestation, not proof that tests ran. `/kyro-qa` is a separate, independent audit whose verdict `kyro record-qa` binds to the audited contract and code; it is still the auditor's attestation. Closing a sprint or completing a scope is its own approval-gated action.
+- **It does not prove the work is correct.** A `reported` result is the maker's claim. An `executed` one means Kyro ran that command on that code and it exited 0; it proves only what the check tests, and running it runs code the agent wrote. A review is the reviewer's attestation. `independent` and `same_session` are declarations; Kyro does not check who reviewed.
+- **Trust and waivers rest on your machine.** Check approval is stored under your home, outside the repository, but covers the command lines and not the scripts they call. A process that can write your home can write it. A waiver records a typed name and `--yes`, not proof that a human decided.
+- **Receipts are tamper-evident, not tamper-proof.** Anything with a shell can edit the project files. A receipt is reused only if this machine also recorded it. Closing a sprint or completing a scope is its own approval-gated action.
 - **It recovers without guessing.** An interrupted transaction, such as a sprint close, is either finished by an exact retry or fails closed on conflicting or corrupted state.
 - **Its tamper evidence has a boundary.** Someone who can rewrite both a checkpoint and its entry in the live ledger can replace both. If you need adversarial authenticity, protect history with signed commits as well; see [Sprint checkpoints](docs/sprint-close-checkpoints.md).
 
@@ -144,6 +150,7 @@ The explicit path is doctor → prepare → supply values → preview → apply 
 | Guide | What it covers |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | First install and first Forge scope |
+| [Moving from 7.1](docs/migrating-to-8.md) | What 8.0 changes, checks and trust, shared scopes, going back |
 | [CLI](docs/cli.md) | Verbs, invocation, upgrades and remediation |
 | [Agent adapters](docs/agent-adapters.md) | Claude Code, Codex, OpenCode, Pi and other hosts |
 | [Teams](docs/teams.md) | Shared and personal state, clone bootstrap |
@@ -164,7 +171,7 @@ npm run build
 npm run check
 ```
 
-`npm run check` runs every validation step in parallel and prints only the output of the steps that failed; it takes about two and a half minutes on eight cores. Narrow it while you work:
+`npm run check` runs every validation step in parallel and prints only the output of the steps that failed. Narrow it while you work:
 
 ```bash
 node scripts/run-checks.mjs --list

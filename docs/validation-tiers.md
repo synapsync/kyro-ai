@@ -15,7 +15,7 @@ aggregate suite after every task nor pay it as a fixed cost on every sprint. The
 - **Focused by default.** Broaden, up to the aggregate suite, when a task changes cross-cutting contracts
   (shared types, build/packaging, install, wiring) and state the reason in `record-evidence --notes`.
   Avoid redundant aggregate runs.
-- **Live criteria win.** `kyro review` checks every criterion. A criterion in force is satisfied (reusing
+- **Live criteria win.** The review checks every criterion: `kyro review` per task in 7.x and for high-risk tasks, the final review in process 2. A criterion in force is satisfied (reusing
   valid evidence first) or corrected/waived through the authorized flow (`plan --update-active`,
   `review --waive-criterion`); it is never silently skipped. Planners therefore name close validation in the
   sprint `definitionOfDone` and keep the aggregate suite out of task criteria; unscoped full-suite runners never
@@ -51,8 +51,9 @@ QA, re-QA and close can reuse the result instead of running the suite again. Com
 | `missing` | No stamp for the active sprint | No reusable proof; run close validation and record it |
 | `unavailable` | A stamp exists but git cannot be read | No reusable proof; close is not blocked |
 
-The stamp records what the caller says passed: Kyro does not run or verify the commands, and a `valid`
-stamp proves only that the tree is unchanged since then. `integrationStatus` says whether the aggregate ran.
+A stamp written by `close-validation --record` records what the caller says passed: Kyro does not run or
+verify those commands, and it is labelled `reported`. A stamp written by `kyro verify --final` comes from
+checks Kyro ran. In both cases `valid` means only that the tree is unchanged since then. `integrationStatus` says whether the aggregate ran.
 
 ## `.agents/kyro/validation.json`
 

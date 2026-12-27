@@ -1,5 +1,7 @@
 # Overview práctico: scope → sprint → task → execute → review (con delegación)
 
+> This page describes sprints without `process` (7.x). A sprint planned by 8.0 has no per-task review except for `"risk": "high"` tasks, and ends with one final review: see [process 2](cli.md#process-2-one-final-review).
+
 Flujo real de Kyro. **Un solo agente (orchestrator)** coordina siempre. Los **delegates** son opt-in y solo cubren **una task** a la vez. El **CLI** es el dueño de `sprint.json`.
 
 ---

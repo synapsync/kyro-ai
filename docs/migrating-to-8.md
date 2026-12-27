@@ -1,0 +1,243 @@
+# Moving from Kyro 7.1 to 8.0
+
+Kyro 8.0 is not released yet. This page describes what the next major version does. It is for people who use 7.1 today.
+
+## In short
+
+- A sprint you plan with 8.0 follows the new rules ("process 2").
+- A sprint you planned with 7.x keeps the 7.x rules until you close it.
+- Nothing is migrated for you. Closed sprints stay as they are.
+- Kyro can now run your checks itself. You approve them first.
+
+## What changes for a new sprint
+
+| 7.1 | 8.0, process 2 |
+| --- | --- |
+| You record what you ran. Kyro stores your words. | `kyro verify` runs the approved checks and records the result. `record-evidence` still works and is labelled `reported`. |
+| Every task needs its own `kyro review`. | Only a task planned with `"risk": "high"` does. Other tasks continue on their evidence. |
+| QA at the end is optional. | One final review answers every acceptance criterion. A human can waive it. |
+| A passing review marks criteria as checked by default. | The reviewer gives each criterion `met`, `not_met` or `not_verifiable`. |
+| One size of process. | Three levels: `quick`, `standard`, `roadmap`. |
+
+A new sprint in a scope you created with 7.x is also a process 2 sprint.
+
+## What stays for a sprint in progress
+
+A sprint planned with 7.x has no `process` field. Kyro 8.0 keeps its rules: every task is reviewed, QA is optional, and it closes as before. You do not need to do anything.
+
+`kyro verify` also works in such a sprint. It records executed evidence, but the task still needs `kyro review`.
+
+## Move `validation.json` to version 2
+
+Version 1 still works as advice. Kyro never runs its commands. Version 2 is needed for `kyro verify` and `kyro quick`.
+
+1. If you have a version 1 file, rename it. `--init` never overwrites a file.
+2. Run `kyro verify --init`. It proposes checks from your project files and runs nothing.
+3. Edit the file. A check is a list of arguments, not a shell line. Put pipes in a project script. Copy your path rules into `task`.
+4. Run `kyro verify --trust` in your own terminal. Read the commands, then type `yes`.
+
+The format is in [Validation tiers](validation-tiers.md#executed-checks-validationversion-2-kyro-verify).
+
+Approval is stored on your machine, in `~/.agents/kyro/trust.json`. Any change to the file asks again. Each person approves on their own machine.
+
+## The three levels
+
+| Level | Use it for | Steps |
+| --- | --- | --- |
+| `quick` | At most 2 files. No public contract, permissions, money or migration. | `kyro quick start`, change the code, `kyro quick finish`. |
+| `standard` | One sprint without a roadmap. | One `kyro plan --from` call, then verify, review and close. |
+| `roadmap` | Several sprints. | Create the scope, then plan each sprint. |
+
+A trivial edit needs no Kyro. A quick change skips the review only when executed checks cover every criterion. Otherwise it asks for a review or a waiver. Details are in [Process by size](cli.md#process-by-size).
+
+## Worked example
+
+This example runs from start to end. It needs Node.js, Git and a repository with at least one commit.
+
+The project has one file and one test:
+
+<!-- example:file src/total.js -->
+```js
+exports.total = (items) => items.reduce((sum, item) => sum + item.price, 0);
+```
+
+<!-- example:file test/total.test.js -->
+```js
+const test = require('node:test');
+const assert = require('node:assert');
+const { total } = require('../src/total');
+
+test('adds prices', () => assert.strictEqual(total([{ price: 2 }, { price: 3 }]), 5));
+```
+
+<!-- example:run -->
+```bash
+git add -A
+git commit -m "start"
+kyro install --init-workspace --yes
+```
+
+Declare the check in `.agents/kyro/validation.json`:
+
+<!-- example:file .agents/kyro/validation.json -->
+```json
+{
+  "validationVersion": 2,
+  "checks": [{ "id": "test", "argv": ["node", "--test"], "timeoutSeconds": 300, "acceptsFiles": false }],
+  "task": [],
+  "fallback": ["test"],
+  "close": ["test"],
+  "integration": [],
+  "integrationBoundary": null,
+  "escalate": []
+}
+```
+
+Approve it. You do this yourself, in a terminal:
+
+<!-- example:run -->
+```bash
+kyro verify --trust
+```
+
+Write the plan in a file outside the repository, `../plan.json`:
+
+<!-- example:file ../plan.json -->
+```json
+{
+  "scope": "shipping",
+  "title": "Shipping fee",
+  "objective": "Charge shipping on small orders.",
+  "phases": [
+    {
+      "id": "P1",
+      "title": "Fee",
+      "objective": "Add the fee.",
+      "tasks": [
+        {
+          "id": "T1",
+          "title": "Add the fee",
+          "description": "Orders under 50 pay 5.",
+          "context": "src/total.js",
+          "files_to_touch": ["src/total.js", "test/shipping.test.js"],
+          "acceptance_criteria": ["An order under 50 pays 5 more", "An order of 50 or more pays no fee"]
+        }
+      ]
+    }
+  ],
+  "definitionOfDone": ["All tests pass"]
+}
+```
+
+<!-- example:run -->
+```bash
+kyro plan --from ../plan.json --kyro-scope shipping
+```
+
+Change the code:
+
+<!-- example:file src/total.js -->
+```js
+exports.total = (items) => {
+  const sum = items.reduce((value, item) => value + item.price, 0);
+  return sum < 50 ? sum + 5 : sum;
+};
+```
+
+<!-- example:file test/total.test.js -->
+```js
+const test = require('node:test');
+const assert = require('node:assert');
+const { total } = require('../src/total');
+
+test('adds prices and the fee', () => assert.strictEqual(total([{ price: 2 }, { price: 3 }]), 10));
+```
+
+<!-- example:file test/shipping.test.js -->
+```js
+const test = require('node:test');
+const assert = require('node:assert');
+const { total } = require('../src/total');
+
+test('no fee from 50', () => assert.strictEqual(total([{ price: 50 }]), 50));
+```
+
+Let Kyro run the check and record the task, then run the final verification:
+
+<!-- example:run -->
+```bash
+kyro verify T1 --kyro-scope shipping
+kyro verify --final --kyro-scope shipping
+```
+
+The last command prints the review target and one id for each criterion. Review the code against each criterion. A fresh reviewer is better. Say `same_session` when it is you. Write the answers outside the repository, in `../review.json`. Replace each `<hash>` with the printed value:
+
+<!-- example:file ../review.json -->
+```json
+{
+  "results": [
+    { "id": "T1/1-<hash>", "result": "met", "reference": "src/total.js:3" },
+    { "id": "T1/2-<hash>", "result": "met", "reference": "test/shipping.test.js:5" }
+  ]
+}
+```
+
+Record the review, close the sprint and complete the scope. Replace `<target>` with the printed target. Closing and completing need your approval.
+
+<!-- example:run -->
+```bash
+kyro record-qa --kyro-scope shipping --verdict approved --target <target> --reviewer same_session --results ../review.json --by sam
+kyro close-sprint --kyro-scope shipping --outcome shipped --yes
+kyro scope complete --kyro-scope shipping --yes
+```
+
+## CI and other runs without a terminal
+
+`kyro verify --trust` needs a person at a terminal. For CI or a headless agent:
+
+1. Run `kyro verify --trust` yourself and copy the digest it prints.
+2. Set `KYRO_TRUST_CHECKS_DIGEST` to that digest in the CI configuration.
+3. When `validation.json` changes, review it and copy the new digest.
+
+The digest is not a secret. Anything that can set the environment can supply it. Set it only in configuration you control. Kyro does not run or check your CI.
+
+## Shared scopes with teammates on 7.x
+
+**Upgrade everyone before you plan a process 2 sprint.** A 7.1 runtime does not refuse one. In our test it read the sprint as 7.x, asked for a per-task review, and after that review closed the sprint without the final review.
+
+A 7.1 runtime also has no `verify` or `quick`, and ignores a version 2 `validation.json` with a warning. In the same test, 7.1 reported no failure for a sprint that 8.0 had closed.
+
+Set the floor in `.agents/kyro/project.json`:
+
+```json
+{
+  "schemaVersion": 4,
+  "artifactRoot": ".agents/kyro/scopes",
+  "team": { "minPackageVersion": "8.0.0" }
+}
+```
+
+`kyro plan` and `kyro doctor` tell you when a process 2 sprint has no such floor. The floor only makes `kyro doctor` warn on older runtimes. It blocks nothing.
+
+## How to go back
+
+1. In 8.0, close every process 2 sprint, or close it with `--outcome abandoned`. 7.x would apply its own rules to it.
+2. Restore your version 1 `validation.json`, or delete the version 2 file.
+3. Remove `team.minPackageVersion`, or lower it.
+4. Install the old version and refresh the runtime:
+
+```bash
+npm install -g kyro-ai@7.1.0
+kyro sync
+```
+
+The files in `~/.agents/kyro/` that hold approvals and receipts can stay. 7.x does not read them. Your closed sprints stay in the repository.
+
+## What this does not promise
+
+- **A passing check proves only what that check tests.** Running it also runs code the agent wrote.
+- **Trust covers the command lines, not the scripts they call.** A process that can write your home directory can write the approval.
+- **Receipts are tamper-evident, not tamper-proof.** Anything with a shell can edit project files.
+- **A waiver is not a review.** `--by` is a name someone typed. Kyro cannot tell a person from an agent that passes `--yes`.
+- **`independent` and `same_session` are declarations.** Kyro does not check who reviewed.
+- **No measurement shows that 8.0 is faster, cheaper or better.** It has not been measured. The [repository](https://github.com/SynapSync/kyro-ai/tree/main/bench/results) has a 7.1 pilot and its limits.

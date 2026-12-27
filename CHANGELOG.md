@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+Planned as 8.0.0. Sprints planned before it keep the 7.x rules; see [Moving from 7.1 to 8.0](docs/migrating-to-8.md). No performance or quality gain has been measured for these changes.
+
+### Added
+
+- `kyro verify` runs checks declared as argument lists in `validation.json` version 2 and records receipts as executed evidence. `--init` proposes a map, `--trust` asks a person to approve it on this machine, `--final` runs the close and integration checks and writes the close-validation stamp. CI sets `KYRO_TRUST_CHECKS_DIGEST`. Version 1 maps keep working as advice and are never executed.
+- One final review per sprint ("process 2"): `kyro record-qa` takes `met`, `not_met` or `not_verifiable` for every acceptance criterion with `--reviewer independent|same_session`, or a human waiver (`--waive`), guarded by the `waive_final_review` policy operation.
+- Process by size: `kyro quick start|finish|grow` for small changes, a one-call plan for a single standard sprint, and the roadmap flow for several. A quick change closes without a review only when executed checks cover every criterion.
+- A migration guide, and `check:docs-examples`, which validates the commands, flags and JSON examples in the README and docs and runs the guide's worked example.
+- `kyro plan` and `kyro doctor` advise `team.minPackageVersion` `8.0.0` for process 2 sprints: older runtimes apply 7.x rules to them and can close them without the final review.
+
+### Changed
+
+- In a new sprint an ordinary task continues on its recorded evidence; only a task planned with `"risk": "high"` needs its own `kyro review`. Sprints without `activeSprint.process` are unchanged.
+- `close-sprint` of a process 2 sprint needs a fresh final verification and a fresh review or waiver, except with `--outcome abandoned`.
+- Evidence is labelled `executed` or `reported` wherever it is shown.
+
+### Fixed
+
+- `kyro status` printed `Blockers: [object Object]` for a structured blocker.
+- A process 2 sprint whose tasks were all disposed routed to `await_scope_completion` while still active; it now routes to its close. 7.x sprints keep their route.
+
 ## [7.1.0] - 2026-11-30
 
 ### Added

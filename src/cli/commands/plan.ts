@@ -20,6 +20,7 @@ import { canonicalJson, sha256 } from '../core/digest';
 import { atomicReplace } from '../checkpoints/sprint-close';
 import { assertSafePathSegment, withStateWriterLock } from '../pipeline/state-writer-lock';
 import { setCliMachineResult } from '../core/cli-envelope';
+import { processFloorAdvisory } from './doctor';
 
 export interface PlanArgs {
   from: string;
@@ -354,10 +355,13 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   const validationPolicy = resolveValidation([]).policy;
   console.log(`Validation policy: ${validationPolicy}`);
   const warnings = [...collectPlanValidationWarnings(allTasks(sprint.activeSprint!)), ...collectPlanAdvisories(sprint)];
-  for (const warning of warnings) console.log(`⚠ ${warning}`);
+  // About the team's runtimes, not the plan, so it stays out of `warnings`.
+  const floorAdvisory = processFloorAdvisory();
+  const advisories = floorAdvisory ? [floorAdvisory] : [];
+  for (const warning of [...warnings, ...advisories]) console.log(`⚠ ${warning}`);
 
   if (args.dryRun) {
-    setCliMachineResult('preview', { outcome: 'preview', mode: 'sprint', scope, sprint: input.sprint.n, validationPolicy, git: gitOutcome, warnings });
+    setCliMachineResult('preview', { outcome: 'preview', mode: 'sprint', scope, sprint: input.sprint.n, validationPolicy, git: gitOutcome, warnings, advisories });
     console.log('Dry run complete. No files changed.');
     return;
   }
@@ -371,7 +375,7 @@ function runPlanSprintMode(raw: unknown, scope: string, currentSprint: SprintFil
   const phaseCount = active.phases.length;
   const taskCount = active.phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
   const nextTask = buildNextTaskBrief(sprint);
-  setCliMachineResult('applied', { nextTask, outcome: 'applied', mode: 'sprint', scope, sprint: active.n, validationPolicy, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome, warnings });
+  setCliMachineResult('applied', { nextTask, outcome: 'applied', mode: 'sprint', scope, sprint: active.n, validationPolicy, phases: phaseCount, tasks: taskCount, nextAction: sprint.handoff.nextAction, git: gitOutcome, warnings, advisories });
   console.log(`Sprint ${active.n} planned for "${scope}": ${phaseCount} phase(s), ${taskCount} task(s). Next action: ${sprint.handoff.nextAction}.`);
   printNextTaskBrief(nextTask);
 }

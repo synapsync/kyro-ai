@@ -57,6 +57,11 @@ pseudo-terminal, and an agent allowed to write your home directory can write the
 ledger.
 Keep those limits in the host's permissions.
 
+Executed proof, trust, waivers and receipts have limits. A passing check proves only what it tests. A
+waiver records a typed name and `--yes`, not proof that a person decided. `independent` and `same_session`
+reviews are declarations. Receipts are tamper-evident, not tamper-proof: anything with a shell can edit
+project files.
+
 ## MCP registration
 
 Adapters with MCP capability register Kyro's MCP server during install. For Codex, Kyro writes a TOML-safe managed block to `~/.codex/config.toml`:

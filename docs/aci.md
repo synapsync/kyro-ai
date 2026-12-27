@@ -22,7 +22,7 @@ The CLI prints `ERROR` / `Code` / `Remedy`; MCP returns the same envelope as
 | `SELF_REVIEW_BLOCKED` | `requireSeparateChecker` blocked a self-review. |
 | `DEPENDENCY_NOT_VERIFIED` | A pass was requested while a `depends_on` task is not verified, or (process 2) a task was recorded or verified while a dependency is not complete. |
 | `BLOCKING_FINDINGS` | Analyze reported CRITICAL/HIGH findings. |
-| `QA_PRECONDITION` | A sprint QA verdict needs every task verified or disposed (at least one verified). |
+| `QA_PRECONDITION` | A sprint QA verdict needs every task verified or disposed (at least one verified; in process 2 a task that waits for the final review counts). |
 | `QA_TARGET_DIVERGED` | The sprint contract or code no longer matches the audited `--target`. |
 | `STALE_QA_VERDICT` | Close refused: the contract or code changed after the passing QA verdict, or the audited code tree can no longer be verified. |
 | `QA_REMEDIATION_REQUIRED` | A failing QA verdict blocks close and `record-qa --clear`; record a new one after remediation. |

@@ -77,6 +77,7 @@ export const STEPS = [
   { name: 'check:verify', est: 30 },
   { name: 'check:process-v2', est: 25 },
   { name: 'check:levels', est: 30 },
+  { name: 'check:docs-examples', est: 30 },
   { name: 'check:batch-routing', est: 12 },
   { name: 'check:record-qa', est: 30 },
   { name: 'check:debt', est: 6 },

@@ -8,7 +8,7 @@ import { describeProof, localEvidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
 import { brokenFoundationIds, isProcessV2, isSatisfiedForFinalReview } from '../core/process';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
-import { foldDeep, KyroCoreError } from '../core/errors';
+import { foldDeep, KyroCoreError, oneLine } from '../core/errors';
 import { flag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
 import { deriveScopeVerificationState } from '../remediation/plan';
 import { detectProjectStateBootstrapNeed, readProjectState } from '../state';
@@ -406,6 +406,13 @@ function recentAdrs(adrs: AdrRecord[]): RecentAdr[] {
     .map((adr) => ({ id: adr.id, title: adr.title, status: adr.status, date: adr.date }));
 }
 
+/** A blocker is a string or a structured record; the stored remedy names the source checkout's CLI. */
+function describeBlocker(blocker: string | HandoffBlocker): string {
+  if (typeof blocker === 'string') return blocker;
+  const remedy = blocker.remedyCommand?.replace(/^node dist\/cli\.js /, 'kyro ');
+  return oneLine(`${blocker.reason} [${blocker.code}]${remedy ? ` Remedy: ${remedy}` : ''}`);
+}
+
 function printBriefStatus(report: BriefStatusReport): void {
   console.log(`Scope: ${report.scope} (${report.status})`);
   console.log(`Objective: ${report.objective}`);
@@ -430,7 +437,7 @@ function printBriefStatus(report: BriefStatusReport): void {
   if (report.execution.readyTaskIds.length) console.log(`Ready tasks: ${report.execution.readyTaskIds.join(', ')}`);
   if (report.execution.blockedTasks.length) console.log(`Blocked tasks: ${report.execution.blockedTasks.map((item) => `${item.taskId}${item.blockedByTaskIds.length ? ` ← ${item.blockedByTaskIds.join(', ')}` : ''}`).join(' | ')}`);
   if (report.verification) console.log(`Verification: ${report.verification.state} — ${report.verification.detail}`);
-  if (report.blockers.length > 0) console.log(`Blockers: ${report.blockers.join(' | ')}`);
+  if (report.blockers.length > 0) console.log(`Blockers: ${report.blockers.map(describeBlocker).join(' | ')}`);
   if (report.bootstrapRemedy) console.log(`Bootstrap: ${report.bootstrapRemedy}`);
 }
 

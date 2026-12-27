@@ -2,7 +2,7 @@
 
 Kyro is a portable sprint workflow kit for AI coding agents (**kyro-ai**, `sprint.json` schema v4). It installs a global runtime and tiny command skills; each project keeps state under `.agents/kyro/`.
 
-> New here? The [README](../README.md) is the client-facing tour. This page is the slightly deeper first-run guide.
+> New here? The [README](../README.md) is the client-facing tour. This page is the slightly deeper first-run guide. Coming from 7.1? Read [Moving from 7.1 to 8.0](migrating-to-8.md).
 
 ## Prerequisites
 

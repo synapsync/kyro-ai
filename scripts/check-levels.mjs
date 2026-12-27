@@ -382,6 +382,7 @@ await check('a grown change still owes the criteria of a disposed task', () => {
   s.ok(START);
   s.ok(['quick', 'grow', ...scoped]);
   dispose(s, 'cancelled');
+  same(s.sprint().handoff.nextAction, 'qa_or_close', 'a disposed quick task still routes to its review');
   s.ok(['verify', '--final', ...scoped]);
   s.fails(['close-sprint', ...scoped, '--yes'], 'FINAL_REVIEW_REQUIRED');
   notClosed(s);

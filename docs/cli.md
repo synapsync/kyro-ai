@@ -10,6 +10,8 @@ kyro install            # Publish canonical skills and reconcile detected machin
 kyro doctor             # Read-only package/workspace health check
 kyro doctor --tokens    # Audit context/token budgets
 kyro quick start|finish|grow  # Small change: one call to start, one to finish
+kyro verify <task>      # Run the approved checks and record executed evidence
+kyro record-qa          # Record the final review, a QA verdict or a waiver
 kyro status             # Read-only brief status for the active Kyro scope
 kyro status full        # Read-only phase/task summary and review debt
 kyro status debt        # Read-only debt grouped by status and priority
@@ -98,7 +100,7 @@ The full release validation sequence is:
 
 ```bash
 npm run build
-npm run check        # all 89 validation steps, run concurrently (typecheck and dist first); `check:serial` runs them one at a time
+npm run check        # every validation step, run concurrently (typecheck and dist first); `check:serial` runs them one at a time
 npm run check:adapters
 npm run check:tokens
 npm run check:artifacts
@@ -351,7 +353,7 @@ kyro status full --kyro-scope auth-refactor
 kyro status debt --kyro-scope auth-refactor --json
 ```
 
-The command reads `.agents/kyro/scopes/<scope>/sprint.json` directly and derives display status from task state. It does not call `context-pack`, so it does not emit trace events. Brief JSON includes stable fields for scope, status, objective, active sprint, next action, next task, blockers, open debt count, pending review count, and `qa` (the live [sprint QA record](#sprint-qa-record-kyro-record-qa) state, `null` until the sprint is closable or a verdict is recorded). Text output adds a `QA:` line in the same cases. Full mode adds phase/task summaries, review debt, ADR status counts, and recent ADRs. Debt mode groups debt by status and priority.
+The command reads `.agents/kyro/scopes/<scope>/sprint.json` directly and derives display status from task state. It does not call `context-pack`, so it does not emit trace events. Brief JSON includes stable fields for scope, status, objective, active sprint, next action, next task, blockers, open debt count, pending review count, and `qa` (the live [sprint QA record](#sprint-qa-record-kyro-record-qa) state, `null` until the sprint is closable or a verdict is recorded). Text output adds a `QA:` line in the same cases. A structured blocker is printed as its reason, code and remedy command. Full mode adds phase/task summaries, review debt, ADR status counts, and recent ADRs. Debt mode groups debt by status and priority.
 
 `kyro status` is not a mutation surface: `debt-add`, `debt-resolve`, and `debt-escalate` fail with `INVALID_INPUT`. Update debt through the workflow artifacts/gates, then re-run status to inspect it.
 
@@ -602,6 +604,10 @@ The results file is `{ "results": [{ "id", "result": "met|not_met|not_verifiable
 
 A change to the code or the contract makes both stale; committing unchanged code does not. The checkpoint freezes what was used, and an interrupted close resumes from it.
 
+**All tasks disposed.** Nothing is left to run or judge, so the route is `close_sprint` (a sprint grown from `quick` still owes its review and routes to `qa_or_close`). A 7.x sprint in that state stays at `await_scope_completion`.
+
+**Older runtimes.** A runtime below 8.0.0 does not know `process` and applies 7.x rules, so it can close the sprint without the final review. `kyro plan` prints an advisory (`data.advisories` with `--json`), and `kyro doctor` warns while a process 2 sprint is live, until `team.minPackageVersion` in `project.json` is `8.0.0` or newer. Only the floor is compared, not the running version. See [moving from 7.1](migrating-to-8.md).
+
 **Review sheet.** Once the sprint is ready, `verify --final` and `close-validation --record` print the review target, the sprint's start commit and every criterion, so no other read is needed.
 
 **Without git or a commit** both records are still required and accepted, and every output, the archive included, says the code tree is unverifiable. Once a tree can be read, those records no longer count.
@@ -787,7 +793,7 @@ Each target is either an exact `open_question` or a clarification `marker`. The 
 
 `kyro record-evidence <task> --summary <text> --validation <text> [--file <path> ...] [--status done|blocked] [--disposition deferred|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]` is the single maker write onto a located task. It never hand-edits `sprint.json`.
 
-- Default `--status done` records evidence and routes to the next ready task (`execute_task`). Once no task is ready it routes to `review_task` in dependency order, and once every task is verified or disposed (at least one verified) to `qa_or_close`. The checker verdict stays on `kyro review`. In process 2 ordinary tasks need no review to get there.
+- Default `--status done` records evidence and routes to the next ready task (`execute_task`). Once no task is ready it routes to `review_task` in dependency order, and once every task is verified or disposed (at least one verified) to `qa_or_close`. In process 2 a sprint with every task disposed routes to `close_sprint`. The checker verdict stays on `kyro review`. In process 2 ordinary tasks need no review to get there.
 - `--status blocked` is a **temporary** in-sprint block: it records why work stopped, skips checker review, and routes the first dependency-satisfied independent task. A blocked task resumes when fresh `done` evidence is recorded, followed by its ordinary review.
 - In 7.x (process 2 has its [own rule](#process-2-one-final-review)), a dependency is satisfied for **execution** when it has a fresh `done + pass` verdict, or when it is `done` with evidence awaiting review and its own dependencies are satisfied the same way (an older fail verdict does not matter once it is re-executed). A task is routed for **review** only when all its dependencies are verified. Read commands recompute stored `execute_task`, `review_task`, `qa_or_close` and `close_sprint` routes from task and QA state (a closable sprint routes to `close_sprint` only on a fresh passing [QA record](#sprint-qa-record-kyro-record-qa)) and never override `clarify`. Dependents of a blocked/terminal prerequisite stay pending on disk but are reported as derived blocked; unrelated ready tasks continue. `status` and `context-pack` expose ready, waiting, review-pending and blocked task lists with blocker IDs.
 - `--disposition` records a typed terminal explanation for unfinished work. It requires a non-empty `--reason`. `deferred` and `superseded` also require `--target` (`debt:<id>` must exist in `debt[]`; `task:<id>` must be a different task in the sprint; `sprint:<n>` is a positive integer and may name a future sprint). New `--disposition blocked` writes are rejected; legacy blocked dispositions remain readable. Unknown kinds, blank reasons, `--status done`, and invalid targets fail with no write.
@@ -904,7 +910,7 @@ Lean plan file shape:
   "roadmap": {
     "plannedSprintCount": 2,
     "sizingRationale": "...",
-    "sprints": [{ "n": 1, "slug": "...", "title": "..." }]
+    "sprints": [{ "n": 1, "slug": "...", "title": "..." }, { "n": 2, "slug": "next", "title": "..." }]
   }
 }
 ```

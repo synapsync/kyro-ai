@@ -1,6 +1,10 @@
 # Maker/Checker Boundary
 
-Kyro separates the task maker from the task checker where the boundary can be enforced deterministically.
+Kyro separates the maker from the checker where the boundary can be enforced deterministically.
+
+Which review applies depends on the sprint. A sprint planned by 8.0 (process 2) has one [final review](cli.md#process-2-one-final-review); only `"risk": "high"` tasks are also reviewed one by one. A sprint without `process` (7.x) reviews every task.
+
+By default the maker may be the reviewer. `requireSeparateChecker` changes that, but it compares names the callers declare. Neither `--by` nor `independent` / `same_session` is authenticated.
 
 ## Honest contract
 
@@ -24,7 +28,7 @@ Always advisory:
 
 ## Process 2 sprints
 
-The rules above and below apply per task in 7.x sprints and to `"risk": "high"` tasks. Ordinary tasks have no per-task verdict: one [final review](cli.md#process-2-one-final-review) judges every criterion, and `requireSeparateChecker` applies to it.
+The rules above and below apply per task in 7.x sprints and to `"risk": "high"` tasks. Ordinary tasks have no per-task verdict: one [final review](cli.md#process-2-one-final-review) judges every criterion, and `requireSeparateChecker` applies to it. A human can waive the final review, which is recorded as `waived` and never as approved. A quick change whose criteria are all covered by executed checks closes without one.
 
 ## Evidence schema
 
@@ -108,12 +112,12 @@ anything else fails with `DEPENDENCY_NOT_VERIFIED`. A fail is always allowed: it
 task to execution and reports verified or awaiting-review downstream tasks as
 `advisoryDownstreamTaskIds`. Re-check them before passing; their records are not invalidated.
 
+The rest of this section describes sprints without `process` (7.x).
+
 Run the union of the awaiting tasks' focused checks once on the integrated tree. When QA is chosen,
 one post-sprint independent pass verifies task criteria in dependency order and emits the sprint QA
 certification. Do not start a per-task QA mid-sprint. `record-evidence --review` is inline task
 verification, not independent QA.
-
-The rest of this section describes sprints without `process` (7.x).
 
 When every phase and emergent task is verified or disposed (at least one verified), `kyro review` routes to `qa_or_close`, not directly to close. Forge then asks whether to invoke the existing read-only `kyro qa <scope>` command/skill or close without QA.
 

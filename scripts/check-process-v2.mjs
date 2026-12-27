@@ -594,6 +594,9 @@ await check('a sprint with every task disposed closes as partial with nothing to
   const s = scope({ map: null, planned: [planTask('T1'), planTask('T2')] });
   s.ok(CANCEL('T1'));
   s.ok(CANCEL('T2'));
+  // Nothing left to run: the live sprint routes to its close, not to "complete or expand".
+  same([s.sprint().handoff.nextAction, s.sprint().handoff.blockers, s.status().nextAction, s.pack().nextAction, s.pack().routing.modes],
+    ['close_sprint', [], 'close_sprint', 'close_sprint', ['process-2.md']], 'route');
   s.refused(['close-sprint', ...SCOPE, '--outcome', 'partial', '--yes'], 'FINAL_VERIFICATION_REQUIRED');
   reported(s);
   s.ok(['close-sprint', ...SCOPE, '--outcome', 'partial', '--yes']);
@@ -708,6 +711,47 @@ await check('one high-risk task and one repaired criterion take at most 15 kyro 
   same(s.sprint().activeSprint, null, 'closed');
   assert(s.calls() - before <= 15, `${s.calls() - before} calls`);
   console.log(`  ${s.calls() - before} calls`);
+});
+
+// ---------------------------------------------------------------- team floor and human status
+
+const STATE = '.agents/kyro/kyro.json';
+const floor = (s, version) => {
+  const value = JSON.parse(readFileSync(join(s.root, STATE), 'utf8'));
+  write(s.root, STATE, JSON.stringify({ ...value, team: version ? { minPackageVersion: version } : undefined }));
+};
+const FLOOR = /Set team\.minPackageVersion to "8\.0\.0" or newer in \.agents\/kyro\/project\.json/;
+const DOCTOR_FLOOR = /\[WARN\] process 2 team floor: live process 2 sprint in demo[\s\S]*Remedy: In \.agents\/kyro\/project\.json set "team": \{ "minPackageVersion": "8\.0\.0" \}/;
+
+await check('a live process 2 sprint without a sufficient team floor is advised in plan and doctor only', () => {
+  for (const [version, advised] of [[null, true], ['7.1.0', true], ['not-a-version', true], ['8.0.0', false], ['8.1.2', false], ['9.0.0', false]]) {
+    const s = scope({ map: null });
+    floor(s, version);
+    s.reset();
+    const planned = s.ok(s.planArgs([planTask('T1'), planTask('T2')]));
+    same([FLOOR.test(planned), DOCTOR_FLOOR.test(s.run(['doctor']).stdout)], [advised, advised], `floor ${version}`);
+    s.reset();
+    const preview = s.data([...s.planArgs([planTask('T1'), planTask('T2')]), '--dry-run']);
+    same([preview.advisories.length, preview.warnings], [advised ? 1 : 0, []], `json ${version}`);
+    s.ok(s.planArgs([planTask('T1'), planTask('T2')]));
+    for (const args of [['status', ...SCOPE], ['context-pack', ...SCOPE], ['record-evidence', 'T1', ...SCOPE, '--summary', 's', '--validation', 'v']]) {
+      assert(!FLOOR.test(s.ok(args)), `${args[0]} repeats the advisory`);
+    }
+  }
+  const quiet = scope({ map: null });
+  assert(!('process' in quiet.sprint().activeSprint) && !quiet.run(['doctor']).stdout.includes('process 2 team floor'), 'a 7.x sprint needs no floor');
+});
+
+await check('status prints a blocker as text, for 7.x and process 2', () => {
+  const stuck = scope({ planned: [planTask('T1', { risk: 'high' }), planTask('T2', { depends_on: ['T1'] })] });
+  stuck.ok(CANCEL('T1'));
+  const old = scope({ map: null });
+  old.ok(CANCEL('T1.1'));
+  for (const s of [stuck, old]) {
+    same(s.sprint().handoff.nextAction, 'await_scope_completion', 'route');
+    const text = s.ok(['status', ...SCOPE]);
+    assert(/Blockers: No dependency-ready.*\[no_ready_work\] Remedy: kyro plan --update-active/.test(text) && !text.includes('[object Object]'), text);
+  }
 });
 
 // ---------------------------------------------------------------- end
