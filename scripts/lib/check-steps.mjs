@@ -109,7 +109,7 @@ export const STEPS = [
   { name: 'check:cli-bundle-assets', est: 101 },
   { name: 'check:no-placeholder', est: 1 },
   { name: 'check:cli-bundle', est: 5 },
-  { name: 'check:bench', est: 5 },
+  { name: 'check:bench', est: 45 },
   { name: 'check:package-contents', est: 3 },
   { name: 'check:operation-snapshots', est: 1 },
 ];
@@ -126,6 +126,7 @@ export const NOT_IN_SUITE = {
   'check:original-incident-release': 'release-time check against the original-incident checkouts',
   'check:windows-file-identity': 'Windows-only; run by the Windows CI job',
   'check:windows-install-smoke': 'Windows tarball install; run by the Windows CI job',
+  'check:bench:full': 'exhaustive ticket proofs; run after changing a ticket and before paid benchmark runs',
   'check:tokens': 'reporting command (doctor --tokens), not an assertion suite',
   'check:artifacts': 'reporting command (doctor --artifacts), not an assertion suite',
 };

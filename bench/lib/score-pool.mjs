@@ -65,8 +65,9 @@ export function createScorePool(size = defaultWorkers()) {
     size,
     // Same result shape and order as score(), one job per hidden test.
     async score(ticket, stage, work, { sandbox }) {
-      const results = await settleAll(stage.hiddenTests.map(test =>
-        run({ ticket, stage: { ...stage, hiddenTests: [test] }, work, sandbox })));
+      // A job holds exactly one test: a stage's earlier tests are jobs too, not part of every job.
+      const results = await settleAll([...stage.hiddenTests, ...stage.earlierTests ?? []].map(test =>
+        run({ ticket, stage: { ...stage, hiddenTests: [test], earlierTests: [] }, work, sandbox })));
       return results.flat();
     },
     // Running tests finish first: a terminated worker cannot remove its workspace.

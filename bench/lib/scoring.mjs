@@ -59,7 +59,9 @@ export function trustedOfflineFixture(root) {
 
 // Prepares every workspace and returns check groups in report order: each names the
 // scoring runs it needs and the assertions to apply to their results.
-function planValidation(ticket, root, { sandbox, fullMutantMatrix }) {
+// `referenceOnly` proves just that each stage's own tests pass on its reference: no careless,
+// mutant or earlier-test runs. It is the quick development check, not ticket validation.
+function planValidation(ticket, root, { sandbox, fullMutantMatrix, referenceOnly = false }) {
   // Stage solutions are cumulative edits applied to the preceding REFERENCE state.
   // A careless stage cannot inherit an earlier stage's failure and pass validation by accident.
   const baseline = join(root, 'reference');
@@ -72,19 +74,32 @@ function planValidation(ticket, root, { sandbox, fullMutantMatrix }) {
   const groups = [];
   for (const stage of ticket.stages) {
     const careless = join(root, `careless-${stage.id}`);
-    scoringCopy(baseline, careless);
-    applySolution(ticket, stage, 'careless', careless);
+    if (!referenceOnly) {
+      scoringCopy(baseline, careless);
+      applySolution(ticket, stage, 'careless', careless);
+    }
     applySolution(ticket, stage, 'reference', baseline);
     // Careless and mutant expectations are about the stage's own tests.
     const own = { ...stage, earlierTests: [] };
     const reference = join(root, `reference-${stage.id}`);
     scoringCopy(baseline, reference);
     const mutants = [];
+    const passes = good => {
+      insist(good.every(test => test.verdict !== 'error'), `Evaluator error at ${stage.id}`);
+      insist(good.every(test => test.passed), `Reference failed at ${stage.id}: ${good.filter(test => !test.passed).map(test => test.id).join(', ')}`);
+    };
+    if (referenceOnly) {
+      groups.push({
+        runs: [{ stage: own, work: reference }],
+        check([good]) { passes(good); report.push({ stage: stage.id, reference: good }); },
+      });
+      continue;
+    }
     groups.push({
       runs: [{ stage: own, work: careless }, { stage, work: reference }],
       check([bad, good]) {
-        insist([...good, ...bad].every(test => test.verdict !== 'error'), `Evaluator error at ${stage.id}`);
-        insist(good.every(test => test.passed), `Reference failed at ${stage.id}: ${good.filter(test => !test.passed).map(test => test.id).join(', ')}`);
+        insist(bad.every(test => test.verdict !== 'error'), `Evaluator error at ${stage.id}`);
+        passes(good);
         insist(bad.some(test => test.tag === 'core' && test.verdict === 'failed'),
           `Careless solution must fail a core test at ${stage.id}`);
         report.push({ stage: stage.id, reference: good, careless: bad, mutants });
@@ -127,10 +142,10 @@ export function validateTicket(ticket, { sandbox = hasBwrap(), trustedFixture = 
 
 // Same checks, report and first failure as validateTicket, with the scoring done by a pool.
 export async function validateTicketParallel(ticket, pool,
-  { sandbox = hasBwrap(), trustedFixture = false, fullMutantMatrix = false } = {}) {
+  { sandbox = hasBwrap(), trustedFixture = false, fullMutantMatrix = false, referenceOnly = false } = {}) {
   const root = validationRoot(ticket, { sandbox, trustedFixture });
   try {
-    const { groups, report } = planValidation(ticket, root, { sandbox, fullMutantMatrix });
+    const { groups, report } = planValidation(ticket, root, { sandbox, fullMutantMatrix, referenceOnly });
     const scored = await Promise.allSettled(groups.map(group =>
       settleAll(group.runs.map(run => pool.score(ticket, run.stage, run.work, { sandbox })))));
     groups.forEach((group, i) => {

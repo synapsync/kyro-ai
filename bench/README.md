@@ -5,10 +5,18 @@ Git and Linux `bwrap` are required for real runs. No dependency installation is
 needed for the offline check. Run from the repository root:
 
 ```sh
-node scripts/check-bench.mjs
+node scripts/check-bench.mjs           # npm run check:bench
+node scripts/check-bench.mjs --full    # npm run check:bench:full
 node bench/run.mjs validate --ticket bench/tickets/tiny/ticket.json
 node bench/run.mjs run --ticket bench/tickets/tiny/ticket.json --arm none-rule --agent fake --model fake-offline-v1 --repetition 1
 ```
+
+**Two variants.** The default, part of `npm run check`, proves the harness and,
+for each offline ticket, its schema, pinned commit, requirements map and one
+reference pass over each stage's own tests. It skips, and says it skips, careless
+solutions, mutants, alternative solutions and `earlierTests`. **Run the full
+variant after changing anything under `bench/tickets/` or the scoring code, and
+before any paid run.** CI does not run it.
 
 The fake driver implements only `tiny-counter`. It runs both stages in separate
 processes, executes the public suite, and emits synthetic Claude stream events.

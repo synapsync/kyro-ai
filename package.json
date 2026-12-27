@@ -6,6 +6,7 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "check:bench": "node scripts/check-bench.mjs",
+    "check:bench:full": "node scripts/check-bench.mjs --full",
     "check:process-v2": "node scripts/check-process-v2.mjs",
     "check:levels": "node scripts/check-levels.mjs",
     "check:docs-examples": "node scripts/check-docs-examples.mjs",

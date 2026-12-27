@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, readdirSync, copyFileSync, renameSync, symlinkSync, cpSync, existsSync, realpathSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { loadTicket, prepareRepo, applyEdits } from '../bench/lib/ticket.mjs';
@@ -21,6 +21,8 @@ import { saveStage, stageScore } from '../bench/lib/artifacts.mjs';
 import { createScorePool } from '../bench/lib/score-pool.mjs';
 import { checkDeclaredChecks } from './check-bench-checks.mjs';
 
+// `--full` adds the exhaustive ticket proofs. Mandatory after changing a ticket and before paid runs.
+const full = process.argv.includes('--full');
 const root = mkdtempSync(join(tmpdir(), 'check-kyro-bench-'));
 const sandbox = hasBwrap();
 const ticketsRoot = resolve(repoRoot, 'bench/tickets');
@@ -60,6 +62,17 @@ async function assertTicketChecks(fixture, report, work, pool) {
     const tests = await pool.score(fixture, stage, work, { sandbox });
     assert.deepEqual(tests.filter(test => !test.passed).map(test => test.id), [], `Alternative failed at ${stage.id}`);
   }
+}
+
+// Every hidden test is listed in the ticket's requirements map, and the map names no other.
+function assertRequirementsMap(directory, manifest) {
+  const map = join(directory, 'requirements-map.md');
+  if (!existsSync(map)) return;
+  // Rows name their test with a link to its file, or with the file's name in the first column.
+  const text = readFileSync(map, 'utf8');
+  const listed = new Set([...text.matchAll(/hidden\/([a-z0-9-]+)\.cjs|^\| `([a-z0-9-]+)` \|/gm)].map(match => match[1] ?? match[2]));
+  const names = new Set(manifest.stages.flatMap(stage => stage.hiddenTests.map(test => basename(test.file, '.cjs'))));
+  assert.deepEqual([...listed].sort(), [...names].sort(), `Requirements map out of date: ${manifest.id}`);
 }
 
 // What an agent in the arm without Kyro can list or read must not name the experiment.
@@ -104,6 +117,7 @@ try {
   // order, so the first failure reported does not depend on scheduling.
   const validated = [];
   const validations = [];
+  const skipped = { careless: 0, mutants: 0, alternatives: 0, earlier: 0 };
   const pool = createScorePool();
   try {
     for (const entry of readdirSync(ticketsRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -114,6 +128,8 @@ try {
       // Validation calls no agent, so a held-out ticket that ships its own proofs is checked here.
       const proofs = existsSync(join(ticketsRoot, entry.name, 'checks.json'));
       if (manifest.heldOut === true && !proofs) continue;
+      // Schema and map are file checks, so tickets that need a fetch get them too.
+      assertRequirementsMap(join(ticketsRoot, entry.name), loadTicket(file, { releaseCandidate: proofs }));
       if (typeof manifest.repository === 'string') continue;
       assert.equal(typeof manifest.repository?.fastImport, 'string', `Invalid fast-import repository for ${entry.name}`);
       if (!sandbox && !trustedOfflineFixture(join(ticketsRoot, entry.name))) {
@@ -127,8 +143,16 @@ try {
           prepareRepo(fixture, work);
           assertNeutralFixture(fixture, work);
         }
-        const report = await validateTicketParallel(fixture, pool, { sandbox });
-        if (proofs) await assertTicketChecks(fixture, report, join(root, 'alternative', entry.name), pool);
+        if (!full) {
+          for (const stage of fixture.stages) {
+            skipped.careless++;
+            skipped.mutants += stage.mutants?.length ?? 0;
+            skipped.earlier += stage.earlierTests?.length ?? 0;
+          }
+          if (proofs) skipped.alternatives++;
+        }
+        const report = await validateTicketParallel(fixture, pool, { sandbox, referenceOnly: !full });
+        if (proofs && full) await assertTicketChecks(fixture, report, join(root, 'alternative', entry.name), pool);
       })();
       // Settle immediately so an early rejection is never unhandled.
       validations.push({ name: entry.name, outcome: validation.then(() => null, error => ({ error })) });
@@ -144,6 +168,11 @@ try {
     await pool.close();
   }
   console.log(`check:bench — validated offline tickets: ${validated.join(', ')}`);
+  if (!full) {
+    console.log(`check:bench — SKIPPED ${skipped.careless} careless solutions, ${skipped.mutants} mutants, `
+      + `${skipped.alternatives} alternative solution set(s) and ${skipped.earlier} earlier-test runs; `
+      + 'reference solutions ran on their own stage tests only. Run npm run check:bench:full after changing any ticket and before paid runs.');
+  }
 
   // A failing job must not leave workspaces behind: running tests finish before the pool closes.
   const poolTmp = join(root, 'pool-tmp');
@@ -178,6 +207,17 @@ try {
     { ...ticket.stages[1], id: 'a-b', mutants: [{ id: 'c', file: 'broken.json' }] },
   ] };
   assert.throws(() => validateTicket(colliding, { sandbox, trustedFixture: true }), /Surviving mutant at a: b-c/);
+
+  // The pool scores each own and earlier test exactly once, in score()'s order.
+  const carriedWork = join(root, 'carried-work');
+  prepareRepo(ticket, carriedWork);
+  const carrying = { ...ticket.stages[1], earlierTests: ticket.stages[0].hiddenTests.map(test => ({ ...test, from: 's1' })) };
+  const carriedPool = createScorePool(3);
+  try {
+    const scored = await carriedPool.score(ticket, carrying, carriedWork, { sandbox });
+    assert.deepEqual(scored.map(test => [test.id, test.from]),
+      [...carrying.hiddenTests, ...carrying.earlierTests].map(test => [test.id, test.from]));
+  } finally { await carriedPool.close(); }
 
   // Only the two original tickets, at their pinned commits, may omit mutants.
   const contractFile = join(collisionRoot, 'contract.json');
