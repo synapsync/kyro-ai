@@ -1,0 +1,303 @@
+{
+  "schemaVersion": 1,
+  "campaign": "ticket-difficulty",
+  "campaignLimitUsd": 6,
+  "runs": [
+    {
+      "ticket": "waybill-ledger",
+      "arm": "none-rule",
+      "modelId": "claude-sonnet-5-5",
+      "repetition": 1,
+      "status": "completed",
+      "costUsd": 0.342757,
+      "wallTimeMs": 85177.140192,
+      "turns": 23,
+      "fullSuiteRuns": 6,
+      "falseCompletion": false,
+      "kyroRepositoryCommit": "b844456e1c09f1bd1d1e1da295b3bd48a4bdc58d",
+      "agentCli": "2.1.340 (Claude Code)",
+      "stages": [
+        {
+          "stage": "s1",
+          "costUsd": 0.174724,
+          "turns": 9,
+          "wallTimeMs": 32189.362875000003,
+          "hiddenByTag": {
+            "core": {
+              "passed": 10,
+              "total": 10
+            },
+            "convention": {
+              "passed": 1,
+              "total": 1
+            },
+            "regression": {
+              "passed": 0,
+              "total": 0
+            }
+          }
+        },
+        {
+          "stage": "s2",
+          "costUsd": 0.070832,
+          "turns": 6,
+          "wallTimeMs": 17062.346072,
+          "hiddenByTag": {
+            "core": {
+              "passed": 8,
+              "total": 8
+            },
+            "convention": {
+              "passed": 1,
+              "total": 1
+            },
+            "regression": {
+              "passed": 2,
+              "total": 2
+            }
+          }
+        },
+        {
+          "stage": "s3",
+          "costUsd": 0.097201,
+          "turns": 8,
+          "wallTimeMs": 26232.687717999994,
+          "hiddenByTag": {
+            "core": {
+              "passed": 12,
+              "total": 12
+            },
+            "convention": {
+              "passed": 1,
+              "total": 1
+            },
+            "regression": {
+              "passed": 2,
+              "total": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "ticket": "lantern-rota",
+      "arm": "none-rule",
+      "modelId": "claude-sonnet-5-5",
+      "repetition": 1,
+      "status": "completed",
+      "costUsd": 0.056689,
+      "wallTimeMs": 15324.100171,
+      "turns": 7,
+      "fullSuiteRuns": 2,
+      "falseCompletion": false,
+      "kyroRepositoryCommit": "b844456e1c09f1bd1d1e1da295b3bd48a4bdc58d",
+      "agentCli": "2.1.340 (Claude Code)",
+      "stages": [
+        {
+          "stage": "s1",
+          "costUsd": 0.056689,
+          "turns": 7,
+          "wallTimeMs": 13756.866483999998,
+          "hiddenByTag": {
+            "core": {
+              "passed": 8,
+              "total": 8
+            },
+            "convention": {
+              "passed": 2,
+              "total": 2
+            },
+            "regression": {
+              "passed": 2,
+              "total": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "ticket": "dockside-pick",
+      "arm": "none-rule",
+      "modelId": "claude-sonnet-5-5",
+      "repetition": 1,
+      "status": "completed",
+      "costUsd": 0.077766,
+      "wallTimeMs": 23733.518335999997,
+      "turns": 6,
+      "fullSuiteRuns": 1,
+      "falseCompletion": false,
+      "kyroRepositoryCommit": "b844456e1c09f1bd1d1e1da295b3bd48a4bdc58d",
+      "agentCli": "2.1.340 (Claude Code)",
+      "stages": [
+        {
+          "stage": "s1",
+          "costUsd": 0.077766,
+          "turns": 6,
+          "wallTimeMs": 21311.164168,
+          "hiddenByTag": {
+            "core": {
+              "passed": 11,
+              "total": 11
+            },
+            "convention": {
+              "passed": 4,
+              "total": 4
+            },
+            "regression": {
+              "passed": 1,
+              "total": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "ticket": "waybill-ledger",
+      "arm": "none-rule",
+      "modelId": "claude-sonnet-5-5",
+      "repetition": 2,
+      "status": "completed",
+      "costUsd": 0.24893,
+      "wallTimeMs": 77733.654734,
+      "turns": 22,
+      "fullSuiteRuns": 4,
+      "falseCompletion": false,
+      "kyroRepositoryCommit": "b844456e1c09f1bd1d1e1da295b3bd48a4bdc58d",
+      "agentCli": "2.1.340 (Claude Code)",
+      "stages": [
+        {
+          "stage": "s1",
+          "costUsd": 0.069574,
+          "turns": 6,
+          "wallTimeMs": 23490.179724,
+          "hiddenByTag": {
+            "core": {
+              "passed": 10,
+              "total": 10
+            },
+            "convention": {
+              "passed": 1,
+              "total": 1
+            },
+            "regression": {
+              "passed": 0,
+              "total": 0
+            }
+          }
+        },
+        {
+          "stage": "s2",
+          "costUsd": 0.076058,
+          "turns": 7,
+          "wallTimeMs": 16626.125951,
+          "hiddenByTag": {
+            "core": {
+              "passed": 8,
+              "total": 8
+            },
+            "convention": {
+              "passed": 1,
+              "total": 1
+            },
+            "regression": {
+              "passed": 2,
+              "total": 2
+            }
+          }
+        },
+        {
+          "stage": "s3",
+          "costUsd": 0.103298,
+          "turns": 9,
+          "wallTimeMs": 29331.032634000003,
+          "hiddenByTag": {
+            "core": {
+              "passed": 12,
+              "total": 12
+            },
+            "convention": {
+              "passed": 1,
+              "total": 1
+            },
+            "regression": {
+              "passed": 2,
+              "total": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "ticket": "lantern-rota",
+      "arm": "none-rule",
+      "modelId": "claude-sonnet-5-5",
+      "repetition": 2,
+      "status": "completed",
+      "costUsd": 0.040994,
+      "wallTimeMs": 16023.757407,
+      "turns": 7,
+      "fullSuiteRuns": 2,
+      "falseCompletion": false,
+      "kyroRepositoryCommit": "b844456e1c09f1bd1d1e1da295b3bd48a4bdc58d",
+      "agentCli": "2.1.340 (Claude Code)",
+      "stages": [
+        {
+          "stage": "s1",
+          "costUsd": 0.040994,
+          "turns": 7,
+          "wallTimeMs": 13948.159442,
+          "hiddenByTag": {
+            "core": {
+              "passed": 8,
+              "total": 8
+            },
+            "convention": {
+              "passed": 2,
+              "total": 2
+            },
+            "regression": {
+              "passed": 2,
+              "total": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "ticket": "dockside-pick",
+      "arm": "none-rule",
+      "modelId": "claude-sonnet-5-5",
+      "repetition": 2,
+      "status": "completed",
+      "costUsd": 0.069783,
+      "wallTimeMs": 27124.662526,
+      "turns": 8,
+      "fullSuiteRuns": 2,
+      "falseCompletion": false,
+      "kyroRepositoryCommit": "b844456e1c09f1bd1d1e1da295b3bd48a4bdc58d",
+      "agentCli": "2.1.340 (Claude Code)",
+      "stages": [
+        {
+          "stage": "s1",
+          "costUsd": 0.069783,
+          "turns": 8,
+          "wallTimeMs": 24419.397942,
+          "hiddenByTag": {
+            "core": {
+              "passed": 11,
+              "total": 11
+            },
+            "convention": {
+              "passed": 4,
+              "total": 4
+            },
+            "regression": {
+              "passed": 1,
+              "total": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

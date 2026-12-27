@@ -39,6 +39,7 @@ import {
   buildScopeCompletionPreparation,
   type ScopeCompletionPreparation,
   type ScopeCompletionRequest,
+  isAbandonedWork,
 } from '../checkpoints/scope-completion';
 
 interface ScopeRetireArgs extends ScopeRetirementRequest {
@@ -445,20 +446,27 @@ function runScopeComplete(args: ScopeCompleteArgs): void {
     console.log('Dry run complete. No files changed.');
     return;
   }
-  const guard = evaluateGuard('scope_complete', { surface: 'cli', scope: args.scope, confirmed: args.yes });
+  const result = completeScope(request, args.yes);
+  const abandoned = loadScopeSprint(args.scope, { action: 'complete' }).completion?.closedAs ? ' as ABANDONED (work not delivered)' : '';
+  console.log(`\nScope "${args.scope}" completed${abandoned}. nextAction=done; resumed=${result.resumed}; retirement metadata untouched.`);
+}
+
+/** The one confirmed completion path: policy guard, trace, locked transaction. */
+export function completeScope(request: ScopeCompletionRequest, confirmed: boolean): ReturnType<typeof applyScopeCompletion> {
+  const guard = evaluateGuard('scope_complete', { surface: 'cli', scope: request.scope, confirmed });
   if (guard.kind !== 'allow') {
-    emitBlockedReason(args.scope, guard.message, guard.code);
+    emitBlockedReason(request.scope, guard.message, guard.code);
     throw new KyroCoreError(guard.code ?? 'CONFIRMATION_REQUIRED', guard.message, guard.remedy);
   }
-  emitGateApproved(args.scope, 'scope_complete');
-  emitToolCommandRun(args.scope, 'cli', 'scope complete', {});
-  const result = applyScopeCompletion(request, assertScopeHealthyForCompletion);
-  console.log(`\nScope "${args.scope}" completed. nextAction=done; resumed=${result.resumed}; retirement metadata untouched.`);
+  emitGateApproved(request.scope, 'scope_complete');
+  emitToolCommandRun(request.scope, 'cli', 'scope complete', {});
+  return applyScopeCompletion(request, assertScopeHealthyForCompletion);
 }
 
 function printCompletionPlan(preparation: ScopeCompletionPreparation): void {
   console.log(`Scope completion plan: ${preparation.request.scope}`);
   console.log(`Current status: ${preparation.currentStatus}`);
+  if (isAbandonedWork(loadScopeSprint(preparation.request.scope, { action: 'complete' }))) console.log('⚠ The last sprint was ABANDONED: completing records that its work was abandoned, not delivered.');
   console.log(`Summary: ${preparation.normalizedSummary ?? 'none'}`);
   console.log('Files affected:');
   for (const file of preparation.affectedFiles) console.log(`- ${file}`);
@@ -600,7 +608,7 @@ function printReopenPlan(preparation: ScopeReopenPreparation): void {
 /** Completion and reopen are lifecycle facts a reader must still see after the scope is open again. */
 function printLifecycleHistory(sprint: SprintFile): void {
   if (sprint.completion) {
-    console.log(`Completed at: ${sprint.completion.completedAt}${sprint.completion.summary ? ` — ${sprint.completion.summary}` : ''}`);
+    console.log(`Completed at: ${sprint.completion.completedAt}${sprint.completion.closedAs ? ' (ABANDONED: work not delivered)' : ''}${sprint.completion.summary ? ` — ${sprint.completion.summary}` : ''}`);
     if (sprint.completion.debtAcceptance) console.log(`Accepted pending debt at completion: ${JSON.stringify(sprint.completion.debtAcceptance)}`);
   }
   for (const record of sprint.completionHistory ?? []) {

@@ -10,7 +10,7 @@ metadata:
 
 # Senior QA Certification
 
-Certify a scope or change against its contract, strictly and pragmatically. Never invent evidence or claim to have reviewed what you did not read. State what could not be verified; if it is essential to approval, the verdict is `CHANGES REQUIRED`.
+Certify against the contract. Never invent evidence or claim to have reviewed what you did not read. State what could not be verified; if it is essential to approval, the verdict is `CHANGES REQUIRED`.
 
 ## 1. Strict read-only rule (non-negotiable)
 
@@ -40,7 +40,7 @@ Read the contract (`spec`, task acceptance criteria, definition of done, convent
 2. **Repository conventions and docs sync.** Error codes, field/status names, CLI flags, config keys, and public docs (`README.md`, `docs/`, help text, changelog when applicable) match existing repo conventions without drift. Compare with neighboring code.
 3. **Architecture, security and data integrity.** Module boundaries and dependency direction; file-size/complexity ceilings; authentication, authorization and input validation; path/symlink safety; race, lock and atomicity invariants; bounded resource use; no swallowed errors; zero secret or debug leaks.
 4. **Test quality and proportionality.** Tests assert real behavior and edge/failure paths, not tautologies or over-mocked stubs. Task criteria use focused checks, not unscoped full-suite loops.
-5. **Kyro artifact and debt sync.** `sprint.json` tasks, evidence, verdicts (fresh `reviewedMaterialDigest`), `handoff` (`nextAction`, `nextTaskId`, `blockers`, `note`), roadmap and `debt[]` match reality on disk. Nothing planned is described as done.
+5. **Kyro artifact and debt sync.** `sprint.json` tasks, evidence, verdicts (7.x: fresh `reviewedMaterialDigest`; process 2: high-risk only), `handoff` (`nextAction`, `nextTaskId`, `blockers`, `note`), roadmap and `debt[]` match reality on disk. Nothing planned reads as done.
 
 ## 4. Severity and verdict
 
@@ -79,4 +79,4 @@ Audit target: <qa.auditTarget>
 Record: `{{KYRO_CLI}} record-qa --kyro-scope <scope> --verdict <approved|approved_with_notes|changes_required|rejected> --target <qa.auditTarget> --by <actor>`
 ```
 
-Omit both lines when the pack has no `qa`. Always print this full report first. Standalone `/kyro:qa` then asks before running the record command; inside `/kyro:forge` (`qa_or_close`), continue immediately to `qa-or-close.md`.
+With `process: 2`, judge every `finalReview` criterion; add `--reviewer independent|same_session --results <file>`. Omit both lines when the pack has no `qa`. Print the full report first. Standalone, ask before recording; inside `/kyro:forge`, continue immediately.

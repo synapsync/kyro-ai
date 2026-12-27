@@ -1,0 +1,3 @@
+{
+  "arrival.cjs": "const { normalizeEntry, allocate } = require('./entry.cjs');\n\nfunction add(ledger, args) {\n  const [row] = allocate(ledger, [normalizeEntry(...args)]);\n  return { value: row };\n}\n\nmodule.exports = { add };\n"
+}

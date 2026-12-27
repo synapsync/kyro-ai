@@ -1,3 +1,4 @@
+import type { CloseVerification } from './checks';
 import type { SprintGitEnd, SprintFile } from './sprint-model';
 import { SPRINT_CLOSE_CHECKPOINT_SCHEMA_VERSION, SPRINT_CLOSE_CHECKPOINT_KIND } from './vocabularies';
 import type { KyroScopeEntry } from './project-state';
@@ -16,6 +17,19 @@ export interface SprintCloseInputs {
   learnings: string[];
   /** Frozen at the first close attempt; retries reuse it and never re-read HEAD. */
   git?: SprintGitEnd;
+  /** Executed final verification valid at the first close attempt; it never changes the derivation. */
+  verification?: CloseVerification;
+  /** Process 2 only: the close validation accepted because no executable final checks are declared. */
+  reportedVerification?: CloseReportedVerification;
+}
+
+export interface CloseReportedVerification {
+  recordedAt: string;
+  commands: string[];
+  /** Present when nothing ties the record to a code tree (no git or commit). */
+  tree?: 'unverifiable';
+  /** Run by `kyro verify --final`, but on a tree that could not be captured. */
+  executed?: true;
 }
 
 export interface SprintClosePaths {

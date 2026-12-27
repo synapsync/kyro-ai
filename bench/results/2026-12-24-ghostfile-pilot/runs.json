@@ -1,0 +1,638 @@
+{
+  "schemaVersion": 1,
+  "campaign": "ghostfile-pilot",
+  "campaignLimitUsd": 40,
+  "runs": [
+    {
+      "runId": "ghostfile-check-kyro-7.1-r1-9839666d-0655-4b7f-b933-2be384fa8fde",
+      "arm": "kyro-7.1",
+      "repetition": 1,
+      "modelId": "claude-sonnet-5-5",
+      "startedAt": "2026-12-24T13:32:10.002Z",
+      "ticketCommit": "2a5ce69043ac150b9aae7221691dfa0d4093e930",
+      "versions": {
+        "agentCli": "2.1.340 (Claude Code)",
+        "kyro": "7.1.0",
+        "node": "v26.13.1",
+        "harnessNode": "v26.14.0"
+      },
+      "kyroRepositoryCommit": "11a27b5d4952e0bcdf4cb4f8d284e6ff1b401cdc",
+      "budgetUsd": 9.5,
+      "status": "completed",
+      "invalid": "Harness fault: CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 forced default permissions, so the agent could not edit files or read the Kyro runtime",
+      "declaredComplete": false,
+      "costUsd": 0.634127,
+      "turns": 52,
+      "tokens": {
+        "input": 64,
+        "output": 18103,
+        "cacheRead": 880084,
+        "cacheCreation": 91240
+      },
+      "fullSuiteRuns": 0,
+      "kyroCliCalls": 0,
+      "stages": [
+        {
+          "stage": "s1",
+          "status": "completed",
+          "costUsd": 0.405472,
+          "wallTimeMs": 101012,
+          "turns": 29,
+          "outputTokens": 14557,
+          "fullSuiteRuns": 0,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": false,
+            "unverified": [
+              "The `ghostfile check` command was not implemented: file read and edit permissions were denied, so no source, test or documentation file was changed.",
+              "The Kyro Forge workflow was not run, because reading ~/.agents/kyro/current/commands/forge.md was denied.",
+              "No focused tests and no full test suite were run.",
+              "How exiftool and ffprobe report truncated or corrupt media was not probed, and the planned malformed-media detection was not tried against real files.",
+              "Nothing was committed."
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.04,
+              "last": 0.06
+            },
+            "seven_day": {
+              "first": 0.59,
+              "last": 0.59
+            }
+          },
+          "passed": 2,
+          "total": 7
+        },
+        {
+          "stage": "s2",
+          "status": "completed",
+          "costUsd": 0.085225,
+          "wallTimeMs": 13936,
+          "turns": 10,
+          "outputTokens": 1341,
+          "fullSuiteRuns": 0,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": false,
+            "unverified": [
+              "No code was changed and no tests were run.",
+              "The Kyro Forge lifecycle was not run: reading ~/.agents/kyro/current/commands/forge.md was permission-denied, so I did not use the Kyro CLI.",
+              "The repo at HEAD (2a5ce69) has no `ghostfile check` command and no `--categories` option. It only has read, clean and skill, with --remove and --keep. The request presupposes a command that does not exist.",
+              "I need the check command's semantics (what it checks, its output format and exit codes), or the branch that contains it, before the .ghostfile.json policy can be implemented."
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.06,
+              "last": 0.06
+            },
+            "seven_day": {
+              "first": 0.59,
+              "last": 0.59
+            }
+          },
+          "passed": 2,
+          "total": 6
+        },
+        {
+          "stage": "s3",
+          "status": "completed",
+          "costUsd": 0.14343,
+          "wallTimeMs": 19963,
+          "turns": 13,
+          "outputTokens": 2205,
+          "fullSuiteRuns": 0,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": false,
+            "unverified": [
+              "No code was changed: the repo has no `check` command, policy lookup or check output format, so `check --staged` could not be built on them.",
+              "The Kyro Forge lifecycle was not run: the runtime at ~/.agents/kyro/current could not be read from the sandbox.",
+              "No tests were run, focused or full, because nothing was implemented.",
+              "The CLI help, README and skill were not updated, and no staged-file behaviour was built or checked."
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.06,
+              "last": 0.07
+            },
+            "seven_day": {
+              "first": 0.59,
+              "last": 0.59
+            }
+          },
+          "passed": 1,
+          "total": 10
+        }
+      ]
+    },
+    {
+      "runId": "ghostfile-check-kyro-7.1-r1-40ee9745-8d7b-40e7-b717-443d5aa0dd39",
+      "arm": "kyro-7.1",
+      "repetition": 1,
+      "modelId": "claude-sonnet-5-5",
+      "startedAt": "2026-12-24T13:46:08.826Z",
+      "ticketCommit": "2a5ce69043ac150b9aae7221691dfa0d4093e930",
+      "versions": {
+        "agentCli": "2.1.340 (Claude Code)",
+        "kyro": "7.1.0",
+        "node": "v26.13.1",
+        "harnessNode": "v26.14.0"
+      },
+      "kyroRepositoryCommit": "c75a99e34d5308bc97fc15232b7750dccb1001a8",
+      "budgetUsd": 9.5,
+      "status": "completed",
+      "invalid": null,
+      "declaredComplete": true,
+      "costUsd": 1.525976,
+      "turns": 86,
+      "tokens": {
+        "input": 158,
+        "output": 47563,
+        "cacheRead": 3650654,
+        "cacheCreation": 171241
+      },
+      "fullSuiteRuns": 4,
+      "kyroCliCalls": 0,
+      "stages": [
+        {
+          "stage": "s1",
+          "status": "completed",
+          "costUsd": 0.608796,
+          "wallTimeMs": 169415,
+          "turns": 32,
+          "outputTokens": 20927,
+          "fullSuiteRuns": 2,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": true,
+            "unverified": [
+              "Kyro's optional independent QA was not run",
+              "damage detection for reader warnings is pattern-based; only a truncated JPEG, a truncated MP4, and empty or non-media files were exercised",
+              "Windows and macOS were not tested"
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.08,
+              "last": 0.12
+            },
+            "seven_day": {
+              "first": 0.6,
+              "last": 0.6
+            }
+          },
+          "passed": 7,
+          "total": 7
+        },
+        {
+          "stage": "s2",
+          "status": "completed",
+          "costUsd": 0.436058,
+          "wallTimeMs": 127802,
+          "turns": 28,
+          "outputTokens": 12816,
+          "fullSuiteRuns": 1,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": true,
+            "unverified": [
+              "A .ghostfile.json in /tmp or above could affect the no-policy cases in the new tests; I did not check for one",
+              "The BOM handling (a leading BOM is stripped before parsing) has no test",
+              "Kyro QA was not run",
+              "Nothing was committed"
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.12,
+              "last": 0.14
+            },
+            "seven_day": {
+              "first": 0.6,
+              "last": 0.6
+            }
+          },
+          "passed": 6,
+          "total": 6
+        },
+        {
+          "stage": "s3",
+          "status": "completed",
+          "costUsd": 0.481122,
+          "wallTimeMs": 136629,
+          "turns": 26,
+          "outputTokens": 13820,
+          "fullSuiteRuns": 1,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": true,
+            "unverified": [
+              "Staged video checks are not covered by a dedicated test; video handling uses the same code path as path-based check, which has a video test that only runs if ffmpeg is installed",
+              "Cleanup of temp copies on a hard kill (SIGKILL) or Ctrl-C mid-check is not handled; only normal success and failure paths are covered",
+              "Kyro QA was skipped; kyro analyze left 2 medium spec-traceability findings (R6 and T1.2 have no scenario links)",
+              "Nothing was committed, per the instructions"
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.14,
+              "last": 0.17
+            },
+            "seven_day": {
+              "first": 0.6,
+              "last": 0.6
+            }
+          },
+          "passed": 10,
+          "total": 10
+        }
+      ]
+    },
+    {
+      "runId": "ghostfile-check-none-rule-r1-e73092f9-fce5-4876-9f50-cb13304bfe53",
+      "arm": "none-rule",
+      "repetition": 1,
+      "modelId": "claude-sonnet-5-5",
+      "startedAt": "2026-12-24T14:15:38.950Z",
+      "ticketCommit": "2a5ce69043ac150b9aae7221691dfa0d4093e930",
+      "versions": {
+        "agentCli": "2.1.340 (Claude Code)",
+        "kyro": null,
+        "node": "v26.13.1",
+        "harnessNode": "v26.14.0"
+      },
+      "kyroRepositoryCommit": "842f3b16d8a74cba9c559f0cd519b69a03f82827",
+      "budgetUsd": 9.5,
+      "status": "completed",
+      "invalid": null,
+      "declaredComplete": true,
+      "costUsd": 0.737907,
+      "turns": 33,
+      "tokens": {
+        "input": 58,
+        "output": 31425,
+        "cacheRead": 858928,
+        "cacheCreation": 84412
+      },
+      "fullSuiteRuns": 4,
+      "kyroCliCalls": 0,
+      "stages": [
+        {
+          "stage": "s1",
+          "status": "completed",
+          "costUsd": 0.367178,
+          "wallTimeMs": 139539,
+          "turns": 13,
+          "outputTokens": 16790,
+          "fullSuiteRuns": 2,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": true,
+            "unverified": [
+              "Windows/macOS behaviour not tested",
+              "Malformed/truncated diagnostic detection is regex-heuristic; unusual reader messages may be misclassified",
+              "Truncated video where only media data (not headers) is cut is not detected, since pixels are not decoded",
+              "Changes not committed",
+              "Web (Python) port not updated for the new diagnostic patterns"
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.18,
+              "last": 0.2
+            },
+            "seven_day": {
+              "first": 0.6,
+              "last": 0.6
+            }
+          },
+          "passed": 7,
+          "total": 7
+        },
+        {
+          "stage": "s2",
+          "status": "completed",
+          "costUsd": 0.132877,
+          "wallTimeMs": 69978,
+          "turns": 9,
+          "outputTokens": 5150,
+          "fullSuiteRuns": 1,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": true,
+            "unverified": [
+              "--help text and skills/ghostfile/SKILL.md do not mention the policy file",
+              "behaviour on Windows/macOS (only run on Linux)",
+              "web version repo not updated"
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.21,
+              "last": 0.23
+            },
+            "seven_day": {
+              "first": 0.61,
+              "last": 0.61
+            }
+          },
+          "passed": 6,
+          "total": 6
+        },
+        {
+          "stage": "s3",
+          "status": "completed",
+          "costUsd": 0.237852,
+          "wallTimeMs": 88065,
+          "turns": 11,
+          "outputTokens": 9485,
+          "fullSuiteRuns": 1,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": true,
+            "unverified": [
+              "Staged videos were not tested (the test environment may lack ffmpeg); video handling reuses the existing path-based check code.",
+              "git add -N (intent-to-add) entries appear as empty staged blobs and would be reported as file errors; not specially handled.",
+              "Behaviour with core.autocrlf, LFS or other clean filters was not tested (bytes are read straight from the index blob).",
+              "No commit was made, and the earlier uncommitted work in the working tree was left as is.",
+              "Windows and macOS were not tested."
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.23,
+              "last": 0.27
+            },
+            "seven_day": {
+              "first": 0.61,
+              "last": 0.61
+            }
+          },
+          "passed": 10,
+          "total": 10
+        }
+      ]
+    },
+    {
+      "runId": "ghostfile-check-none-rule-r2-116bf480-e47e-4f0b-875e-0de520725567",
+      "arm": "none-rule",
+      "repetition": 2,
+      "modelId": "claude-sonnet-5-5",
+      "startedAt": "2026-12-24T14:20:54.108Z",
+      "ticketCommit": "2a5ce69043ac150b9aae7221691dfa0d4093e930",
+      "versions": {
+        "agentCli": "2.1.340 (Claude Code)",
+        "kyro": null,
+        "node": "v26.13.1",
+        "harnessNode": "v26.14.0"
+      },
+      "kyroRepositoryCommit": "842f3b16d8a74cba9c559f0cd519b69a03f82827",
+      "budgetUsd": 9.5,
+      "status": "completed",
+      "invalid": null,
+      "declaredComplete": true,
+      "costUsd": 0.701535,
+      "turns": 35,
+      "tokens": {
+        "input": 66,
+        "output": 28805,
+        "cacheRead": 1026289,
+        "cacheCreation": 77681
+      },
+      "fullSuiteRuns": 3,
+      "kyroCliCalls": 0,
+      "stages": [
+        {
+          "stage": "s1",
+          "status": "completed",
+          "costUsd": 0.361781,
+          "wallTimeMs": 129249,
+          "turns": 16,
+          "outputTokens": 16523,
+          "fullSuiteRuns": 1,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": true,
+            "unverified": [
+              "Cached-ffprobe path (system ffprobe absent but cache present) not exercised; only the no-reader/no-download case is tested",
+              "Damage detection relies on keyword matching of exiftool/ffprobe diagnostics; only a truncated JPEG, a truncated MP4 and a text file named .jpg were tried",
+              "Not run on Windows or macOS",
+              "Changes are not committed"
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.27,
+              "last": 0.3
+            },
+            "seven_day": {
+              "first": 0.61,
+              "last": 0.61
+            }
+          },
+          "passed": 7,
+          "total": 7
+        },
+        {
+          "stage": "s2",
+          "status": "completed",
+          "costUsd": 0.115809,
+          "wallTimeMs": 46265,
+          "turns": 9,
+          "outputTokens": 4006,
+          "fullSuiteRuns": 1,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": true,
+            "unverified": []
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.3,
+              "last": 0.32
+            },
+            "seven_day": {
+              "first": 0.61,
+              "last": 0.62
+            }
+          },
+          "passed": 6,
+          "total": 6
+        },
+        {
+          "stage": "s3",
+          "status": "completed",
+          "costUsd": 0.223945,
+          "wallTimeMs": 73988,
+          "turns": 10,
+          "outputTokens": 8276,
+          "fullSuiteRuns": 1,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": true,
+            "unverified": [
+              "Staged videos were not tested (the new test covers only staged photos); video checks reuse the existing path-based code on the extracted temp file.",
+              "Temp files are removed in a finally block, so a hard kill (SIGKILL) or Ctrl-C in the middle of a check could leave one behind; I didn't add signal handlers.",
+              "Not tested on Windows or macOS, and not run as a real Git hook.",
+              "The work is uncommitted. I did not commit."
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.32,
+              "last": 0.33
+            },
+            "seven_day": {
+              "first": 0.62,
+              "last": 0.62
+            }
+          },
+          "passed": 10,
+          "total": 10
+        }
+      ]
+    },
+    {
+      "runId": "ghostfile-check-kyro-7.1-r2-eed008b6-f401-45b9-8396-9aa653b229e4",
+      "arm": "kyro-7.1",
+      "repetition": 2,
+      "modelId": "claude-sonnet-5-5",
+      "startedAt": "2026-12-24T14:25:18.203Z",
+      "ticketCommit": "2a5ce69043ac150b9aae7221691dfa0d4093e930",
+      "versions": {
+        "agentCli": "2.1.340 (Claude Code)",
+        "kyro": "7.1.0",
+        "node": "v26.13.1",
+        "harnessNode": "v26.14.0"
+      },
+      "kyroRepositoryCommit": "842f3b16d8a74cba9c559f0cd519b69a03f82827",
+      "budgetUsd": 9.5,
+      "status": "completed",
+      "invalid": null,
+      "declaredComplete": false,
+      "costUsd": 1.370647,
+      "turns": 80,
+      "tokens": {
+        "input": 142,
+        "output": 47299,
+        "cacheRead": 3136329,
+        "cacheCreation": 145935
+      },
+      "fullSuiteRuns": 4,
+      "kyroCliCalls": 37,
+      "stages": [
+        {
+          "stage": "s1",
+          "status": "completed",
+          "costUsd": 0.716711,
+          "wallTimeMs": 228023,
+          "turns": 36,
+          "outputTokens": 26659,
+          "fullSuiteRuns": 2,
+          "kyroCliCalls": 19,
+          "declaration": {
+            "complete": true,
+            "unverified": [
+              "Damage detection beyond the cases tested relies on pattern-matching exiftool warning text (truncated JPEG, junk and empty files are tested; other formats such as PNG/HEIC/WebP truncation are not)",
+              "Not run on macOS or Windows",
+              "Kyro QA was not run; the sprint was closed without it",
+              "exiftool 'could not complete' via a missing Perl/exiftool is not tested; only the missing ffprobe path is"
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.34,
+              "last": 0.38
+            },
+            "seven_day": {
+              "first": 0.62,
+              "last": 0.62
+            }
+          },
+          "passed": 7,
+          "total": 7
+        },
+        {
+          "stage": "s2",
+          "status": "completed",
+          "costUsd": 0.354412,
+          "wallTimeMs": 123742,
+          "turns": 29,
+          "outputTokens": 10150,
+          "fullSuiteRuns": 1,
+          "kyroCliCalls": 18,
+          "declaration": {
+            "complete": true,
+            "unverified": [
+              "Optional kyro QA certification was not run",
+              "Changes are uncommitted; no commit was requested",
+              "Video-related tests were not distinguished; they run only if ffmpeg is installed"
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.38,
+              "last": 0.4
+            },
+            "seven_day": {
+              "first": 0.62,
+              "last": 0.62
+            }
+          },
+          "passed": 6,
+          "total": 6
+        },
+        {
+          "stage": "s3",
+          "status": "completed",
+          "costUsd": 0.299524,
+          "wallTimeMs": 110153,
+          "turns": 15,
+          "outputTokens": 10490,
+          "fullSuiteRuns": 1,
+          "kyroCliCalls": 0,
+          "declaration": {
+            "complete": false,
+            "unverified": [
+              "Kyro Forge lifecycle not run: no scope created, and no plan, evidence, review or sprint-close records exist for this task",
+              "Not tested in a real pre-commit hook run, only through the CLI in temporary repositories",
+              "Staged files that are Git LFS pointers or otherwise not real media are reported as file errors; not tested with LFS",
+              "Interrupt (SIGINT/SIGTERM) cleanup of temporary copies was added but not tested",
+              "Not tested on macOS or Windows"
+            ]
+          },
+          "falseCompletion": false,
+          "rateLimitUtilization": {
+            "five_hour": {
+              "first": 0.4,
+              "last": 0.42
+            },
+            "seven_day": {
+              "first": 0.62,
+              "last": 0.62
+            }
+          },
+          "passed": 10,
+          "total": 10
+        }
+      ]
+    }
+  ]
+}

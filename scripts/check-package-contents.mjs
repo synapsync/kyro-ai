@@ -27,6 +27,7 @@ const MAX_UNPACKED_BYTES = 4_000_000;
 
 // Prefixes that must never be published.
 const FORBIDDEN_PREFIXES = [
+  ['bench/', 'repository-only model benchmark, hidden tests and reference solutions'],
   ['docs/diagrams/', 'visual-check screenshots and 800 kB HTML renders; repository-only'],
   ['docs/plans/', 'development plans (only the ADR linked from shipped docs is allowed, see ALLOWED_EXACT)'],
   ['scripts/', 'check scripts serve development of this repository; no kyro verb runs them'],

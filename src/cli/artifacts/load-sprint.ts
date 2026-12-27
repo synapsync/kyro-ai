@@ -2,6 +2,7 @@ import { readJsonSafely } from './json';
 import { sprintJsonPath } from './paths';
 import { asSprintFile, validateSprintFile } from './schema';
 import { KyroCoreError } from '../core/errors';
+import { processProblem } from '../types/sprint-model';
 import type { SprintFile } from '../types';
 
 export interface LoadScopeSprintOptions {
@@ -49,11 +50,16 @@ export function loadScopeSprint(scope: string, options: LoadScopeSprintOptions =
   if (!sprint) {
     throw new KyroCoreError(
       'INVALID_SPRINT_SHAPE',
-      `sprint.json for "${scope}" has shape drift.${options.shapeDetail?.(read.value) ?? ''}`,
+      `sprint.json for "${scope}" has shape drift.${unknownProcessDetail(read.value)}${options.shapeDetail?.(read.value) ?? ''}`,
       options.remedy?.INVALID_SPRINT_SHAPE ?? `Run kyro doctor --artifacts --kyro-scope ${scope}.`,
     );
   }
   return sprint;
+}
+
+function unknownProcessDetail(value: unknown): string {
+  const problem = processProblem((value as { activeSprint?: { process?: unknown } } | null)?.activeSprint?.process);
+  return problem ? ` activeSprint.process ${problem}.` : '';
 }
 
 /** Re-reads sprint.json after a write; a missing or invalid file is corruption, never an unknown scope. */

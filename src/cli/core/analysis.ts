@@ -21,6 +21,7 @@ import { resolveScope } from './scope-resolution';
 import { deriveActiveSprintStatus, derivePhaseStatus, deriveScopeStatus, executionByTaskId, normalizeStoredPhaseStatus } from './status';
 import { emitBlockedReason, emitTraceEvent } from './trace';
 import { hasStaleReview } from './review-material';
+import { isSatisfiedForFinalReview } from './process';
 import { dependencyCycle } from './task-graph';
 import { aggregateValidationMentions, asEvidenceFiles, loadValidationMap, normalizeTaskFile } from './validation';
 
@@ -250,7 +251,8 @@ export function collectSpecFindings(sprint: SprintFile, options: SpecFindingsOpt
 
   for (const task of tasks) {
     const verdict = asTaskVerdict(task.verdict);
-    if (task.status === 'done' && verdict?.result === 'pass' && (task.scenario_refs ?? []).length === 0 && !isDocsOnlyTask(task)) {
+    const shipped = (task.status === 'done' && verdict?.result === 'pass') || isSatisfiedForFinalReview(sprint.activeSprint, task);
+    if (shipped && (task.scenario_refs ?? []).length === 0 && !isDocsOnlyTask(task)) {
       add('MEDIUM', `task ${task.id} shipped without a scenario reference`, 'Add task.scenario_refs so completed work remains traceable to the spec.');
     }
   }
@@ -379,7 +381,7 @@ export function collectCheckerFindings(sprint: SprintFile, principles: Principle
         : `task ${task.id} is done but has missing or malformed evidence`;
       add('CRITICAL', detail, 'Record task.evidence with summary, validation, files_changed, by, and recordedAt before review.');
     }
-    if (task.status === 'done' && !verdict) {
+    if (task.status === 'done' && !verdict && !isSatisfiedForFinalReview(active, task)) {
       // An absent verdict is "not reviewed yet": it blocks close and analyze, not editing the active
       // plan. A malformed or disposed record stays an ordinary checker fault.
       add('CRITICAL', `task ${task.id} is done but has missing or malformed verdict`, 'Run kyro review for the task so the tool owns the verdict write.',

@@ -31,7 +31,7 @@ retirement; send the user to `/kyro:forge`, which runs `scope complete`. Stop.
 Retirement never closes an active sprint. Do **not** bounce the user to Forge, run
 `scope complete`, or retry retirement. Cancellation and close each need approval.
 
-1. In the active sprint, preserve `done` tasks with a passing verdict and no disposition, plus
+1. In the active sprint, preserve undisposed `done` tasks (7.x: with a passing verdict), plus
    already-disposed tasks. List every other unfinished task (id, title).
 2. Present that list and reason: each task would be `cancelled`, the sprint closed as
    `abandoned` (never `shipped` or `completed`). Ask exactly:

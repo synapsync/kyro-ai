@@ -3,6 +3,7 @@ import { sprintJsonPath } from '../artifacts/paths';
 import { loadScopeSprint, verifyWrittenSprint } from '../artifacts/load-sprint';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, executionByTaskId } from '../core/status';
 import { KyroCoreError } from '../core/errors';
+import { isProcessV2, parseTaskRisk } from '../core/process';
 import { dryRunFlag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import { resolveScope } from '../core/scope-resolution';
 import { emitToolCommandRun } from '../core/trace';
@@ -15,6 +16,8 @@ export interface AddEmergentArgs {
   files: string[];
   context: string;
   dependsOn: string[];
+  /** Absent unless passed. */
+  risk?: string;
   scope: string | null;
   dryRun: boolean;
   help: boolean;
@@ -57,6 +60,8 @@ export function buildAddEmergentPlan(scope: string, args: AddEmergentArgs): { sp
   }
 
   const id = nextEmergentId(sprint.activeSprint, allIds);
+  const risk = parseTaskRisk(args.risk, 'risk');
+  if (risk && !isProcessV2(sprint.activeSprint)) throw new KyroCoreError('INVALID_INPUT', '--risk applies only to a process-2 sprint.', 'This sprint keeps 7.x rules, where every task is reviewed.');
   const task: Task = {
     id,
     title: args.title.trim(),
@@ -69,6 +74,7 @@ export function buildAddEmergentPlan(scope: string, args: AddEmergentArgs): { sp
     status: 'pending',
     evidence: null,
     verdict: null,
+    ...(risk ? { risk } : {}),
   };
 
   const nextSprint = withAddedEmergentTask(sprint, task);
@@ -132,6 +138,7 @@ const ADD_EMERGENT_FLAGS: readonly FlagSpec<AddEmergentArgs>[] = [
   emergentOption('--file', (a, v) => { a.files.push(v); }),
   emergentOption('--context', (a, v) => { a.context = v; }),
   emergentOption('--depends-on', (a, v) => { a.dependsOn.push(v); }),
+  emergentOption('--risk', (a, v) => { a.risk = v; }),
 ];
 
 function parseAddEmergentArgs(rawArgs: string[]): AddEmergentArgs {
@@ -142,7 +149,7 @@ function parseAddEmergentArgs(rawArgs: string[]): AddEmergentArgs {
 }
 
 function printAddEmergentHelp(): void {
-  console.log(`Usage: kyro add-emergent --title <text> --description <text> --acceptance <text> [--acceptance <text> ...] [--file <path> ...] [--context <text>] [--depends-on <id> ...] [--kyro-scope <scope>] [--dry-run]
+  console.log(`Usage: kyro add-emergent --title <text> --description <text> --acceptance <text> [--acceptance <text> ...] [--file <path> ...] [--context <text>] [--depends-on <id> ...] [--risk high] [--kyro-scope <scope>] [--dry-run]
 
 Appends a new task to activeSprint.emergentTasks[] through the Kyro tool (no hand-edit of sprint.json), for required work discovered mid-sprint that blocks the sprint objective. The new task gets a fresh id (E1, E2, ...), status pending, evidence: null, verdict: null — record-evidence and review then operate on it like any other task. Requires an active sprint (NO_ACTIVE_SPRINT otherwise). Each --depends-on must reference an existing task id in the sprint (TASK_NOT_FOUND otherwise).`);
 }

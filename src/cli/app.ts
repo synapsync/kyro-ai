@@ -134,6 +134,11 @@ export async function runCli(): Promise<void> {
     return;
   }
 
+  if (command === 'verify') {
+    await (require('./commands/verify') as typeof import('./commands/verify')).runVerifyCommand(args);
+    return;
+  }
+
   if (command === 'status') {
     (require('./commands/status') as typeof import('./commands/status')).runStatusCommand(args);
     return;

@@ -2,7 +2,7 @@
 
 Kyro is a portable sprint workflow kit for AI coding agents (**kyro-ai**, `sprint.json` schema v4). It installs a global runtime and tiny command skills; each project keeps state under `.agents/kyro/`.
 
-> New here? The [README](../README.md) is the client-facing tour. This page is the slightly deeper first-run guide.
+> New here? The [README](../README.md) is the client-facing tour. This page is the slightly deeper first-run guide. Coming from 7.1? Read [Moving from 7.1 to 8.0](migrating-to-8.md).
 
 ## Prerequisites
 
@@ -139,7 +139,7 @@ Kyro routes progressively:
 2. resolve or create scope
 3. read the scope's lean pack / `sprint.json` if present
 4. route on `sprint.json.handoff.nextAction` and load only the required mode: INIT, clarify, plan, execute, review, close, done, or recover
-5. record task evidence and status through **tool-owned CLI verbs** (`record-evidence` for every ready task first, then `review` in dependency order for the checker verdicts — **no hand-editing** of `sprint.json`), then close via `close-sprint`
+5. record task evidence and status through **tool-owned CLI verbs** (`verify` or `record-evidence` per task, `review` only for high-risk ones, one final review with `record-qa`; sprints without `process` review every task in dependency order — **no hand-editing** of `sprint.json`), then close via `close-sprint`
 
 ## Delegated execution (optional)
 
@@ -239,8 +239,8 @@ Execute T1.1 with delegate implementer.
 1. context-pack --task T1.1
 2. Spawn delegate per delegates/implementer.md (one task, one delegate)
 3. Delegate returns status JSON only
-4. You: record-evidence T1.1 (no --yes), then follow the new route. Review starts once no task is
-   ready: review <task> --verdict pass|fail --yes, in dependency order
+4. You: record-evidence T1.1 (no --yes), then follow the new route. Only high-risk tasks (every task
+   in a 7.x sprint) take: review <task> --verdict pass|fail --yes
 ```
 
 CLI reminder: `record-evidence` never takes `--yes`; `review` does. Mixing them is a common orchestrator slip.

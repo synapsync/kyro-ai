@@ -32,6 +32,7 @@ export const TOOL_OWNED_VERBS = [
   'scenario',
   'scope',
   'status',
+  'verify',
 ] as const;
 
 export interface CapabilitiesPayload {

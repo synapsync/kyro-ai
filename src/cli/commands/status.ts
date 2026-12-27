@@ -4,14 +4,16 @@ import { formatScopeAuthor } from '../core/actor';
 import { resolveScope as resolveKyroScope } from '../core/scope-resolution';
 import { unregisteredScopeFolders } from '../core/scopes';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, deriveScopeStatus, executionByTaskId, isTaskVerifiedComplete, taskExecutionInfo } from '../core/status';
+import { describeProof, localEvidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
+import { brokenFoundationIds, isProcessV2, isSatisfiedForFinalReview } from '../core/process';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
-import { KyroCoreError } from '../core/errors';
+import { foldDeep, KyroCoreError, oneLine } from '../core/errors';
 import { flag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
 import { deriveScopeVerificationState } from '../remediation/plan';
 import { detectProjectStateBootstrapNeed, readProjectState } from '../state';
 import { ADR_STATUS } from '../types';
-import type { ActiveSprint, AdrRecord, AdrStatus, Debt, HandoffBlocker, QaEvaluation, ScopeAuthor, ScopeRetirement, ScopeVerification, SprintFile, Task, TaskExecutionInfo, TaskStatus } from '../types';
+import type { EvidenceProof, ActiveSprint, AdrRecord, AdrStatus, Debt, HandoffBlocker, QaEvaluation, ScopeAuthor, ScopeRetirement, ScopeVerification, SprintFile, Task, TaskExecutionInfo, TaskStatus } from '../types';
 
 const STATUS_MODE = {
   BRIEF: 'brief',
@@ -92,6 +94,8 @@ interface BriefStatusReport {
   qa: QaEvaluation | null;
   openDebtCount: number;
   pendingReviewCount: number;
+  /** Proof behind each task's evidence: executed by Kyro, or only reported. */
+  evidence: EvidenceProof[];
   /** Present when project layers/monolito are missing or disk scopes are unregistered (D7a). */
   bootstrapRemedy: string | null;
   /** Named scope verification state (T2.1/ADR-0002), or null when no close checkpoint exists to derive from. */
@@ -133,6 +137,8 @@ interface TaskSummary {
   done: number;
   /** Verified completion: done + pass and never a disposition. */
   verified: number;
+  /** Process 2 only: evidence recorded, still to be judged by the final review. Not verified. */
+  forFinalReview?: number;
   /** Unfinished tasks carrying a typed disposition, by kind. */
   dispositions: DispositionSummary;
 }
@@ -166,20 +172,20 @@ export function runStatusCommand(args: string[]): void {
   if (options.mode === STATUS_MODE.DEBT) {
     const report = buildDebtStatusReport(scope, sprint);
     if (options.json) console.log(JSON.stringify(report, null, 2));
-    else printDebtStatus(report);
+    else printDebtStatus(foldDeep(report));
     return;
   }
 
   if (options.mode === STATUS_MODE.FULL) {
     const report = buildFullStatusReport(scope, sprint);
     if (options.json) console.log(JSON.stringify(report, null, 2));
-    else printFullStatus(report);
+    else printFullStatus(foldDeep(report));
     return;
   }
 
   const report = buildBriefStatusReport(scope, sprint);
   if (options.json) console.log(JSON.stringify(report, null, 2));
-  else printBriefStatus(report);
+  else printBriefStatus(foldDeep(report));
 }
 
 interface StatusParseState extends StatusCommandOptions { explicitMode: boolean }
@@ -262,6 +268,7 @@ function buildBriefStatusReport(scope: string, sprint: SprintFile): BriefStatusR
     qa,
     openDebtCount: countOpenDebt(sprint.debt),
     pendingReviewCount: reviewDebt.length,
+    evidence: collectSprintTasks(activeSprint).map(localEvidenceProof).filter((proof): proof is EvidenceProof => proof !== null),
     bootstrapRemedy: resolveBootstrapRemedy(),
     verification: deriveScopeVerificationState(scope),
   };
@@ -335,7 +342,8 @@ function collectReviewDebt(sprint: SprintFile): ReviewDebtItem[] {
   if (!activeSprint) return [];
   const items: ReviewDebtItem[] = [];
   const needsReview = (task: Task): boolean => task.status === 'done'
-    && (asTaskVerdict(task.verdict)?.result !== 'pass' || hasStaleReview(sprint, task));
+    && (asTaskVerdict(task.verdict)?.result !== 'pass' || hasStaleReview(sprint, task))
+    && !isSatisfiedForFinalReview(activeSprint, task);
   for (const phase of activeSprint.phases) {
     for (const task of phase.tasks) {
       if (needsReview(task)) {
@@ -358,6 +366,7 @@ function collectSprintTasks(activeSprint: ActiveSprint | null): Task[] {
 
 function countTasksByStatus(tasks: Task[], sprint: SprintFile): TaskSummary {
   const dispositions: DispositionSummary = { deferred: 0, blocked: 0, superseded: 0, cancelled: 0 };
+  const broken = sprint.activeSprint ? brokenFoundationIds(sprint.activeSprint) : new Set<string>();
   for (const task of tasks) {
     if (task.disposition) dispositions[task.disposition.kind] += 1;
   }
@@ -368,6 +377,9 @@ function countTasksByStatus(tasks: Task[], sprint: SprintFile): TaskSummary {
     blocked: tasks.filter((task) => task.status === 'blocked').length,
     done: tasks.filter((task) => task.status === 'done').length,
     verified: tasks.filter((task) => isTaskVerifiedComplete(task) && !hasStaleReview(sprint, task)).length,
+    ...(isProcessV2(sprint.activeSprint)
+      ? { forFinalReview: tasks.filter((task) => isSatisfiedForFinalReview(sprint.activeSprint, task) && !broken.has(task.id)).length }
+      : {}),
     dispositions,
   };
 }
@@ -394,6 +406,13 @@ function recentAdrs(adrs: AdrRecord[]): RecentAdr[] {
     .map((adr) => ({ id: adr.id, title: adr.title, status: adr.status, date: adr.date }));
 }
 
+/** A blocker is a string or a structured record; the stored remedy names the source checkout's CLI. */
+function describeBlocker(blocker: string | HandoffBlocker): string {
+  if (typeof blocker === 'string') return blocker;
+  const remedy = blocker.remedyCommand?.replace(/^node dist\/cli\.js /, 'kyro ');
+  return oneLine(`${blocker.reason} [${blocker.code}]${remedy ? ` Remedy: ${remedy}` : ''}`);
+}
+
 function printBriefStatus(report: BriefStatusReport): void {
   console.log(`Scope: ${report.scope} (${report.status})`);
   console.log(`Objective: ${report.objective}`);
@@ -414,10 +433,11 @@ function printBriefStatus(report: BriefStatusReport): void {
   console.log(`Open debt: ${report.openDebtCount}`);
   if (report.completion?.debtAcceptance) console.log(`Accepted pending debt at completion: ${report.completion.debtAcceptance.items.map((item) => item.id).join(', ') || 'none'} — ${report.completion.debtAcceptance.reason}`);
   console.log(`Pending review: ${report.pendingReviewCount}`);
+  if (report.evidence.length) console.log(`Evidence: ${report.evidence.map(describeProof).join(', ')}`);
   if (report.execution.readyTaskIds.length) console.log(`Ready tasks: ${report.execution.readyTaskIds.join(', ')}`);
   if (report.execution.blockedTasks.length) console.log(`Blocked tasks: ${report.execution.blockedTasks.map((item) => `${item.taskId}${item.blockedByTaskIds.length ? ` ← ${item.blockedByTaskIds.join(', ')}` : ''}`).join(' | ')}`);
   if (report.verification) console.log(`Verification: ${report.verification.state} — ${report.verification.detail}`);
-  if (report.blockers.length > 0) console.log(`Blockers: ${report.blockers.join(' | ')}`);
+  if (report.blockers.length > 0) console.log(`Blockers: ${report.blockers.map(describeBlocker).join(' | ')}`);
   if (report.bootstrapRemedy) console.log(`Bootstrap: ${report.bootstrapRemedy}`);
 }
 
@@ -432,7 +452,7 @@ function printFullStatus(report: FullStatusReport): void {
       console.log(`- ${phase.id}: ${phase.title} (${phase.status}) — ${phase.doneTasks}/${phase.totalTasks} done, ${phase.blockedTasks} blocked`);
     }
   }
-  console.log(`\nTasks: pending=${report.taskSummary.pending}, in_progress=${report.taskSummary.inProgress}, blocked=${report.taskSummary.blocked}, done=${report.taskSummary.done}, verified=${report.taskSummary.verified}`);
+  console.log(`\nTasks: pending=${report.taskSummary.pending}, in_progress=${report.taskSummary.inProgress}, blocked=${report.taskSummary.blocked}, done=${report.taskSummary.done}, verified=${report.taskSummary.verified}${report.taskSummary.forFinalReview === undefined ? '' : `, for_final_review=${report.taskSummary.forFinalReview}`}`);
   const disposition = report.taskSummary.dispositions;
   const disposedCount = disposition.deferred + disposition.blocked + disposition.superseded + disposition.cancelled;
   if (disposedCount > 0) {

@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { asSevenX } from './lib/legacy-sprint.mjs';
 
 const repo = resolve(fileURLToPath(import.meta.url), '../..');
 const cli = resolve(repo, 'dist/cli.js');
@@ -223,6 +224,7 @@ try {
     ]) {
       const result = runIn(root, args);
       if (result.status !== 0) throw new Error(`${args[0]} failed: ${result.stdout}${result.stderr}`);
+      if (args[0] === 'plan') asSevenX(root, 'demo');
     }
     // Commit the planned state so the close commit only carries close-written changes.
     gitIn(root, 'add', '-A');
@@ -335,7 +337,10 @@ try {
     ['plan', '--from', join(plainClose, '.home', 'sprint-1.json'), '--kyro-scope', 'demo'],
     ['record-evidence', 'T1.1', '--kyro-scope', 'demo', '--summary', 'Done.', '--validation', 'manual: ok'],
     ['review', 'T1.1', '--kyro-scope', 'demo', '--verdict', 'pass', '--yes'],
-  ]) runIn(plainClose, args);
+  ]) {
+    runIn(plainClose, args);
+    if (args[0] === 'plan') asSevenX(plainClose, 'demo');
+  }
   const plainRun = runIn(plainClose, ['close-sprint', '--kyro-scope', 'demo', '--yes', '--json']);
   check('advisory: no git data means no advisory', plainRun.status === 0 && !(jsonData(plainRun)?.warnings ?? []).some(isAdvisory) && jsonData(plainRun)?.git?.recorded === false, plainRun.stdout.slice(0, 500));
 
@@ -367,6 +372,7 @@ try {
   ]) {
     const result = runIn(monoApp, args);
     if (result.status !== 0) throw new Error(`${args[0]} failed in monorepo: ${result.stdout}${result.stderr}`);
+    if (args[0] === 'plan') asSevenX(monoApp, 'demo');
   }
   gitIn(monoRoot, 'add', '-A');
   gitIn(monoRoot, 'commit', '-q', '-m', 'planned app');

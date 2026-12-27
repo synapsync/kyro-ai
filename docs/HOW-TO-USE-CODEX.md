@@ -50,7 +50,9 @@ Changes to `sprint.json` go through Kyro's tool-owned CLI verbs — they run ide
 
 - `kyro plan --from <file> --kyro-scope <scope>` — bootstrap a scope (init mode) or materialize the next sprint (sprint mode)
 - `kyro record-evidence <task> --kyro-scope <scope> ...` — record maker evidence on a task
-- `kyro review <task> --kyro-scope <scope> --verdict pass|fail` — record the checker verdict
+- `kyro verify <task> --kyro-scope <scope>` — run the approved checks and record executed evidence
+- `kyro review <task> --kyro-scope <scope> --verdict pass|fail` — record the checker verdict (7.x sprints and high-risk tasks)
+- `kyro record-qa --kyro-scope <scope> ...` — record the one final review of a sprint
 - `kyro debt add|start|resolve|defer|escalate` — track technical debt
 - `kyro add-emergent --title <t> --description <d> --acceptance <a>` — add a task discovered mid-sprint
 

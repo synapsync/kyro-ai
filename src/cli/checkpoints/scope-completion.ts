@@ -88,6 +88,11 @@ function prepareFreshCompletion(request: ScopeCompletionRequest, sprint: SprintF
   return { reconciliation, planDigest, acceptedDebt: request.acceptOpenDebt ? sprint.debt.filter((item) => item.status === 'open' || item.status === 'in_progress') : [] };
 }
 
+export function isAbandonedWork(sprint: SprintFile): boolean {
+  const last = sprint.ledger.at(-1)?.outcome;
+  return last === 'abandoned' || last === 'aborted';
+}
+
 function normalizeCompletionSummary(raw: string | null | undefined): string | null {
   if (raw == null) return null;
   const trimmed = raw.trim();
@@ -227,6 +232,7 @@ export function applyScopeCompletion(
       completedAt,
       by: process.env.KYRO_ACTOR ?? 'maker',
       ...(normalizedSummary ? { summary: normalizedSummary } : {}),
+      ...(isAbandonedWork(sprint) ? { closedAs: 'abandoned' as const } : {}),
       requestDigest,
       beforeEntryDigest,
       beforeStateDigest: remediationStateDigest(sprint),

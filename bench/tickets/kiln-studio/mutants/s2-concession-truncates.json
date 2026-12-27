@@ -1,0 +1,3 @@
+{
+ "src/services/pricing.js": "'use strict';\nconst { divideHalfUp } = require('../core/money.js');\nconst { cubicCm } = require('../core/volume.js');\n\n/** Current price per litre for a firing type, in cents. */\nconst rateFor = (data, type) => data.settings.rates[type];\n\nconst discountOf = member => member?.discountPercent ?? 0;\n\n/** Price of firing one piece for a member (or for nobody). See docs/pricing.md. */\nfunction priceFor(data, piece, type, member) {\n  const amount = divideHalfUp(cubicCm(piece) * rateFor(data, type), 1000);\n  const reduced = Math.floor(amount * (100 - discountOf(member)) / 100);\n  return Math.max(reduced, data.settings.minimumCents);\n}\n\nmodule.exports = { rateFor, discountOf, priceFor };\n"
+}

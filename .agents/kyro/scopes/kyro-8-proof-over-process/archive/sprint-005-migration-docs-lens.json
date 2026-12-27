@@ -1,0 +1,150 @@
+{
+  "n": 5,
+  "slug": "migration-docs-lens",
+  "title": "Migration, docs and Kyro Lens",
+  "objective": "Users and teams can move from 7.x to 8.0 knowing what changes, and Kyro Lens shows the new records truthfully.",
+  "status": "complete",
+  "phases": [
+    {
+      "id": "P1",
+      "title": "Users, teams and Lens",
+      "objective": "Explain the change and display it.",
+      "status": "done",
+      "tasks": [
+        {
+          "id": "T5.1",
+          "title": "Migration notes, docs and team floor",
+          "description": "Write the 7.x to 8.0 migration guide and changelog, align the docs with the shipped behaviour, warn teams that share a scope with older runtimes, and fix the human status output found while reviewing.",
+          "files_to_touch": [
+            "CHANGELOG.md",
+            "README.md",
+            "docs/",
+            "src/cli/commands/doctor.ts",
+            "src/cli/commands/plan.ts",
+            "src/cli/commands/status.ts",
+            "src/cli/core/",
+            "scripts/check-process-v2.mjs",
+            "scripts/check-levels.mjs"
+          ],
+          "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, law L6, decision D9, section WS5. No version bump and no release: the changelog entry stays unreleased. Performance claims are not allowed; only measured results with their limits. Known defects to fix here: status text prints Blockers: [object Object]; a scope whose only task is disposed routes to await_scope_completion while its sprint is still active.",
+          "acceptance_criteria": [
+            "A migration guide covers what changes for new sprints, what stays for 7.x sprints in progress, validation.json v2 with trust, the levels, CI, and how to go back",
+            "Every command and flag shown in the docs exists and every documented example is accepted by the CLI, proven by a check",
+            "The docs state what executed proof, trust, waivers and receipts do not guarantee",
+            "A scope with a process v2 sprint and no sufficient team.minPackageVersion produces an advisory with the exact fix, and a sufficient one does not",
+            "Human status output shows readable blockers, and a sprint with only disposed tasks routes to its close",
+            "Focused checks and the docs checks pass"
+          ],
+          "depends_on": [],
+          "scenario_refs": [
+            "S20"
+          ],
+          "status": "done",
+          "evidence": {
+            "summary": "Migration guide, changelog, docs aligned with 8.0, advisory for teams on older runtimes, readable blockers. Unknown quick and adapters subcommands are refused.",
+            "validation": [
+              "node scripts/check-docs-examples.mjs: exit 0",
+              "npm run check on 535c840: 85 of 85 steps passed (run by the orchestrator)"
+            ],
+            "files_changed": [
+              "docs/migrating-to-8.md",
+              "README.md",
+              "CHANGELOG.md",
+              "scripts/check-docs-examples.mjs",
+              "src/cli/commands/quick.ts",
+              "src/cli/commands/adapters.ts",
+              "src/cli/commands/close-sprint.ts"
+            ],
+            "notes": "7.1.0 reports a scope completed as abandoned under 8.0 as diverged; documented, not fixed. Windows and Node 18 not run.",
+            "by": "claude-sonnet-5-6 (maker)",
+            "recordedAt": "2026-12-27T09:10:53.380Z"
+          },
+          "verdict": {
+            "result": "pass",
+            "checked_criteria": [
+              "A migration guide covers what changes for new sprints, what stays for 7.x sprints in progress, validation.json v2 with trust, the levels, CI, and how to go back",
+              "Every command and flag shown in the docs exists and every documented example is accepted by the CLI, proven by a check",
+              "The docs state what executed proof, trust, waivers and receipts do not guarantee",
+              "A scope with a process v2 sprint and no sufficient team.minPackageVersion produces an advisory with the exact fix, and a sufficient one does not",
+              "Human status output shows readable blockers, and a sprint with only disposed tasks routes to its close",
+              "Focused checks and the docs checks pass"
+            ],
+            "findings": [],
+            "by": "claude-sonnet-5-6 (independent review: failed first); claude-opus-5-6 replayed the blocking failures after the fixes",
+            "reviewedAt": "2026-12-27T09:10:53.601Z",
+            "requestDigest": "3fe4c14243e0ac3b0052fa549b214cf25304e0e2d5d70af6829f8f16d4df0341",
+            "reviewedMaterialDigest": "718091a0bb00a44e841010b384fd4c9f47076345dd13842acd96282b190a1068"
+          }
+        },
+        {
+          "id": "T5.2",
+          "title": "Kyro Lens reads and shows Kyro 8",
+          "description": "In the Kyro Lens repository, on a separate branch and worktree: show level, executed or reported proof, final review results per criterion, waivers and abandoned completions, and keep 7.x scopes as they are.",
+          "files_to_touch": [
+            "kyro-lens: src/",
+            "kyro-lens: api/",
+            "kyro-lens: docs/",
+            "kyro-lens: CHANGELOG.md"
+          ],
+          "context": "Plan: law L1, decision D10, section WS5. Repository ../kyro-lens, which has uncommitted work of the owner on develop: do not touch that checkout. Lens has its own project rules and design documents. The format source is this repository's src/cli/types and schemas. No release and no push without approval.",
+          "acceptance_criteria": [
+            "Lens reads 7.x and 8.0 fixtures produced by the real CLI, live and closed",
+            "A done process v2 task without a verdict is not shown as pending review, nor as approved",
+            "Proof is shown as executed or reported; a waived review is never shown as approved",
+            "The final review shows each criterion with its result and reference, and who reviewed, independent or same session",
+            "An unknown process version is shown as unsupported instead of being guessed",
+            "The Lens typecheck, tests and build pass"
+          ],
+          "depends_on": [],
+          "scenario_refs": [
+            "S21"
+          ],
+          "status": "done",
+          "evidence": {
+            "summary": "Kyro Lens reads and shows Kyro 8 sprints; 7.x output is unchanged. Local branch feat/kyro-8 at b1f74f2 in a private clone, not published.",
+            "validation": [
+              "Lens on a copy of b1f74f2: tsc -b exit 0; vitest 1437 passed, 2 skipped (run by the orchestrator)",
+              "Lens npm run build: exit 0 (maker's run)",
+              "7.x output compared with a24eb00: identical (run by the orchestrator)"
+            ],
+            "files_changed": [
+              "kyro-lens: src/domain/process.ts",
+              "kyro-lens: src/components/kyro/process.tsx",
+              "kyro-lens: src/data/parse.ts"
+            ],
+            "notes": "Not looked at in a browser. Task and sprint titles still show invisible characters raw, as in 7.x.",
+            "by": "claude-sonnet-5-6 (maker)",
+            "recordedAt": "2026-12-27T09:10:53.493Z"
+          },
+          "verdict": {
+            "result": "pass",
+            "checked_criteria": [
+              "Lens reads 7.x and 8.0 fixtures produced by the real CLI, live and closed",
+              "A done process v2 task without a verdict is not shown as pending review, nor as approved",
+              "Proof is shown as executed or reported; a waived review is never shown as approved",
+              "The final review shows each criterion with its result and reference, and who reviewed, independent or same session",
+              "An unknown process version is shown as unsupported instead of being guessed",
+              "The Lens typecheck, tests and build pass"
+            ],
+            "findings": [],
+            "by": "claude-sonnet-5-6 (independent review: failed first); claude-opus-5-6 replayed the blocking failures after the fixes",
+            "reviewedAt": "2026-12-27T09:10:53.791Z",
+            "requestDigest": "b4b6bae0b0fbf4eb1603fcb8e0d0632d77563359347279bbae5a2c0d197743dc",
+            "reviewedMaterialDigest": "2cf8f10ee89c6bd28cbb3d78c9dfb5ed36ada63b26b4316f48e2ee40cedc9ee6"
+          }
+        }
+      ]
+    }
+  ],
+  "emergentTasks": [],
+  "definitionOfDone": [
+    "All tasks done with evidence and an independent verdict",
+    "One independent review of the whole sprint",
+    "npm run check passes once at integration",
+    "Lens typecheck, tests and build pass"
+  ],
+  "git": {
+    "branch": "feat/kyro-8-proof-over-process",
+    "startCommit": "23b1d01a9c2eef9368c95a8bbe1ba6193c04ce4a"
+  }
+}

@@ -1,0 +1,3 @@
+{
+  "coverage.cjs": "const { clock, minute } = require('./clock.cjs');\nconst { findDesk } = require('./rota.cjs');\n\nfunction coverage(shifts, day, start, end) {\n  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];\n  const relevant = shifts.filter(s => s.day === day || days.indexOf(s.day) === days.indexOf(day) - 1);\n  const blocks = [];\n  for (let at = minute(start); at < minute(end); at++) {\n    const desk = findDesk(relevant, day, clock(at));\n    const previous = blocks.at(-1);\n    if (previous?.desk === desk) previous.end = clock(at + 1);\n    else blocks.push({ start: clock(at), end: clock(at + 1), desk });\n  }\n  return blocks;\n}\n\nmodule.exports = { coverage };\n"
+}

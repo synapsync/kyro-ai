@@ -1,3 +1,4 @@
+import type { EvidenceProof, EvidenceProofKind } from './checks';
 import type { AdrStatus } from './vocabularies';
 import type {
   AdrLinks,
@@ -35,6 +36,8 @@ export interface NextTaskReview {
   status: TaskStatus;
   hasPassVerdict: boolean;
   checkerFindings: string[];
+  /** Process 2: why a failed review reopened the task. */
+  reviewFindings?: string[];
 }
 
 /** Copy-paste CLI recipe for the current handoff (context-pack agent UX). */
@@ -68,7 +71,8 @@ export interface ValidationTaskRule {
 
 /** Optional project-owned validation map (`.agents/kyro/validation.json`). */
 export interface ValidationMap {
-  validationVersion: 1;
+  /** 2: the commands shown here are rendered from the declared checks (see types/checks). */
+  validationVersion: 1 | 2;
   task: ValidationTaskRule[];
   fallback: string[];
   /** Required at every sprint close, respected verbatim. */
@@ -126,6 +130,12 @@ export interface CloseValidationStampView {
   note: string | null;
   changedFilesSinceStamp: string[];
   reason: string | null;
+  /** Recorded without a verifiable code tree (process 2); `status` is then `unavailable`. */
+  treeless?: true;
+  /** `executed` only for a stamp written by `kyro verify --final`; absent without a readable stamp. */
+  proof?: EvidenceProofKind;
+  /** The executed receipts have no record in this machine's ledger. */
+  notRunHere?: true;
 }
 
 /**
@@ -149,6 +159,8 @@ export interface ContextPackValidation {
 }
 
 export interface ContextPackOutput {
+  /** Present when a listed task has evidence: executed by Kyro, or only reported. */
+  evidence?: EvidenceProof[];
   schemaVersion: 4;
   packMode: ContextPackMode;
   verbosity: PackVerbosity;
@@ -183,7 +195,11 @@ export interface ContextPackOutput {
   execution: ContextPackExecutionSummary;
   /** Computed state of the selected task, if task pack mode is active. */
   taskExecution: TaskExecutionInfo | null;
+  /** Absent for a 7.x sprint. */
+  process?: 2;
   reviewPending: string[];
+  /** Process 2, scope packs of a closable sprint: what the one final review must answer. */
+  finalReview?: { target: string; startCommit: string | null; reviewer: string[]; results: string; tasks: Array<Record<string, unknown>> };
   nextTaskReview: NextTaskReview | null;
   conventions: ContextPackConvention[];
   adrs: ContextPackAdr[];

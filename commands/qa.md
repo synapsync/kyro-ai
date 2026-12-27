@@ -5,7 +5,7 @@ argument-hint: [scope-name]
 
 # /kyro:qa — Certification
 
-This command is **independent of the forge cycle** — use it anytime to validate that work meets its contract.
+This command is **independent of the forge cycle**: use it anytime.
 
 ## Startup
 
@@ -26,9 +26,9 @@ Check `validation.closeStamp` before running any test:
 
 ## Output
 
-One verdict — **APPROVED**, **APPROVED WITH NOTES**, **CHANGES REQUIRED** or **REJECTED** — plus the skill's report sections. Only `record-qa` persists it; it never replaces the binary `pass`/`fail` task verdicts of `/kyro:forge`.
+One verdict — **APPROVED**, **APPROVED WITH NOTES**, **CHANGES REQUIRED** or **REJECTED** — plus the skill's report sections. Only `record-qa` persists it; it never replaces 7.x `pass`/`fail` task verdicts. With `process: 2` it is the one final review.
 
-Always emit the complete `# QA Certification: <scope>` report first. When `/kyro:qa` was invoked from an active `/kyro:forge` session (`qa_or_close`), do NOT stop after printing that report: immediately continue `qa-or-close.md` — record the verdict with `record-qa` first, then on APPROVED or APPROVED WITH NOTES ask the user to confirm before closing via `close-sprint.md`; on CHANGES REQUIRED or REJECTED, materialize corrective tasks. Standalone, print the record command and ask before running it.
+Always emit the complete `# QA Certification: <scope>` report first. When `/kyro:qa` was invoked from an active `/kyro:forge` session (`qa_or_close`), do NOT stop after printing that report: immediately continue `process-2.md` (process 2) or `qa-or-close.md` (7.x): record with `record-qa`, then follow that mode for closing and corrections. Standalone, print the record command and ask before running it.
 
 ## Rules
 

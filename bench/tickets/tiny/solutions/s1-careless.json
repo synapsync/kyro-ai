@@ -1,0 +1,3 @@
+{
+  "counter.cjs": "module.exports = (value, amount = 1) => value + amount;\n"
+}

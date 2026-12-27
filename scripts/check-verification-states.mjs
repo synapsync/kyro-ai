@@ -17,6 +17,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asSevenX } from './lib/legacy-sprint.mjs';
 
 const repo = resolve(fileURLToPath(import.meta.url), '../..');
 const cli = process.env.KYRO_CLI_UNDER_TEST
@@ -702,7 +703,9 @@ function startNextSprint(root, n = 2) {
     }],
     definitionOfDone: ['The follow-up task is done.'],
   });
-  return run(root, ['plan', '--from', 'sprint-plan.json', '--kyro-scope', SCOPE]);
+  const planned = run(root, ['plan', '--from', 'sprint-plan.json', '--kyro-scope', SCOPE]);
+  if (planned.status === 0) asSevenX(root, SCOPE);
+  return planned;
 }
 
 function finishNextSprint(root, n) {

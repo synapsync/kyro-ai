@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asSevenX } from './lib/legacy-sprint.mjs';
 
 const repo = resolve(fileURLToPath(import.meta.url), '../..');
 const cli = resolve(repo, 'dist/cli.js');
@@ -725,6 +726,7 @@ function initScope(root, scope = 'demo-scope') {
     assert(sprintResult.status === 0, `sprint 1 plan should succeed: ${sprintResult.stdout}${sprintResult.stderr}`);
 
     // Disposition the only task so the close is a truthful partial close.
+    asSevenX(root, 'demo-scope');
     const sprint = readSprint(root, 'demo-scope');
     sprint.activeSprint.phases[0].tasks[0].disposition = {
       kind: 'cancelled',

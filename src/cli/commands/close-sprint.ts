@@ -1,3 +1,4 @@
+import { sha256 } from '../core/digest';
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
@@ -8,7 +9,7 @@ import { buildManualCommand, commitCloseArtifacts, type CloseCommitResult } from
 import { compareSemverLike } from './doctor';
 import { resolveScope as resolveKyroScope } from '../core/scope-resolution';
 import { collectFindings } from '../core/analysis';
-import { KyroCoreError } from '../core/errors';
+import { foldDeep, KyroCoreError } from '../core/errors';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import {
   collectSprintTasks,
@@ -17,6 +18,8 @@ import {
   isTaskVerifiedComplete,
   undisposedCloseTasks,
 } from '../core/status';
+import { isProcessV2, isTaskComplete } from '../core/process';
+import { assertFinalReview, assertFinalVerification, describeCloseProof, renderCloseProof } from '../core/close-gate';
 import { isInteractiveTerminal } from '../core/tty';
 import { evaluateGuard } from '../core/policy';
 import { emitBlockedReason, emitGateApproved, emitToolCommandRun, emitTraceEvent, normalizeTraceCloseOutcome, traceSnapshotId } from '../core/trace';
@@ -34,11 +37,12 @@ import {
   readSprintCloseCheckpoint,
   type SprintCloseTransaction,
 } from '../checkpoints/sprint-close';
-import type { ActiveSprint, OperationPlan, SprintCloseCheckpointV1, SprintCloseInputs, SprintFile, SprintGitEnd, Task } from '../types';
+import type { ActiveSprint, CloseVerification, OperationPlan, SprintCloseCheckpointV1, CloseReportedVerification, SprintCloseInputs, SprintFile, SprintGitEnd, Task } from '../types';
 import { SPRINT_CLOSE_OUTCOME } from '../types';
 import { captureSprintGitEnd, describeMissingGitCapture } from '../core/git-capture';
 import { captureContentTreeDigest, evaluateSprintQa } from '../core/qa-state';
-import { discardCloseValidationStamp, inspectCloseValidationStamp } from '../core/close-validation';
+import { evidenceProof } from '../core/evidence-proof';
+import { discardCloseValidationStamp, inspectCloseValidationStamp, readExecutedVerification } from '../core/close-validation';
 import { assertSafeManagedPath, assertSafePathSegment, withStateWriterLock } from '../pipeline/state-writer-lock';
 
 /**
@@ -231,7 +235,8 @@ function printCloseFinalization(finalization: CloseFinalization): void {
   else console.log(`Close commit ${commit.status}: ${commit.reason}${commit.manualCommand ? `\n  Commit manually: ${commit.manualCommand}` : ''}`);
 }
 
-function executeConfirmedClose(scope: string, args: CloseSprintArgs): PostCloseContext {
+/** `quiet` callers report the close themselves. */
+export function executeConfirmedClose(scope: string, args: CloseSprintArgs, quiet = false): PostCloseContext {
   const fresh = buildClosePlan(scope, args);
   const identity = fresh.transaction.checkpoint.identity;
   emitToolCommandRun(scope, 'cli', 'close-sprint', { outcome: fresh.transaction.checkpoint.close.outcome });
@@ -254,8 +259,9 @@ function executeConfirmedClose(scope: string, args: CloseSprintArgs): PostCloseC
     snapshotId: traceSnapshotId(fresh.snapshotPath),
     outcome: normalizeTraceCloseOutcome(fresh.transaction.checkpoint.close.outcome),
   });
-  console.log(`\nSprint ${identity.sprintN} closed. activeSprint cleared; ledger entry, snapshot, and checkpoint recorded.`);
+  if (!quiet) console.log(`\nSprint ${identity.sprintN} closed. activeSprint cleared; ledger entry, snapshot, and checkpoint recorded.`);
   const handoff = written.handoff;
+  if (quiet) return postCloseContext(fresh.transaction, applied.resumed, handoff.nextAction);
   console.log(`Next action: ${handoff.nextAction}.`);
   if (handoff.nextAction === 'plan_sprint') {
     console.log('');
@@ -367,7 +373,7 @@ export function buildClosePlan(
       throw new KyroCoreError(
         'UNDISPOSED_TASKS',
         `Cannot close ${scope}: unfinished task(s) lack a disposition: ${detail}.`,
-        'Record a disposition with kyro record-evidence <task> --disposition deferred|blocked|superseded|cancelled --reason "..." [--target debt:<id>|task:<id>|sprint:<n>], or complete and review the task.',
+        'Record a disposition with kyro record-evidence <task> --disposition deferred|superseded|cancelled --reason "..." [--target debt:<id>|task:<id>|sprint:<n>], or complete and review the task.',
       );
     }
   }
@@ -380,15 +386,22 @@ export function buildClosePlan(
     return closePlanResult(sprint, transactionFromExisting(checkpointPath, existingCheckpoint));
   }
 
+  let verification: CloseVerification | null = null;
+  let reported: CloseReportedVerification | null = null;
   // Only a new non-abandoned close is gated: a retry replays inputs already frozen in its checkpoint.
   if (!ABANDONED_CLOSE_OUTCOMES.has(args.outcome)) {
     assertQaAllowsClose(scope, sprint);
     assertCloseValidationNotStale(scope, active);
+    if (isProcessV2(active)) {
+      reported = assertFinalVerification(scope, active);
+      assertFinalReview(scope, active);
+    }
+    verification = readExecutedVerification(scope, active);
   }
 
   // End of the sprint's git range: read HEAD before any close write and freeze it in the
   // checkpoint inputs. Retries reuse the frozen value (retryCloseInputs) and never re-read HEAD.
-  const closeInputs = buildCloseInputs(active, args, captureSprintGitEnd());
+  const closeInputs = buildCloseInputs(active, args, captureSprintGitEnd(), verification, reported);
 
   const state = readProjectState();
   const projectScopeBefore = state?.scopes.find((entry) => entry.id === scope);
@@ -451,10 +464,13 @@ function assertQaAllowsClose(scope: string, sprint: SprintFile): void {
 function assertCloseValidationNotStale(scope: string, active: ActiveSprint): void {
   const stamp = inspectCloseValidationStamp(scope, active);
   if (stamp.status !== 'stale') return;
+  const refresh = stamp.proof === 'executed'
+    ? `kyro verify --final --kyro-scope ${scope}`
+    : `kyro close-validation --kyro-scope ${scope} --record --command "<cmd>"`;
   throw new KyroCoreError(
     'STALE_CLOSE_VALIDATION',
     `Cannot close ${scope}: files outside .agents/kyro/ changed after close validation was recorded (${stamp.changedFilesSinceStamp.join(', ') || stamp.reason || 'worktree diverged'}).`,
-    `Re-run focused/close validation for the changed files, then update the stamp with: kyro close-validation --kyro-scope ${scope} --record --command "<cmd>"`,
+    `Re-run focused/close validation for the changed files, then update the stamp with: ${refresh}`,
   );
 }
 
@@ -464,7 +480,10 @@ function assertCloseValidationNotStale(scope: string, active: ActiveSprint): voi
  * `Sprint N: undefined`, the failure that hand-rendered narratives produced. The agent supplies
  * only judgment text (learnings, recommendations) via args; structure comes from the snapshot.
  */
-function renderNarrative(sprint: SprintFile, active: ActiveSprint, args: SprintCloseInputs, closedAt: string): string {
+function renderNarrative(recorded: SprintFile, recordedActive: ActiveSprint, recordedArgs: SprintCloseInputs, closedAt: string, labelled = true): string {
+  // Process 2 folds every recorded text; a 7.x narrative must keep re-rendering byte for byte.
+  const processV2 = isProcessV2(recordedActive);
+  const [sprint, active, args] = processV2 ? [foldDeep(recorded), foldDeep(recordedActive), foldDeep(recordedArgs)] : [recorded, recordedActive, recordedArgs];
   const roadmapTitle = sprint.roadmap.sprints.find((s) => s.n === active.n)?.title;
   const title = roadmapTitle ?? active.title ?? active.objective;
   const nextN = active.n + 1;
@@ -532,19 +551,21 @@ function renderNarrative(sprint: SprintFile, active: ActiveSprint, args: SprintC
         lines.push(`**Description**: ${task.description}`);
         lines.push('');
       }
-      lines.push(...renderEvidence(task.evidence));
-      lines.push(`**Verdict**: ${renderVerdict(task.verdict)}`);
+      lines.push(...(labelled ? renderLabelledEvidence(task) : renderEvidence(task.evidence)));
+      lines.push(`**Verdict**: ${processV2 ? renderFinalVerdict(active, task) : renderVerdict(task.verdict)}`);
       lines.push('');
       lines.push('---');
     }
   }
   lines.push('');
 
-  const unfinished = collectSprintTasks(active).filter((task) => !isTaskVerifiedComplete(task));
+  if (isProcessV2(active)) lines.push(...renderCloseProof(active, args));
+
+  const unfinished = collectSprintTasks(active).filter((task) => !isTaskComplete(active, task));
   lines.push('## Unfinished work');
   lines.push('');
   if (unfinished.length === 0) {
-    lines.push('_None — every task is done with a passing verdict._');
+    lines.push(isProcessV2(active) ? '_None — every task is done._' : '_None — every task is done with a passing verdict._');
   } else {
     for (const task of unfinished) {
       const dispositionLine = renderDisposition(task) ?? `${task.status}, no disposition`;
@@ -582,6 +603,22 @@ function renderNarrative(sprint: SprintFile, active: ActiveSprint, args: SprintC
   lines.push('');
 
   return `${lines.join('\n')}`;
+}
+
+/**
+ * L1: the heading says who ran it, from the recorded state alone. Line breaks inside recorded text
+ * are folded so it cannot write a heading of its own.
+ */
+function renderLabelledEvidence(task: Task): string[] {
+  const proof = evidenceProof(task);
+  if (!proof) return renderEvidence(task.evidence);
+  const label = proof.proof === 'executed' ? 'executed by kyro verify, per its recorded receipts' : 'reported, not executed by Kyro';
+  const fold = (value: unknown): unknown => typeof value === 'string' ? value.replace(/[\r\n\u2028\u2029]+/g, ' ')
+    : Array.isArray(value) ? value.map(fold) : value;
+  const raw: unknown = task.evidence;
+  const folded = typeof raw === 'object' && raw !== null ? Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, fold(value)])) : fold(raw);
+  const [heading, ...rest] = renderEvidence(folded);
+  return [heading.replace('**Evidence**', `**Evidence** (${label})`), ...rest];
 }
 
 /** Tolerate evidence as a plain string OR an object { summary, validation, files_changed, notes }. */
@@ -625,6 +662,19 @@ function renderVerdict(verdict: unknown): string {
   return String(verdict);
 }
 
+/** Process 2: readable findings, and that a task failed earlier was repaired and judged again. */
+function renderFinalVerdict(active: ActiveSprint, task: Task): string {
+  const verdict = task.verdict;
+  if (!verdict) return '_No per-task review._';
+  const findings = (verdict.findings ?? []).map((finding) => `${finding.severity}: ${finding.detail}`);
+  const line = renderVerdict({ ...verdict, findings });
+  if (verdict.result !== 'fail' || task.status !== 'done' || task.disposition) return line;
+  const judged = (active.qa?.criteria ?? []).filter((item) => item.taskId === task.id);
+  if (active.qa?.verdict === 'waived') return `${line} (before repair; the repair was not reviewed: the final review was waived)`;
+  if (judged.length === 0) return line;
+  return `${line} (before repair; repaired afterwards and judged by the final review: ${judged.map((item) => item.result).join(', ')})`;
+}
+
 function closePlanResult(sprint: SprintFile, transaction: SprintCloseTransaction): { sprint: SprintFile; plan: OperationPlan[]; snapshotPath: string; checkpointPath: string; transaction: SprintCloseTransaction } {
   const checkpoint = transaction.checkpoint;
   const plan: OperationPlan[] = [
@@ -643,7 +693,10 @@ function transactionFromExisting(checkpointPath: string, checkpoint: SprintClose
   const active = checkpoint.beforeClose.activeSprint;
   if (!active) throw new KyroCoreError('CHECKPOINT_CORRUPT', `Checkpoint ${checkpointPath} has no beforeClose.activeSprint.`);
   const legacySnapshotContent = `${JSON.stringify(active, null, 2)}\n`;
-  const narrativeContent = renderNarrative(checkpoint.beforeClose, active, checkpoint.close, checkpoint.createdAt.slice(0, 10));
+  const render = (labelled: boolean): string => renderNarrative(checkpoint.beforeClose, active, checkpoint.close, checkpoint.createdAt.slice(0, 10), labelled);
+  // A checkpoint written before evidence was labelled must re-render byte for byte; its digest says which it is.
+  const current = render(true);
+  const narrativeContent = sha256(current) === checkpoint.digests.narrative ? current : render(false);
   return { checkpointPath, checkpoint, checkpointContent: `${JSON.stringify(checkpoint, null, 2)}\n`, legacySnapshotContent, narrativeContent };
 }
 
@@ -664,10 +717,12 @@ function retryCloseInputs(checkpoint: SprintCloseCheckpointV1, args: CloseSprint
     learnings: [...args.learnings],
     // Frozen at the first attempt; a retry must not re-read HEAD.
     ...(checkpoint.close.git ? { git: checkpoint.close.git } : {}),
+    ...(checkpoint.close.verification ? { verification: checkpoint.close.verification } : {}),
+    ...(checkpoint.close.reportedVerification ? { reportedVerification: checkpoint.close.reportedVerification } : {}),
   };
 }
 
-function buildCloseInputs(active: ActiveSprint, args: CloseSprintArgs, git: SprintGitEnd | null): SprintCloseInputs {
+function buildCloseInputs(active: ActiveSprint, args: CloseSprintArgs, git: SprintGitEnd | null, verification: CloseVerification | null, reported: CloseReportedVerification | null): SprintCloseInputs {
   return {
     outcome: resolveCloseOutcome(active, args),
     note: args.note,
@@ -675,6 +730,8 @@ function buildCloseInputs(active: ActiveSprint, args: CloseSprintArgs, git: Spri
     recommendations: [...args.recommendations],
     learnings: [...args.learnings],
     ...(git ? { git } : {}),
+    ...(verification ? { verification } : {}),
+    ...(reported ? { reportedVerification: reported } : {}),
   };
 }
 
@@ -690,7 +747,7 @@ function resolveCloseOutcome(active: ActiveSprint, args: CloseSprintArgs): strin
     if (PARTIAL_CLOSE_OUTCOMES.has(requested)) {
       throw new KyroCoreError(
         'INVALID_INPUT',
-        `Cannot close as ${requested}: every task is done with a passing verdict.`,
+        `Cannot close as ${requested}: every task is done${isProcessV2(active) ? '' : ' with a passing verdict'}.`,
         'Omit --outcome or pass --outcome shipped/completed.',
       );
     }
@@ -720,12 +777,19 @@ function renderDisposition(task: Task): string | null {
 }
 
 function printCloseTruthSummary(transaction: SprintCloseTransaction): void {
-  const active = transaction.checkpoint.beforeClose.activeSprint;
+  const recorded = transaction.checkpoint.beforeClose.activeSprint;
   const outcome = transaction.checkpoint.close.outcome;
-  if (!active) return;
+  if (!recorded) return;
+  const active = foldDeep(recorded);
   const disposed = disposedCloseTasks(active);
-  const verified = collectSprintTasks(active).filter((task) => isTaskVerifiedComplete(task)).length;
-  console.log(`\nClose outcome: ${outcome} (${verified} verified complete, ${disposed.length} disposed).`);
+  if (isProcessV2(active)) {
+    const done = collectSprintTasks(active).filter((task) => isTaskComplete(active, task)).length;
+    const proof = describeCloseProof(active, transaction.checkpoint.close);
+    console.log(`\nClose outcome: ${outcome} (${done} done, ${disposed.length} disposed).\nFinal verification: ${proof.verification}\nFinal review: ${proof.review}`);
+  } else {
+    const verified = collectSprintTasks(active).filter((task) => isTaskVerifiedComplete(task)).length;
+    console.log(`\nClose outcome: ${outcome} (${verified} verified complete, ${disposed.length} disposed).`);
+  }
   if (disposed.length === 0) return;
   console.log('Disposed tasks:');
   for (const task of disposed) {

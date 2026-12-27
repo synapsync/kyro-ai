@@ -27,6 +27,10 @@ If the user asked to complete/close the scope (work is done, no more sprints) ra
 
 Task criteria = behavior + a focused check (`validation.task`). Task `acceptance_criteria` must NEVER contain unscoped full-suite runners (`npm test`, `pytest`, `cargo test`, `go test ./...`): name focused test files (`node --test test/<area>.test.mjs`); the full suite (`integration`) goes ONLY in `definitionOfDone`. If `{{KYRO_CLI}} plan` prints `[validation-tier]`, fix the criteria (`plan --update-active`) before executing. Expensive proofs only if the contract requires them or `High risk:` (`../protocols/validation.md`).
 
+## Process 2
+
+`plan` creates one: continue with `process-2.md`. Set `"risk": "high"` only where dependants must wait for its own review (security, data loss, migration).
+
 ## Apply through the CLI
 
 Run `{{KYRO_CLI}} plan --from <file> --kyro-scope {scope}`. `sprint-forge` is a skill, not a Task subagent. The lean input must describe:

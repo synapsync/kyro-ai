@@ -126,7 +126,8 @@ Beyond command-skill routing, Kyro ships tool-owned CLI verbs that mutate scope 
 
 - `kyro plan --from <file> [--kyro-scope <scope>]` — bootstrap a scope's `sprint.json` (init mode) or materialize the next `activeSprint` (sprint mode)
 - `kyro record-evidence <task> --kyro-scope <scope> ...` — record maker evidence on a task
-- `kyro review <task> --kyro-scope <scope> --verdict pass|fail ...` — record a checker verdict
+- `kyro verify <task> --kyro-scope <scope>` — run the approved checks and record executed evidence (8.0.0+)
+- `kyro review <task> --kyro-scope <scope> --verdict pass|fail ...` — record a checker verdict (every task in 7.x sprints; `"risk": "high"` tasks in process 2)
 - `kyro record-qa --kyro-scope <scope> --verdict <verdict> --target <digest> --by <actor>` — record the sprint QA verdict (7.1.0+; after upgrading run `kyro update` so projected skills and the runtime match, and set `team.minPackageVersion` to `7.1.0` for shared scopes, since older runtimes ignore the record)
 - `kyro debt add|start|resolve|defer|escalate` — mutate `sprint.json.debt[]`
 - `kyro add-emergent --title <t> --description <d> --acceptance <a> ...` — append a task discovered mid-sprint
@@ -135,6 +136,8 @@ Beyond command-skill routing, Kyro ships tool-owned CLI verbs that mutate scope 
   a human must approve its exact digest before the separate `--digest <sha256> --yes` apply
 
 See [cli.md](cli.md) for full syntax and [maker-checker.md](maker-checker.md) for the evidence/review contract.
+
+Upgrading to 8.0.0: run `kyro update` so projected skills and the runtime match, then read [Moving from 7.1 to 8.0](migrating-to-8.md). Sprints planned before the upgrade keep their rules.
 
 ## Codex
 

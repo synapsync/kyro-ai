@@ -3,7 +3,9 @@ import { sprintJsonPath } from '../artifacts/paths';
 import { loadScopeSprint, verifyWrittenSprint } from '../artifacts/load-sprint';
 import { collectCheckerFindings, countClarificationMarkers, normalizeCriterion } from '../core/analysis';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, executedDownstreamTaskIds, executionByTaskId, unverifiedDependencyIds } from '../core/status';
-import { KyroCoreError } from '../core/errors';
+import { foldDeep, KyroCoreError } from '../core/errors';
+import { isProcessV2 } from '../core/process';
+import { captureContentTreeDigest } from '../core/qa-state';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } from '../core/flags';
 import { setCliMachineResult } from '../core/cli-envelope';
 import { evaluateGuard, makerCheckerPolicy } from '../core/policy';
@@ -12,7 +14,7 @@ import { emitBlockedReason, emitGateApproved, emitToolCommandRun } from '../core
 import { readProjectState } from '../state';
 import { sha256 } from '../core/digest';
 import { reviewedMaterialDigest as materialDigest } from '../core/review-material';
-import { resolveValidation } from '../core/validation';
+import { loadValidationMap, resolveValidation } from '../core/validation';
 import type { AnalysisFinding, OperationPlan, SprintFile, Task, TaskVerdict, TaskVerdictFinding, TaskVerdictFindingSeverity, TaskVerdictResult, WaivedCriterion } from '../types';
 
 export interface ReviewArgs {
@@ -55,6 +57,9 @@ export interface NextTaskBrief {
   context: string | null;
   acceptanceCriteria: string[];
   scenarios: Array<{ id: string; requirement: string; given: string; when: string; then: string }>;
+  /** Process 2 only. */
+  reviewFindings?: string[];
+  record?: string;
 }
 
 export interface ReviewTransactionResult {
@@ -220,9 +225,13 @@ export function buildNextTaskBrief(sprint: SprintFile): NextTaskBrief | null {
   const scenarioById = new Map((sprint.spec?.scenarios ?? []).map((scenario) => [scenario.id, scenario]));
   const files = task.files_to_touch ?? [];
   const validation = resolveValidation(files);
+  const processV2 = isProcessV2(sprint.activeSprint);
+  const failed = processV2 ? failedFindings(task) : [];
   // validation is first, here and in print order, so a truncated read never drops the test policy.
   return {
     validation: { policy: validation.policy, task: validation.task, uncoveredFiles: validation.uncoveredFiles },
+    ...(failed.length > 0 ? { reviewFindings: failed } : {}),
+    ...(processV2 ? { record: recordCommand(task.id, sprint.scope) } : {}),
     taskId: task.id,
     title: task.title,
     description: task.description,
@@ -236,8 +245,20 @@ export function buildNextTaskBrief(sprint: SprintFile): NextTaskBrief | null {
   };
 }
 
-export function printNextTaskBrief(brief: NextTaskBrief | null): void {
-  if (!brief) return;
+/** Why a failed review reopened the task: criterion, result and the reviewer's reference. */
+export function failedFindings(task: Pick<Task, 'verdict'>): string[] {
+  return task.verdict?.result === 'fail' ? task.verdict.findings.map((finding) => `${finding.severity}: ${finding.detail}`) : [];
+}
+
+function recordCommand(taskId: string, scope: string): string {
+  return loadValidationMap().map?.validationVersion === 2
+    ? `kyro verify ${taskId} --kyro-scope ${scope}`
+    : `kyro record-evidence ${taskId} --kyro-scope ${scope} --summary "..." --validation "<check>"`;
+}
+
+export function printNextTaskBrief(raw: NextTaskBrief | null): void {
+  if (!raw) return;
+  const brief = foldDeep(raw);
   console.log(`Next task (${brief.taskId}: ${brief.title}):`);
   console.log(`  Validation policy: ${brief.validation.policy}`);
   if (brief.validation.task.length) console.log(`  Task validation: ${brief.validation.task.join(' && ')}`);
@@ -245,6 +266,8 @@ export function printNextTaskBrief(brief: NextTaskBrief | null): void {
   console.log(`  Files: ${brief.files.join(', ') || '—'}`);
   if (brief.context) console.log(`  Context: ${brief.context}`);
   console.log(`  Acceptance: ${brief.acceptanceCriteria.join('; ')}`);
+  if (brief.reviewFindings) console.log(`  Failed review: ${brief.reviewFindings.join(' | ')}`);
+  if (brief.record) console.log(`  Record with: ${brief.record}`);
   if (brief.scenarios.length) console.log(`  Scenarios: ${brief.scenarios.map((s) => `${s.id}: Given ${s.given}; When ${s.when}; Then ${s.then}`).join(' | ')}`);
 }
 
@@ -330,6 +353,7 @@ export function buildReviewPlanForSprint(scope: string, sprint: SprintFile, args
     reviewedAt,
     requestDigest,
     reviewedMaterialDigest,
+    ...(args.verdict === 'fail' && isProcessV2(sprint.activeSprint) ? { failedTreeDigest: captureContentTreeDigest() } : {}),
   };
   const nextSprint = withReviewedTask(sprint, located, verdict, reviewedAt);
   const principles = readProjectState()?.principles ?? [];

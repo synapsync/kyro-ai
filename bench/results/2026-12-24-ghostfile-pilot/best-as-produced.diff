@@ -1,0 +1,814 @@
+diff --git a/README.md b/README.md
+index 34e5b8c..e1ad448 100644
+--- a/README.md
++++ b/README.md
+@@ -17,6 +17,8 @@ npx ghostfile read vacation.jpg
+ npx ghostfile clean ~/Pictures/trip
+ npx ghostfile clean photo.jpg --keep author,description
+ npx ghostfile clean video.mov --remove location
++npx ghostfile check album/ --categories location,dates
++npx ghostfile check --staged
+ ```
+ 
+ Prefer a browser? Try [ghostfile.synapsynclabs.com](https://ghostfile.synapsynclabs.com).
+@@ -30,11 +32,32 @@ Prefer a browser? Try [ghostfile.synapsynclabs.com](https://ghostfile.synapsyncl
+ | `-k, --keep <list>` | Remove everything except these categories |
+ | `-n, --dry-run` | Show what would be written |
+ | `-f, --force` | Overwrite existing cleaned copies |
++| `--categories <list>` | `check` only: count only these categories (default: nearest `.ghostfile.json` policy, else all) |
++| `--staged` | `check` only: check the photos and videos staged in Git instead of paths |
+ | `--json` | Machine-readable output, errors included |
+ 
+ Categories: `location`, `device`, `dates`, `author`, `software`, `description`,
+ `thumbnail`, `other`.
+ 
++`check` is a pass/fail pass that writes nothing, downloads nothing and never prints
++metadata values: `0` all clean, `1` metadata found or a file could not be read.
++
++`check <file|folder>...` reads the files on disk. `check --staged` takes no paths: from
++anywhere in a Git worktree (even before the first commit) it checks the staged bytes of
++added, changed and renamed photos and videos, whatever the file on disk holds, and ignores
++deletions, unsupported, untracked and unstaged files. Results use repository-relative paths
++with `/`. Categories come from `--categories`, else from the nearest `.ghostfile.json`
++(`{"categories": ["location", "dates"]}`) above the working directory, else all. With nothing
++to check it exits `0` with `[]` under `--json`; `2` outside a worktree or combined with paths.
++It never touches the index or working tree and leaves no temporary copies.
++
++Pre-commit hook (`.git/hooks/pre-commit`, executable):
++
++```sh
++#!/bin/sh
++exec npx ghostfile check --staged
++```
++
+ Exit codes: `0` done, `1` some file failed or kept metadata, `2` nothing was done.
+ 
+ ## Formats
+diff --git a/skills/ghostfile/SKILL.md b/skills/ghostfile/SKILL.md
+index ed1d66d..3e5db7a 100644
+--- a/skills/ghostfile/SKILL.md
++++ b/skills/ghostfile/SKILL.md
+@@ -45,6 +45,25 @@ original had and the copy no longer does), `removed` (their count) and
+ 
+ If an output already exists, ask before using `--force`.
+ 
++## Pass/fail before sharing
++
++    ghostfile check <file|folder>... [--categories location,dates] --json
++    ghostfile check --staged [--categories location,dates] --json
++
++`--staged` (no paths, inside a Git worktree) checks the staged bytes of added, changed
++and renamed photos and videos, not the files on disk; names are repository-relative with
++`/`. Categories: `--categories`, else the nearest `.ghostfile.json` above the working
++directory, else all. Example:
++
++    $ ghostfile check --staged --json
++    [{"file": "photos/trip 1.jpg", "status": "dirty", "fields": [{"key": "GPSLatitude", "category": "location"}]}]
++
++Nothing eligible staged gives `[]` and exit 0. Exit 2: not a worktree, or paths given.
++
++Returns `{file, status: clean|dirty|error, fields: [{key, category}]}` per file
++(`error` instead of `fields` on failure). It never shows values, writes copies
++or downloads tools. Exit 0 only if everything is clean.
++
+ ## Exit codes
+ 
+ 0 done; 1 some file failed or kept metadata (read the results); 2 nothing was
+diff --git a/src/cli.js b/src/cli.js
+index 5db98b6..9bc94ee 100644
+--- a/src/cli.js
++++ b/src/cli.js
+@@ -3,7 +3,8 @@ import { basename, dirname, extname, join, relative, resolve, sep } from "node:p
+ import { parseArgs } from "node:util";
+ 
+ import { CATEGORIES, classifyKey, parseCategories } from "./categories.js";
+-import { cleanFile, kindOf, locationOf, readMetadata, residual } from "./media.js";
++import { cleanFile, inspectFile, kindOf, locationOf, readMetadata, residual } from "./media.js";
++import { insideWorktree, stagedFiles, withStagedCopy } from "./staged.js";
+ import { MissingTool } from "./tools.js";
+ 
+ const HELP = `ghostfile - see and remove metadata from photos and videos (runs locally)
+@@ -11,6 +12,8 @@ const HELP = `ghostfile - see and remove metadata from photos and videos (runs l
+ Usage
+   ghostfile read  <file|folder>...            Show what each file reveals
+   ghostfile clean <file|folder>...            Write cleaned copies (originals untouched)
++  ghostfile check <file|folder>...            Pass/fail: does anything still carry metadata?
++  ghostfile check --staged                    Same, for the photos and videos staged in Git
+   ghostfile skill                             Print the instructions for AI agents
+ 
+ Options for clean
+@@ -21,6 +24,15 @@ Options for clean
+   -n, --dry-run           Show what would be written
+   -f, --force             Overwrite existing cleaned copies
+ 
++Options for check
++  --staged                Check what is about to be committed: the staged bytes of added,
++                          changed and renamed photos and videos (not the files on disk).
++                          Run inside a Git worktree, without paths; names are reported
++                          relative to the repository root. For a pre-commit hook
++  --categories <list>     Count only these categories (default: the nearest
++                          .ghostfile.json policy above the working directory, else all).
++                          Nothing is written or downloaded; metadata values are never shown
++
+ Common
+   --json                  Machine-readable output, errors included
+   -h, --help              This help
+@@ -28,17 +40,58 @@ Common
+ 
+ Categories: ${CATEGORIES.join(", ")}
+ 
+-Exit codes: 0 done, 1 some file failed or kept metadata, 2 nothing was done
++Exit codes: 0 done (check: all clean), 1 some file failed or kept metadata
++(check: metadata found or unreadable), 2 nothing was done (usage error; for
++--staged also outside a Git worktree or combined with paths). check --staged
++with nothing eligible staged exits 0 with []
+ 
+ Examples
+   ghostfile read vacation.jpg
+   ghostfile clean ~/Pictures/trip
+   ghostfile clean photo.jpg --keep author,description
+   ghostfile clean video.mov --remove location
++  ghostfile check album/ --categories location,dates
++  ghostfile check --staged --json
+ `;
+ 
+ class UsageError extends Error {}
+ 
++const POLICY_FILE = ".ghostfile.json";
++
++/** Categories from the nearest .ghostfile.json above the working directory, or undefined. */
++async function policyCategories() {
++  let dir = process.cwd();
++  for (;;) {
++    const file = join(dir, POLICY_FILE);
++    let text;
++    try {
++      text = await readFile(file, "utf8");
++    } catch (error) {
++      if (error.code !== "ENOENT") throw new UsageError(`Cannot read ${file}: ${error.code ?? error.message}`);
++      const parent = dirname(dir);
++      if (parent === dir) return undefined;
++      dir = parent;
++      continue;
++    }
++    const bad = (why) => new UsageError(`Invalid policy ${file}: ${why}`);
++    let policy;
++    try {
++      policy = JSON.parse(text);
++    } catch {
++      throw bad("not valid JSON.");
++    }
++    if (policy === null || typeof policy !== "object" || Array.isArray(policy)) throw bad("expected an object.");
++    const names = Object.keys(policy);
++    if (names.length !== 1 || names[0] !== "categories") throw bad('the only property must be "categories".');
++    const list = policy.categories;
++    if (!Array.isArray(list) || list.length === 0) throw bad('"categories" must be a nonempty array.');
++    const chosen = list.map((item) => (typeof item === "string" ? item.trim().toLowerCase() : item));
++    const unknown = chosen.filter((item) => !CATEGORIES.includes(item));
++    if (unknown.length > 0) throw bad(`unknown category. Valid: ${CATEGORIES.join(", ")}`);
++    return new Set(chosen);
++  }
++}
++
+ async function walk(directory, skip) {
+   const files = [];
+   for (const entry of await readdir(directory, { withFileTypes: true })) {
+@@ -122,6 +175,91 @@ async function read(files, json) {
+   return failed ? 1 : 0;
+ }
+ 
++/** Explicit paths and folders to check; a bad argument is a usage error, a missing file is not. */
++async function planCheck(inputs) {
++  const items = [];
++  const seen = new Set();
++  const add = (path, error) => {
++    if (seen.has(path)) return;
++    seen.add(path);
++    items.push({ path, error });
++  };
++  const scan = async (directory) => {
++    let entries;
++    try {
++      entries = await readdir(directory, { withFileTypes: true });
++    } catch (error) {
++      add(directory, `could not read the folder: ${error.code || error.message}`);
++      return;
++    }
++    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
++    for (const entry of entries) {
++      const path = join(directory, entry.name);
++      if (entry.isSymbolicLink()) continue;
++      if (entry.isDirectory()) await scan(path);
++      else if (entry.isFile() && kindOf(path)) add(path);
++    }
++  };
++
++  const found = [];
++  for (const input of inputs) {
++    if (input === "") throw new UsageError("Empty path.");
++    const path = resolve(input);
++    const info = await lstat(path).catch((error) => ({ failure: error }));
++    if (info.failure) {
++      if (!kindOf(path)) throw new UsageError(`Unsupported format or not found: ${input}`);
++      found.push({ path, error: `could not be read: ${info.failure.code || info.failure.message}` });
++    } else if (info.isSymbolicLink()) {
++      throw new UsageError(`Symbolic links are not followed: ${input}`);
++    } else if (info.isDirectory()) {
++      found.push({ path, directory: true });
++    } else if (!kindOf(path)) {
++      throw new UsageError(`Unsupported format: ${input}`);
++    } else {
++      found.push({ path, error: info.isFile() ? undefined : "not a regular file" });
++    }
++  }
++  for (const entry of found) {
++    if (entry.directory) await scan(entry.path);
++    else add(entry.path, entry.error);
++  }
++  if (items.length === 0) throw new UsageError("No supported photos or videos found.");
++  return items;
++}
++
++async function check(items, counted, json) {
++  const results = [];
++  for (const { path, error: planned, staged } of items) {
++    try {
++      if (planned) throw new Error(planned);
++      const metadata = staged
++        ? await withStagedCopy(staged, (copy) => inspectFile(copy, kindOf(path)))
++        : await inspectFile(path, kindOf(path));
++      const fields = Object.keys(metadata)
++        .map((key) => ({ key, category: classifyKey(key) }))
++        .filter(({ category }) => counted.has(category));
++      results.push({ file: path, status: fields.length ? "dirty" : "clean", fields });
++    } catch (error) {
++      results.push({ file: path, status: "error", error: error.message || "the file could not be checked" });
++    }
++  }
++
++  if (json) {
++    console.log(JSON.stringify(results, null, 2));
++  } else {
++    for (const { file, status, fields, error } of results) {
++      if (status === "clean") console.log(`clean  ${file}`);
++      else if (status === "dirty") {
++        const found = CATEGORIES.filter((category) => fields.some((field) => field.category === category));
++        console.log(`dirty  ${file}  (${found.join(", ")})`);
++      } else console.log(`error  ${file}: ${error}`);
++    }
++    const count = (status) => results.filter((result) => result.status === status).length;
++    console.log(`\n${results.length} checked: ${count("clean")} clean, ${count("dirty")} dirty, ${count("error")} error`);
++  }
++  return results.every((result) => result.status === "clean") ? 0 : 1;
++}
++
+ async function clean(jobs, { remove, dryRun, force, json }) {
+   const results = [];
+   const taken = new Set();
+@@ -177,6 +315,8 @@ export async function main(argv) {
+         keep: { type: "string", short: "k" },
+         "dry-run": { type: "boolean", short: "n" },
+         force: { type: "boolean", short: "f" },
++        categories: { type: "string" },
++        staged: { type: "boolean" },
+         json: { type: "boolean" },
+         help: { type: "boolean", short: "h" },
+         version: { type: "boolean", short: "v" },
+@@ -198,8 +338,27 @@ export async function main(argv) {
+       process.stdout.write(skill);
+       return 0;
+     }
+-    if (command !== "read" && command !== "clean") throw new UsageError(`Unknown command: ${command}`);
+-    if (inputs.length === 0) throw new UsageError(`Give at least one file or folder to ${command}.`);
++    if (command !== "read" && command !== "clean" && command !== "check") throw new UsageError(`Unknown command: ${command}`);
++    if (values.staged && command !== "check") throw new UsageError(`${command} does not accept --staged.`);
++    if (values.staged && inputs.length > 0) throw new UsageError("--staged cannot be combined with file or folder paths.");
++    if (inputs.length === 0 && !values.staged) throw new UsageError(`Give at least one file or folder to ${command}.`);
++    if (command === "check") {
++      const foreign = ["output", "remove", "keep", "dry-run", "force"].filter((name) => values[name] !== undefined);
++      if (foreign.length > 0) {
++        throw new UsageError(`check does not accept --${foreign[0]}.`);
++      }
++      const counted =
++        values.categories !== undefined
++          ? parseCategories(values.categories)
++          : ((await policyCategories()) ?? new Set(CATEGORIES));
++      if (values.staged) {
++        if (!(await insideWorktree())) throw new UsageError("--staged needs a Git worktree.");
++        const items = (await stagedFiles()).map((file) => ({ path: file.name, staged: file }));
++        return await check(items, counted, values.json);
++      }
++      return await check(await planCheck(inputs), counted, values.json);
++    }
++    if (values.categories !== undefined) throw new UsageError(`${command} does not accept --categories.`);
+     if (values.remove !== undefined && values.keep !== undefined) {
+       throw new UsageError("Use --remove or --keep, not both.");
+     }
+@@ -216,7 +375,8 @@ export async function main(argv) {
+     return await clean(jobs, { remove, dryRun: values["dry-run"], force: values.force, json: values.json });
+   } catch (error) {
+     // Agents parse stdout, so a --json call always answers with JSON.
+-    if (argv.includes("--json")) console.log(JSON.stringify({ error: error.message }));
++    const options = argv.indexOf("--") === -1 ? argv : argv.slice(0, argv.indexOf("--"));
++    if (options.includes("--json")) console.log(JSON.stringify({ error: error.message }));
+     console.error(`ghostfile: ${error.message}`);
+     return 2;
+   }
+diff --git a/src/ffmpeg-binaries.js b/src/ffmpeg-binaries.js
+index 4e1f18e..94cd130 100644
+--- a/src/ffmpeg-binaries.js
++++ b/src/ffmpeg-binaries.js
+@@ -109,3 +109,22 @@ export function ffmpegPaths() {
+   found ??= locate();
+   return found;
+ }
++
++let foundProbe;
++
++/**
++ * ffprobe from the system or from the cache, never downloaded: for commands
++ * that only inspect files and must not fetch anything.
++ */
++export function ffprobePathNoDownload() {
++  foundProbe ??= (async () => {
++    if (await onPath("ffprobe")) return "ffprobe";
++    const cached = join(cacheDir(), process.platform === "win32" ? "ffprobe.exe" : "ffprobe");
++    if (await stat(cached).catch(() => null)) return cached;
++    throw new FfmpegUnavailable(
++      "Videos need ffprobe (part of ffmpeg), which is not installed or cached. " +
++        "check does not download it: install ffmpeg or run ghostfile read/clean on a video once.",
++    );
++  })();
++  return foundProbe;
++}
+diff --git a/src/media.js b/src/media.js
+index 4c9be55..06529e1 100644
+--- a/src/media.js
++++ b/src/media.js
+@@ -3,7 +3,7 @@ import { extname } from "node:path";
+ 
+ import { CATEGORIES, classifyKey } from "./categories.js";
+ import rules from "./rules.js";
+-import { exiftool, ffmpeg, ffprobe } from "./tools.js";
++import { exiftool, exiftoolCapture, ffmpeg, ffprobe, ffprobeCapture } from "./tools.js";
+ 
+ const IMAGE_EXTS = new Set(rules.imageExtensions);
+ const VIDEO_EXTS = new Set(rules.videoExtensions);
+@@ -35,7 +35,10 @@ export async function readMetadata(path, kind) {
+     const data = await readImage(path);
+     return Object.fromEntries(Object.entries(data).filter(([key]) => !STRUCTURAL_IMAGE.has(key)));
+   }
+-  const data = await ffprobe(path);
++  return videoMetadata(await ffprobe(path));
++}
++
++function videoMetadata(data) {
+   const found = {};
+   for (const [key, value] of Object.entries(data.format?.tags ?? {})) {
+     if (isVideoMetadata(key, value)) found[key] = value;
+@@ -150,3 +153,51 @@ export async function residual(path, kind, remove) {
+   const left = Object.keys(await readMetadata(path, kind));
+   return everything(remove) ? left : left.filter((key) => remove.has(classifyKey(key)));
+ }
++
++// Reader diagnostics that mean the media is damaged or the inspection is
++// incomplete. Anything else a reader says is informational.
++const PROBLEM =
++  /truncat|corrupt|malformed|invalid|damaged|incomplete|premature|unexpected|end of file|format error|\berror\b|\bbad\b|moov atom|could not|couldn't|cannot|can't|unable|failed|not installed|missing|too (small|large|many|short)|exceeds|out of range|illegal|overread|zero.length|empty|unsupported|unknown file type|suspicious/i;
++
++const asList = (value) => (value === undefined ? [] : [value].flat().map(String));
++const oneLine = (text) => text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200);
++
++/**
++ * Count the metadata of a file without writing anything or downloading tools.
++ * Resolves to the reportable `{ key: value }` pairs; throws when the file is
++ * unreadable or invalid, or the reader could not complete the inspection.
++ */
++export async function inspectFile(path, kind) {
++  if (kind === "image") {
++    const { stdout, stderr, code } = await exiftoolCapture(["-j", path]);
++    let data;
++    try {
++      [data] = JSON.parse(stdout || "[]");
++    } catch {
++      data = undefined;
++    }
++    if (!data) throw new Error(oneLine(stderr.trim().split("\n").pop() || "") || "the file could not be read");
++    const errors = asList(data.Error);
++    if (errors.length > 0) throw new Error(oneLine(errors[0]) || "the file could not be read");
++    const bad = asList(data.Warning).find((text) => !/^\[minor\]/i.test(text) && PROBLEM.test(text));
++    if (bad) throw new Error(oneLine(bad));
++    if (code !== 0) throw new Error(oneLine(stderr.trim().split("\n").pop() || "") || "the file could not be read");
++    if (!/^image\//.test(String(data.MIMEType))) throw new Error("not a valid image");
++    const { Warning, Error: _, ...rest } = data;
++    return Object.fromEntries(Object.entries(rest).filter(([key]) => !STRUCTURAL_IMAGE.has(key)));
++  }
++
++  const { stdout, stderr, code } = await ffprobeCapture(path);
++  const lines = stderr.split("\n").map(oneLine).filter(Boolean);
++  if (code !== 0) throw new Error(lines.pop() || "the file could not be read");
++  let data;
++  try {
++    data = JSON.parse(stdout);
++  } catch {
++    throw new Error("the file could not be read");
++  }
++  const bad = lines.find((line) => PROBLEM.test(line));
++  if (bad) throw new Error(bad);
++  if (!data.format || (data.streams ?? []).length === 0) throw new Error("no readable streams found");
++  return videoMetadata(data);
++}
+diff --git a/src/staged.js b/src/staged.js
+new file mode 100644
+index 0000000..07b0a80
+--- /dev/null
++++ b/src/staged.js
+@@ -0,0 +1,93 @@
++import { spawn } from "node:child_process";
++import { mkdtempSync, openSync, closeSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { extname, join } from "node:path";
++
++import { kindOf } from "./media.js";
++
++/** Run git, collecting stdout as bytes. Rejects with a message when git fails. */
++function git(args, { toFd } = {}) {
++  return new Promise((resolve, reject) => {
++    const child = spawn("git", args, { stdio: ["ignore", toFd ?? "pipe", "pipe"], windowsHide: true });
++    const out = [];
++    const err = [];
++    child.stdout?.on("data", (chunk) => out.push(chunk));
++    child.stderr.on("data", (chunk) => err.push(chunk));
++    child.on("error", (error) => reject(new Error(error.code === "ENOENT" ? "git is not installed." : error.message)));
++    child.on("close", (code) => {
++      if (code === 0) resolve(Buffer.concat(out));
++      else reject(new Error(Buffer.concat(err).toString().trim().split("\n").pop() || `git failed (${code})`));
++    });
++  });
++}
++
++/** True inside a worktree; false in a bare repository, a .git folder or outside Git. */
++export async function insideWorktree() {
++  try {
++    return (await git(["rev-parse", "--is-inside-work-tree"])).toString().trim() === "true";
++  } catch (error) {
++    if (error.message === "git is not installed.") throw error;
++    return false;
++  }
++}
++
++/**
++ * Staged regular photos and videos: added, copied, modified, renamed (by their
++ * destination) or type-changed into regular files. Deletions are skipped.
++ * Names are the repository-relative paths Git reports.
++ */
++export async function stagedFiles() {
++  const raw = await git([
++    "diff", "--cached", "--raw", "-z", "--no-renames", "--no-relative", "--no-ext-diff", "--no-textconv",
++    "--ignore-submodules=all", "--diff-filter=ACMRT",
++  ]);
++  const parts = raw.toString("utf8").split("\0");
++  const files = [];
++  for (let i = 0; i + 1 < parts.length; i += 2) {
++    const [, mode, , oid] = parts[i].split(" ");
++    const name = parts[i + 1];
++    if (mode !== "100644" && mode !== "100755") continue; // symlinks, submodules
++    if (!kindOf(name)) continue;
++    files.push({ name, oid });
++  }
++  return files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
++}
++
++let live;
++const dropLive = () => {
++  if (live) rmSync(live, { recursive: true, force: true });
++  live = undefined;
++};
++for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
++  process.on(signal, () => {
++    dropLive();
++    process.exit(2);
++  });
++}
++
++/**
++ * Give `use` a temporary file holding the staged bytes of a blob, named only
++ * by a safe extension. The copy is always removed afterwards.
++ */
++export async function withStagedCopy(file, use) {
++  const dir = mkdtempSync(join(tmpdir(), "ghostfile-staged-"));
++  live = dir;
++  try {
++    const extension = extname(file.name).toLowerCase();
++    const path = join(dir, `staged${/^\.[a-z0-9]+$/.test(extension) ? extension : ""}`);
++    const fd = openSync(path, "w", 0o600);
++    try {
++      await git(["cat-file", "blob", file.oid], { toFd: fd });
++    } finally {
++      closeSync(fd);
++    }
++    try {
++      return await use(path);
++    } catch (error) {
++      error.message = error.message.split(path).join(file.name).split(dir).join("");
++      throw error;
++    }
++  } finally {
++    dropLive();
++  }
++}
+diff --git a/src/tools.js b/src/tools.js
+index 018dd7c..58ac4fb 100644
+--- a/src/tools.js
++++ b/src/tools.js
+@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
+ import { createRequire } from "node:module";
+ import { promisify } from "node:util";
+ 
+-import { FfmpegUnavailable, ffmpegPaths } from "./ffmpeg-binaries.js";
++import { FfmpegUnavailable, ffmpegPaths, ffprobePathNoDownload } from "./ffmpeg-binaries.js";
+ import rules from "./rules.js";
+ 
+ const run = promisify(execFile);
+@@ -63,3 +63,40 @@ export const ffmpeg = async (input, args) =>
+     ["-nostdin", "-v", "error", "-y", ...GUARDS, "-i", input, ...args],
+     "ffmpeg could not run.",
+   );
++
++/** Run a reader and keep stdout, stderr and the exit status, whatever they are. */
++async function capture(command, args, hint) {
++  try {
++    const { stdout, stderr } = await run(command, args, { maxBuffer: 64 * 1024 * 1024, timeout: 300_000 });
++    return { stdout, stderr, code: 0 };
++  } catch (error) {
++    if (error.code === "ENOENT") throw new MissingTool(hint);
++    if (typeof error.code !== "number" || error.killed || error.signal) {
++      throw new Error(`the metadata reader could not finish (${error.signal || error.code || "failed"})`);
++    }
++    return { stdout: error.stdout ?? "", stderr: error.stderr ?? "", code: error.code };
++  }
++}
++
++export const exiftoolCapture = (args) =>
++  capture(
++    bundledExiftool(),
++    ["-charset", "filename=utf8", ...args],
++    "exiftool could not run. On Linux and macOS it needs Perl installed.",
++  );
++
++/** Like ffprobe, but never downloads and reports warnings as well. */
++export const ffprobeCapture = async (path) => {
++  let command;
++  try {
++    command = await ffprobePathNoDownload();
++  } catch (error) {
++    if (error instanceof FfmpegUnavailable) throw new MissingTool(error.message);
++    throw error;
++  }
++  return capture(
++    command,
++    ["-v", "warning", ...GUARDS, "-print_format", "json", "-show_format", "-show_streams", path],
++    "ffprobe could not run.",
++  );
++};
+diff --git a/test/cli.test.js b/test/cli.test.js
+index 795ee03..0d79532 100644
+--- a/test/cli.test.js
++++ b/test/cli.test.js
+@@ -1,6 +1,6 @@
+ import assert from "node:assert/strict";
+ import { execFileSync, spawnSync } from "node:child_process";
+-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { test } from "node:test";
+@@ -133,3 +133,228 @@ test("a release gets the next patch only when the package changed", () => {
+   assert.equal(nextVersion("0.1.0", "0.1.3", true), "0.1.4");
+   assert.equal(nextVersion("0.2.0", "0.1.3", true), "0.2.0");
+ });
++
++const check = (...args) => {
++  const result = ghostfile("check", ...args, "--json");
++  return { status: result.status, out: JSON.parse(result.stdout) };
++};
++
++test("check: dirty, clean and categories", async () => {
++  const dir = scratch();
++  const photo = join(dir, "my photo ñ.jpg");
++  await makePhoto(photo);
++  const original = readFileSync(photo);
++
++  const dirty = check(photo);
++  assert.equal(dirty.status, 1);
++  assert.equal(dirty.out[0].file, photo);
++  assert.equal(dirty.out[0].status, "dirty");
++  assert.ok(dirty.out[0].fields.some((f) => f.key === "Make" && f.category === "device"));
++  assert.ok(dirty.out[0].fields.every((f) => Object.keys(f).sort().join() === "category,key"));
++  assert.doesNotMatch(JSON.stringify(dirty.out), /Canon|hola|Ana/);
++
++  const text = ghostfile("check", photo);
++  assert.equal(text.status, 1);
++  assert.match(text.stdout, /dirty/);
++  assert.match(text.stdout, /location/);
++  assert.doesNotMatch(text.stdout, /Canon|hola|Ana|40\.7/);
++
++  const subset = check(photo, "--categories", " Dates , DESCRIPTION");
++  assert.equal(subset.out[0].status, "dirty");
++  assert.ok(subset.out[0].fields.every((f) => ["dates", "description"].includes(f.category)));
++
++  assert.equal(ghostfile("clean", photo, "--keep", "author").status, 0);
++  const cleaned = photo.replace(".jpg", "-clean.jpg");
++  const filtered = check(cleaned, "--categories", "location,device");
++  assert.equal(filtered.status, 0);
++  assert.deepEqual(filtered.out[0], { file: cleaned, status: "clean", fields: [] });
++  assert.equal(check(cleaned).status, 1);
++  assert.deepEqual(readFileSync(photo), original);
++  assert.ok(!existsSync(join(dir, "my photo ñ-clean-clean.jpg")));
++});
++
++test("check: usage errors and file errors", async () => {
++  const dir = scratch();
++  const photo = join(dir, "a.jpg");
++  await makePhoto(photo);
++  writeFileSync(join(dir, "notes.txt"), "x");
++  symlinkSync(photo, join(dir, "link.jpg"));
++  mkdirSync(join(dir, "empty"));
++
++  for (const args of [
++    [],
++    [join(dir, "notes.txt")],
++    [join(dir, "link.jpg")],
++    [join(dir, "empty")],
++    [photo, "--categories", "locatoin"],
++    [photo, "--categories", " , "],
++    [photo, "--remove", "dates"],
++    [photo, "--output", dir],
++  ]) {
++    const result = ghostfile("check", ...args, "--json");
++    assert.equal(result.status, 2, args.join(" "));
++    assert.ok(JSON.parse(result.stdout).error);
++  }
++  assert.equal(ghostfile("read", photo, "--categories", "dates").status, 2);
++
++  const missing = check(join(dir, "gone.jpg"), photo);
++  assert.equal(missing.status, 1);
++  assert.equal(missing.out[0].status, "error");
++  assert.ok(missing.out[0].error);
++  assert.equal(missing.out[1].status, "dirty");
++
++  writeFileSync(join(dir, "fake.png"), "not an image");
++  writeFileSync(join(dir, "truncated.jpg"), PIXEL.subarray(0, 60));
++  const broken = check(join(dir, "fake.png"), join(dir, "truncated.jpg"));
++  assert.equal(broken.status, 1);
++  for (const item of broken.out) assert.equal(item.status, "error", JSON.stringify(item));
++});
++
++test("check: folders are scanned recursively; symlinks and other files ignored; -- works", async () => {
++  const root = join(scratch(), "album");
++  mkdirSync(join(root, "sub"), { recursive: true });
++  await makePhoto(join(root, "sub", "-dash.jpg"));
++  writeFileSync(join(root, "readme.txt"), "x");
++  symlinkSync(join(root, "sub", "-dash.jpg"), join(root, "link.jpg"));
++
++  const result = check(root);
++  assert.deepEqual(result.out.map((item) => item.file), [join(root, "sub", "-dash.jpg")]);
++
++  const spawned = spawnSync(process.execPath, [bin, "check", "--json", "--", "sub/-dash.jpg"], {
++    encoding: "utf8", cwd: root,
++  });
++  assert.equal(spawned.status, 1);
++  assert.equal(JSON.parse(spawned.stdout)[0].status, "dirty");
++});
++
++test("check: videos", { skip: !hasFfmpeg }, () => {
++  const dir = scratch();
++  const video = join(dir, "clip.mp4");
++  ffmpeg("-f", "lavfi", "-i", "testsrc=size=64x64:rate=5", "-t", "1", "-c:v", "mpeg4", "-metadata", "title=Viaje", video);
++  assert.equal(check(video).out[0].status, "dirty");
++  assert.equal(check(video, "--categories", "location").status, 0);
++
++  const bare = join(dir, "bare.mp4");
++  ffmpeg("-i", video, "-map_metadata", "-1", "-c", "copy", "-fflags", "+bitexact", "-flags:v", "+bitexact", bare);
++  assert.equal(check(bare).status, 0);
++
++  writeFileSync(join(dir, "bad.mp4"), "not a video");
++  assert.equal(check(join(dir, "bad.mp4")).out[0].status, "error");
++});
++
++test("check: help lists the command", () => {
++  const help = ghostfile("--help").stdout;
++  assert.match(help, /ghostfile check/);
++  assert.match(help, /--categories/);
++});
++
++test("check: nearest .ghostfile.json policy", async () => {
++  const root = scratch();
++  const photo = join(root, "p.jpg");
++  await makePhoto(photo);
++  const sub = join(root, "a", "b");
++  mkdirSync(sub, { recursive: true });
++  const run = (cwd, ...args) => {
++    const r = spawnSync(process.execPath, [bin, "check", photo, "--json", ...args], { encoding: "utf8", cwd });
++    return { status: r.status, out: JSON.parse(r.stdout) };
++  };
++  const policy = (dir, text) => writeFileSync(join(dir, ".ghostfile.json"), text);
++
++  assert.equal(run(sub).status, 1);
++  policy(root, '{"categories":[" Location "]}');
++  assert.equal(run(sub).status, 1);
++  policy(join(root, "a"), '{"categories":["dates"]}');
++  assert.equal(run(sub).status, 0, "nearest policy wins");
++  assert.equal(run(sub, "--categories", "location").status, 1, "flag replaces policy");
++
++  for (const bad of ["{", "[]", "{}", '{"categories":[]}', '{"categories":["location"],"x":1}',
++    '{"categories":["nope"]}', '{"categories":["location,dates"]}', '{"categories":[1]}', '{"categories":"location"}']) {
++    policy(join(root, "a"), bad);
++    const r = run(sub);
++    assert.equal(r.status, 2, bad);
++    assert.ok(r.out.error, bad);
++    assert.equal(run(sub, "--categories", "location").status, 1, "flag ignores bad policy");
++    assert.equal(run(sub, "--categories", "nope").status, 2);
++  }
++  rmSync(join(root, "a", ".ghostfile.json"));
++  mkdirSync(join(root, "a", ".ghostfile.json"));
++  assert.equal(run(sub).status, 2);
++
++  const r = spawnSync(process.execPath, [bin, "read", photo, "--json"], { encoding: "utf8", cwd: sub });
++  assert.equal(r.status, 0);
++});
++
++test("check --staged: reads the index, not the disk", async () => {
++  const repo = scratch();
++  const sh = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
++  const run = (cwd, ...args) => {
++    const r = spawnSync(process.execPath, [bin, "check", "--staged", "--json", ...args], { encoding: "utf8", cwd });
++    return { status: r.status, out: JSON.parse(r.stdout) };
++  };
++  sh("init", "-q");
++  sh("config", "user.email", "t@example.com");
++  sh("config", "user.name", "t");
++  mkdirSync(join(repo, "sub dir"));
++  assert.deepEqual(run(repo).out, [], "empty new repository");
++  assert.equal(run(repo).status, 0);
++
++  const dirty = join(repo, "sub dir", "-we\tird\nñ.jpg");
++  await makePhoto(dirty);
++  const cleanPhoto = join(repo, "clean.jpg");
++  writeFileSync(cleanPhoto, PIXEL);
++  writeFileSync(join(repo, "notes.txt"), "x");
++  writeFileSync(join(repo, "untracked.jpg"), PIXEL);
++  sh("add", "--", "sub dir", "clean.jpg", "notes.txt");
++  // Disk differs from the index: dirty file now clean, clean file now dirty.
++  writeFileSync(dirty, PIXEL);
++  await makePhoto(cleanPhoto);
++
++  const before = sh("status", "--porcelain=v1", "-z");
++  const result = run(join(repo, "sub dir"));
++  assert.equal(result.status, 1);
++  assert.deepEqual(result.out.map((r) => [r.file, r.status]), [
++    ["clean.jpg", "clean"],
++    ["sub dir/-we\tird\nñ.jpg", "dirty"],
++  ]);
++  assert.equal(run(repo, "--categories", "dates").status, 0);
++  assert.equal(sh("status", "--porcelain=v1", "-z"), before, "index and tree untouched");
++
++  // Missing on disk, renamed, deleted.
++  sh("commit", "-qm", "one");
++  sh("mv", "clean.jpg", "moved.jpg");
++  sh("rm", "-qf", "--", "sub dir/-we\tird\nñ.jpg");
++  rmSync(join(repo, "moved.jpg"));
++  const after = run(repo);
++  assert.deepEqual(after.out.map((r) => [r.file, r.status]), [["moved.jpg", "clean"]]);
++  assert.equal(after.status, 0);
++
++  const leftovers = readdirSyncTmp();
++  assert.deepEqual(leftovers, []);
++});
++
++function readdirSyncTmp() {
++  return readdirSync(tmpdir()).filter((name) => name.startsWith("ghostfile-staged-"));
++}
++
++test("check --staged: unreadable staged file, usage errors", async () => {
++  const repo = scratch();
++  const sh = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
++  sh("init", "-q");
++  writeFileSync(join(repo, "bad.jpg"), "not a jpeg");
++  writeFileSync(join(repo, "ok.jpg"), PIXEL);
++  sh("add", ".");
++  const r = spawnSync(process.execPath, [bin, "check", "--staged", "--json"], { encoding: "utf8", cwd: repo });
++  assert.equal(r.status, 1);
++  const out = JSON.parse(r.stdout);
++  assert.deepEqual(out.map((x) => [x.file, x.status]), [["bad.jpg", "error"], ["ok.jpg", "clean"]]);
++  assert.deepEqual(readdirSyncTmp(), []);
++
++  const outside = scratch();
++  const bare = spawnSync(process.execPath, [bin, "check", "--staged", "--json"], { encoding: "utf8", cwd: outside });
++  assert.equal(bare.status, 2);
++  assert.ok(JSON.parse(bare.stdout).error);
++  const withPath = spawnSync(process.execPath, [bin, "check", "--staged", "ok.jpg", "--json"], { encoding: "utf8", cwd: repo });
++  assert.equal(withPath.status, 2);
++  assert.ok(JSON.parse(withPath.stdout).error);
++  assert.match(ghostfile("--help").stdout, /--staged/);
++});

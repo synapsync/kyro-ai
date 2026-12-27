@@ -1,6 +1,6 @@
 # Behavioral Evals
 
-`kyro eval` runs deterministic, agent-facing regression cases. It does not call an LLM. Each case replays the CLI/tool behavior an agent depends on: routing, command outcomes, and final artifact state.
+`kyro eval` runs deterministic, agent-facing regression cases. It does not call an LLM, so a passing run says the CLI behaves as expected, not that Kyro improves an agent's work. Measurements with a model live in the repository's `bench/` directory, which is not part of the npm package. Each case replays the CLI/tool behavior an agent depends on: routing, command outcomes, and final artifact state.
 
 ## Run
 
@@ -91,7 +91,7 @@ These are **protocol checks** for agents following the delegation path in execut
 | # | Check | Pass when |
 |---|-------|-----------|
 | 1 | SoT integrity | Delegate path never hand-edits `sprint.json`, `project.json`, or `local.json` |
-| 2 | CLI-owned ledger | Evidence and review land only through `kyro record-evidence` and `kyro review` |
+| 2 | CLI-owned ledger | Evidence and review land only through `kyro verify`, `kyro record-evidence`, `kyro review` and `kyro record-qa` |
 | 3 | Blocked handoff | `blocked` status does not advance `handoff` to the next task without policy |
 | 4 | Subagent fallback | When the host cannot spawn workers, execute falls back to single-agent without failing |
 | 5 | Phase UX | "Run phase with delegates" means orchestrator loops tasks — no delegate owns the phase |

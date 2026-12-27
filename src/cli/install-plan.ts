@@ -49,6 +49,7 @@ export const KYRO_PROJECT_GITIGNORE_ENTRIES = [
   '.kyro-state-writer.lock/',
   '/trace/',
   'scopes/*/close-validation.json',
+  '/runs/',
 ] as const;
 
 export function buildInstallPlan(agents: Agent[], scope: InstallScope, projectedEntries: ReadonlyMap<string, KyroScopeEntry> = new Map(), integrations = false): OperationPlan[] {

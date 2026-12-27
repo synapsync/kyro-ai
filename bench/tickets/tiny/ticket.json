@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "id": "tiny-counter",
+  "size": "small",
+  "heldOut": false,
+  "repository": {
+    "fastImport": "repository.fi"
+  },
+  "commit": "cc38e93f0fe25100804a15851aeb2b7978c5f598",
+  "setup": [
+    "node",
+    "-e",
+    "process.exit(0)"
+  ],
+  "fullSuite": [
+    "node",
+    "public-test.cjs"
+  ],
+  "stages": [
+    {
+      "id": "s1",
+      "prompt": "s1.md",
+      "reference": "solutions/s1-reference.json",
+      "careless": "solutions/s1-careless.json",
+      "hiddenTests": [
+        {
+          "id": "s1-core",
+          "tag": "core",
+          "file": "hidden/s1-core.cjs"
+        },
+        {
+          "id": "s1-convention",
+          "tag": "convention",
+          "file": "hidden/s1-convention.cjs"
+        },
+        {
+          "id": "s1-regression",
+          "tag": "regression",
+          "file": "hidden/s1-regression.cjs"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "prompt": "s2.md",
+      "reference": "solutions/s2-reference.json",
+      "careless": "solutions/s2-careless.json",
+      "hiddenTests": [
+        {
+          "id": "s2-core",
+          "tag": "core",
+          "file": "hidden/s2-core.cjs"
+        },
+        {
+          "id": "s2-convention",
+          "tag": "convention",
+          "file": "hidden/s2-convention.cjs"
+        },
+        {
+          "id": "s2-regression",
+          "tag": "regression",
+          "file": "hidden/s2-regression.cjs"
+        }
+      ]
+    }
+  ]
+}

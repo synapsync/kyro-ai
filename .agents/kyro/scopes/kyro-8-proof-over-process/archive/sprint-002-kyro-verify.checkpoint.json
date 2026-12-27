@@ -1,0 +1,884 @@
+{
+  "schemaVersion": 1,
+  "kind": "kyro.sprint-close-checkpoint",
+  "checkpointId": "36d8c5f0bc015eaa0368139b6b9d0fb2529f5708ab136a5dae16c7fab3a78d66",
+  "createdAt": "2026-12-27T01:37:06.490Z",
+  "identity": {
+    "scope": "kyro-8-proof-over-process",
+    "sprintN": 2,
+    "sprintSlug": "kyro-verify"
+  },
+  "close": {
+    "outcome": "shipped",
+    "note": null,
+    "summary": "kyro verify runs trusted checks and records receipts; one independent review found four blocking defects, all fixed and the attacks replayed.",
+    "recommendations": [
+      "Run check:verify on Windows and macOS CI before any release.",
+      "Sprint 3: keep the completion rule in one module and leave 7.x sprints untouched."
+    ],
+    "learnings": [
+      "Attack the approval screen: anything a repository can print is part of the trust boundary.",
+      "A receipt in shared state is a claim; only a machine-local ledger allows reuse."
+    ],
+    "git": {
+      "branch": "feat/kyro-8-proof-over-process",
+      "endCommit": "9f49290338fcb484824dee1a0c1eb33a2ae64ff8",
+      "dirty": false
+    }
+  },
+  "paths": {
+    "legacySnapshot": ".agents/kyro/scopes/kyro-8-proof-over-process/archive/sprint-002-kyro-verify.json",
+    "narrative": ".agents/kyro/scopes/kyro-8-proof-over-process/archive/sprint-002-kyro-verify.md"
+  },
+  "beforeClose": {
+    "schemaVersion": 4,
+    "scope": "kyro-8-proof-over-process",
+    "title": "Kyro 8.0: proof over process",
+    "status": "planning",
+    "objective": "Kyro executes and records the project's own checks, judges each sprint once and independently, scales its process to the change, and ships only if a versioned benchmark supports it.",
+    "successCriteria": [
+      "Every check Kyro reports as passed was executed by Kyro, with exit code, duration and the digest of the code it ran on.",
+      "A standard sprint has one review that judges every acceptance criterion; no criterion is marked as checked by default.",
+      "A small change needs at most 3 kyro calls after the request; a standard 4-task sprint needs at most 12, preflight included.",
+      "The benchmark can be reproduced from a clean clone of this repository.",
+      "The release decision follows rules R1-R3 of the plan, fixed before the full run."
+    ],
+    "spec": {
+      "requirements": [
+        {
+          "id": "R1",
+          "statement": "A versioned, repository-only benchmark compares a no-workflow control, Kyro 7.1.0 and the 8.0 candidate with hidden tests, cost, turns, full-suite runs, kyro calls and false completion.",
+          "priority": "must",
+          "rationale": "D1: measure before building; otherwise no 8.0 claim has a comparable number. The former material in ~/.cache was lost. Validation: a pilot run from a clean clone by QA."
+        },
+        {
+          "id": "R2",
+          "statement": "Kyro never says verified about something it only heard: proof is labelled executed or reported everywhere it is shown.",
+          "priority": "must",
+          "rationale": "L1. record-evidence and close-validation store caller statements today. D4: kyro verify runs and records in one call; record-evidence remains as reported. Validation: check:verify and a Lens fixture."
+        },
+        {
+          "id": "R3",
+          "statement": "Every acceptance criterion has at least one source of proof: an executed check that covers it or an explicit judgement in the final review.",
+          "priority": "must",
+          "rationale": "L2. review.ts autoChecked marks all criteria on a pass today. Validation: process v2 suite."
+        },
+        {
+          "id": "R4",
+          "statement": "Executed proof belongs to a code tree: changed code makes the final verification stale; the same check on the same tree is reused.",
+          "priority": "must",
+          "rationale": "L3. Prevents stale approvals and repeated suites. Validation: process v2 suite."
+        },
+        {
+          "id": "R5",
+          "statement": "Kyro runs only checks declared in validation.json and trusted on this machine; a repository can never grant itself trust.",
+          "priority": "must",
+          "rationale": "L4, D2, D3: argument lists instead of shell strings; trust bound to the digest of the definitions; KYRO_TRUST_CHECKS_DIGEST for CI. Tradeoff: one approval per change. Validation: check:verify."
+        },
+        {
+          "id": "R6",
+          "statement": "A failed, timed-out or signaled check never records a pass and leaves sprint.json unchanged; a check that edits the tree cannot support the final verification.",
+          "priority": "must",
+          "rationale": "Failure guarantees of the plan. Validation: check:verify."
+        },
+        {
+          "id": "R7",
+          "statement": "Every process level uses the existing SprintFile; no parallel state model and no scratch JSON for small work.",
+          "priority": "must",
+          "rationale": "L5. Kyro Work was removed in 7.0.0 as the slowest and costliest path. Validation: WS4 replay plus doctor --artifacts."
+        },
+        {
+          "id": "R8",
+          "statement": "Closed 7.x history verifies unchanged, and a sprint started under 7.x finishes under 7.x rules.",
+          "priority": "must",
+          "rationale": "L6, D9: activeSprint.process {version:2, level} marks new sprints; absent means 7.x. Shared scopes need team.minPackageVersion 8.0.0. Validation: check:lossless-checkpoints and close-policy fixtures."
+        },
+        {
+          "id": "R9",
+          "statement": "New close data enters the checkpoint's frozen close inputs.",
+          "priority": "must",
+          "rationale": "L7 and project convention arch-frozen-close-inputs. Validation: check:lossless-checkpoints."
+        },
+        {
+          "id": "R10",
+          "statement": "Standard and roadmap sprints require one final review with a result per criterion (met, not_met, not_verifiable); a human may waive it with a recorded reason, never shown as approved.",
+          "priority": "must",
+          "rationale": "D6, D7: reuses activeSprint.qa and record-qa, whose freshness rules exist and are tested. Validation: process v2 suite."
+        },
+        {
+          "id": "R11",
+          "statement": "High-risk tasks keep their own review and their dependants wait for it.",
+          "priority": "must",
+          "rationale": "D8: security, permissions, money, data migrations and public contracts; building on a wrong foundation is the expensive case. Validation: process v2 suite."
+        },
+        {
+          "id": "R12",
+          "statement": "nextAction values do not change.",
+          "priority": "must",
+          "rationale": "D10: Kyro Lens and other readers keep working. Validation: Lens fixtures."
+        },
+        {
+          "id": "R13",
+          "statement": "The levels quick, standard and roadmap scale the process; quick skips the reviewer only when executed checks cover every criterion.",
+          "priority": "must",
+          "rationale": "D11. Forge proposes a level with a reason and the user can change it. Validation: WS4 replay."
+        },
+        {
+          "id": "R14",
+          "statement": "Raw check output stays in a gitignored local folder; shared state holds only receipts.",
+          "priority": "must",
+          "rationale": "D5: output can contain secrets and would bloat shared state. Validation: check:verify."
+        },
+        {
+          "id": "R15",
+          "statement": "Users get migration notes and Kyro Lens shows level, executed or reported proof and results per criterion.",
+          "priority": "must",
+          "rationale": "WS5. Validation: Lens reads 7.x and 8.0 fixtures."
+        },
+        {
+          "id": "R16",
+          "statement": "Paid benchmark runs and the release each need explicit owner approval (gates G1 and G2).",
+          "priority": "must",
+          "rationale": "Money and publication are the owner's decisions. Validation: recorded decision before the run."
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S1",
+          "requirement": "R1",
+          "given": "a clean clone of the repository",
+          "when": "following bench/README.md with the fake agent",
+          "then": "a run completes, is scored and produces a summary"
+        },
+        {
+          "id": "S2",
+          "requirement": "R1",
+          "given": "a session that crashes, times out or exceeds its budget",
+          "when": "the runner summarises it",
+          "then": "the outcome is recorded as such and never as completed"
+        },
+        {
+          "id": "S3",
+          "requirement": "R1",
+          "given": "the reference and the careless solutions of a ticket",
+          "when": "the hidden tests run",
+          "then": "the reference passes all and the careless one fails a core test"
+        },
+        {
+          "id": "S4",
+          "requirement": "R16",
+          "given": "no recorded budget approval",
+          "when": "a paid run is requested",
+          "then": "it does not start"
+        },
+        {
+          "id": "S5",
+          "requirement": "R1",
+          "given": "a held-out ticket",
+          "when": "the runner is called without the release-candidate flag",
+          "then": "it refuses"
+        },
+        {
+          "id": "S6",
+          "requirement": "R5",
+          "given": "a repository with check definitions and its own trust file",
+          "when": "kyro verify runs on a machine that never approved them",
+          "then": "nothing executes and CHECKS_NOT_TRUSTED is returned"
+        },
+        {
+          "id": "S7",
+          "requirement": "R14",
+          "given": "a check whose output contains a secret",
+          "when": "the check runs",
+          "then": "the output stays in the gitignored runs folder and only its hash is in shared state"
+        },
+        {
+          "id": "S8",
+          "requirement": "R6",
+          "given": "a task with a failing check",
+          "when": "kyro verify runs for that task",
+          "then": "the exit code is not zero and sprint.json is byte-identical"
+        },
+        {
+          "id": "S9",
+          "requirement": "R2",
+          "given": "evidence stored by record-evidence",
+          "when": "status or context-pack shows it",
+          "then": "it reads reported"
+        },
+        {
+          "id": "S10",
+          "requirement": "R4",
+          "given": "a final verification on a tree",
+          "when": "a source file changes before the close",
+          "then": "the close refuses as stale"
+        }
+      ],
+      "nonGoals": [
+        "Host hooks for Claude and Codex (8.1)",
+        "General prompt diet (8.1); prompts touched here must not grow",
+        "MCP 2026-07-28 support",
+        "Running checks through MCP",
+        "Parallel execution or a workflow engine",
+        "New repair or remediation features",
+        "Bun runtime"
+      ],
+      "openQuestions": []
+    },
+    "clarifications": [],
+    "conventions": [],
+    "adrs": [],
+    "roadmap": {
+      "plannedSprintCount": 6,
+      "sizingRationale": "Six sprints because each has its own verifiable outcome and all change the same lifecycle code or the baseline, so they run in order: 1 benchmark and pilot -> 2 kyro verify -> 3 final review (needs receipts) -> 4 process by size (needs both) -> 5 migration, docs and Lens (needs the final format) -> 6 full measurement and release decision. The pilot precedes features to keep the 7.1.0 baseline clean. Gate G1 (budget) is in sprint 1 and gate G2 (release) in sprint 6. This scope runs on the installed 7.1.0 runtime and does not use unreleased 8.0 verbs on its own state.",
+      "sprints": [
+        {
+          "n": 1,
+          "slug": "benchmark-and-pilot",
+          "title": "Versioned benchmark and ghostfile pilot",
+          "state": "closed"
+        },
+        {
+          "n": 2,
+          "slug": "kyro-verify",
+          "title": "kyro verify: executed evidence",
+          "state": "active"
+        },
+        {
+          "n": 3,
+          "slug": "final-review",
+          "title": "One final review per sprint",
+          "state": "planned"
+        },
+        {
+          "n": 4,
+          "slug": "process-by-size",
+          "title": "Process by size",
+          "state": "planned"
+        },
+        {
+          "n": 5,
+          "slug": "migration-docs-lens",
+          "title": "Migration, docs and Kyro Lens",
+          "state": "planned"
+        },
+        {
+          "n": 6,
+          "slug": "measure-and-decide",
+          "title": "Full measurement and release decision",
+          "state": "planned"
+        }
+      ]
+    },
+    "ledger": [
+      {
+        "n": 1,
+        "slug": "benchmark-and-pilot",
+        "outcome": "shipped",
+        "closedAt": "2026-12-26",
+        "archive": "archive/sprint-001-benchmark-and-pilot.md",
+        "snapshot": "archive/sprint-001-benchmark-and-pilot.json",
+        "checkpoint": "archive/sprint-001-benchmark-and-pilot.checkpoint.json",
+        "recommendations": [
+          "Build kyro verify first and measure the call count and cost against the pilot.",
+          "Write one or two hard held-out tickets in sprint 6; the control must fail some calibration runs."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "9b2fbdb1fa7c0f6a512510f01ec040b6409fd054",
+          "endCommit": "c07cda40afebf6d0cc06f647ef23655352a5f56b",
+          "dirty": false
+        },
+        "checkpointSha256": "08a95b7fb43af1aa02fbc3a797c143667f1724dc6d059c413f301e4677bb2bda"
+      }
+    ],
+    "previousSprint": {
+      "n": 1,
+      "slug": "benchmark-and-pilot",
+      "outcome": "shipped",
+      "summary": "Versioned benchmark, ghostfile pilot and three calibrated tickets. The control hits the ceiling on all of them; Kyro 7.1 cost twice as much on the pilot."
+    },
+    "activeSprint": {
+      "n": 2,
+      "slug": "kyro-verify",
+      "title": "kyro verify: executed evidence",
+      "objective": "Kyro runs the project's declared and trusted checks itself and stores a receipt bound to the code tree it ran on.",
+      "status": "complete",
+      "phases": [
+        {
+          "id": "P1",
+          "title": "Executed evidence",
+          "objective": "One command runs a task's checks, records the result and prints the next task.",
+          "status": "done",
+          "tasks": [
+            {
+              "id": "T2.1",
+              "title": "Check definitions, machine trust and the check runner",
+              "description": "High risk: executes commands declared by a repository. Add validation.json v2, the machine trust store, and a runner that executes one trusted check and returns a receipt. No lifecycle write yet.",
+              "files_to_touch": [
+                "src/cli/core/validation.ts",
+                "src/cli/core/validation-checks.ts",
+                "src/cli/core/check-trust.ts",
+                "src/cli/core/check-runner.ts",
+                "src/cli/core/errors.ts",
+                "src/cli/types.ts",
+                "scripts/check-verify.mjs",
+                "scripts/lib/check-steps.mjs",
+                "package.json"
+              ],
+              "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, laws L3 and L4, decisions D2, D3, D5, Constraints, section WS2. Closed fields: validationVersion 2; checks[] { id, argv[], timeoutSeconds, acceptsFiles }; tiers task, fallback, close and integration refer to check ids. v1 stays readable as advice and is never executed. Trust lives in ~/.agents/kyro/trust.json, keyed by workspace and digest of the definitions, or KYRO_TRUST_CHECKS_DIGEST for CI. No shell; on Windows route .cmd shims as src/cli/commands/update.ts does and refuse arguments that cannot be quoted safely. Raw output goes to .agents/kyro/runs/ and that path must be gitignored by install and sync. Tree digest: reuse captureContentTreeDigest in core/qa-state.ts; git reads use --no-optional-locks and exclude Kyro-managed paths. New logic goes in new modules; files stay under 1,000 lines.",
+              "acceptance_criteria": [
+                "A v2 map with an unknown key, a duplicate or unknown check id, an empty argv or an invalid timeout is rejected with the field named; every existing v1 map loads as before and never executes",
+                "An untrusted check, a changed definition, or a repository that ships its own trust file executes nothing and returns CHECKS_NOT_TRUSTED with the exact commands and the approval step",
+                "A trusted check runs without a shell; file arguments outside the workspace, including through a symlink, are refused",
+                "Pass, failure, timeout and signal give distinct receipts with exit code, duration, tree digest before and after, and output hash; a timeout also stops child processes",
+                "Full output is written only under the gitignored .agents/kyro/runs/ and never enters sprint.json",
+                "node scripts/check-verify.mjs, npm run typecheck and npm run check:validation-tiers pass"
+              ],
+              "depends_on": [],
+              "scenario_refs": [
+                "S6",
+                "S7"
+              ],
+              "status": "done",
+              "evidence": {
+                "summary": "validation.json v2, machine trust store and a shell-free check runner with receipts.",
+                "validation": [
+                  "node scripts/check-verify.mjs: exit 0 (47 cases, Linux; also Node 18)",
+                  "npm run check: 81 of 82 on the final code; the one failure was an outdated test expectation, updated and rerun: exit 0"
+                ],
+                "files_changed": [
+                  "src/cli/core/validation-checks.ts",
+                  "src/cli/core/check-trust.ts",
+                  "src/cli/core/check-runner.ts",
+                  "scripts/check-verify.mjs"
+                ],
+                "by": "claude-sonnet-5-6 (maker)",
+                "recordedAt": "2026-12-27T01:36:47.495Z"
+              },
+              "verdict": {
+                "result": "pass",
+                "checked_criteria": [
+                  "A v2 map with an unknown key, a duplicate or unknown check id, an empty argv or an invalid timeout is rejected with the field named; every existing v1 map loads as before and never executes",
+                  "An untrusted check, a changed definition, or a repository that ships its own trust file executes nothing and returns CHECKS_NOT_TRUSTED with the exact commands and the approval step",
+                  "A trusted check runs without a shell; file arguments outside the workspace, including through a symlink, are refused",
+                  "Pass, failure, timeout and signal give distinct receipts with exit code, duration, tree digest before and after, and output hash; a timeout also stops child processes",
+                  "Full output is written only under the gitignored .agents/kyro/runs/ and never enters sprint.json",
+                  "node scripts/check-verify.mjs, npm run typecheck and npm run check:validation-tiers pass"
+                ],
+                "findings": [],
+                "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the fixed attacks",
+                "reviewedAt": "2026-12-27T01:36:47.984Z",
+                "requestDigest": "7dae967fdf4a153787217336709f4e23de0ec0dc56918147e24df9b1f5b94073",
+                "reviewedMaterialDigest": "9107191dd57abf9694d34058173651e2fb826a320ea033cce95d30b3fe9ce898"
+              }
+            },
+            {
+              "id": "T2.2",
+              "title": "kyro verify <task> runs and records in one call",
+              "description": "Add the verify command for one task: run its checks, store receipts as evidence on success, reuse valid receipts, and print the next task.",
+              "files_to_touch": [
+                "src/cli/commands/verify.ts",
+                "src/cli/commands/record-evidence.ts",
+                "src/cli/commands/plan.ts",
+                "src/cli/commands/status.ts",
+                "src/cli/commands/context-pack.ts",
+                "src/cli/artifacts/schema-sprint-records.ts",
+                "src/cli/core/capabilities.ts",
+                "src/cli/types.ts",
+                "scripts/check-verify.mjs",
+                "docs/cli.md"
+              ],
+              "context": "Plan: decisions D4 and D5, failure table, section WS2, A1 and A2. task.checks[] is optional: { check, files?, covers? }, covers lists acceptance-criteria positions. task.evidence.runs[] is optional and uses the field list in WS2. Checks run outside the state-writer lock; take the lock only to write, after re-reading state, and refuse if the task changed meanwhile. record-evidence stays, shown as reported. This sprint does not change what completes a task: 7.x review rules still apply. plan.ts has 988 lines, so new logic goes in a new module.",
+              "acceptance_criteria": [
+                "With passing checks, one kyro verify call stores receipts, marks the task done and prints the next task",
+                "With a failing, timed-out or signaled check the exit code is not zero, an output tail is shown and sprint.json is byte-identical",
+                "The same check, arguments and tree reuse the passing receipt without running again; any source change runs it again",
+                "A check that edits the tree is marked treeChanged; without git the tree is unverifiable and shown as such",
+                "Status, context-pack and JSON output label evidence executed or reported; 7.x evidence reads reported",
+                "Two concurrent writers never lose or mix a result; 7.x scopes and checkpoints verify unchanged",
+                "node scripts/check-verify.mjs, npm run check:maker-checker and npm run check:lossless-checkpoints pass"
+              ],
+              "depends_on": [
+                "T2.1"
+              ],
+              "scenario_refs": [
+                "S8",
+                "S9"
+              ],
+              "status": "done",
+              "evidence": {
+                "summary": "kyro verify <task> runs trusted checks, stores receipts, reuses only receipts produced on this machine and labels evidence executed or reported.",
+                "validation": [
+                  "node scripts/check-verify.mjs: exit 0 (47 cases, Linux; also Node 18)",
+                  "npm run check: 81 of 82 on the final code; the one failure was an outdated test expectation, updated and rerun: exit 0"
+                ],
+                "files_changed": [
+                  "src/cli/commands/verify.ts",
+                  "src/cli/core/receipt-ledger.ts",
+                  "src/cli/core/evidence-proof.ts",
+                  "docs/cli.md"
+                ],
+                "by": "claude-sonnet-5-6 (maker)",
+                "recordedAt": "2026-12-27T01:36:47.627Z"
+              },
+              "verdict": {
+                "result": "pass",
+                "checked_criteria": [
+                  "With passing checks, one kyro verify call stores receipts, marks the task done and prints the next task",
+                  "With a failing, timed-out or signaled check the exit code is not zero, an output tail is shown and sprint.json is byte-identical",
+                  "The same check, arguments and tree reuse the passing receipt without running again; any source change runs it again",
+                  "A check that edits the tree is marked treeChanged; without git the tree is unverifiable and shown as such",
+                  "Status, context-pack and JSON output label evidence executed or reported; 7.x evidence reads reported",
+                  "Two concurrent writers never lose or mix a result; 7.x scopes and checkpoints verify unchanged",
+                  "node scripts/check-verify.mjs, npm run check:maker-checker and npm run check:lossless-checkpoints pass"
+                ],
+                "findings": [],
+                "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the fixed attacks",
+                "reviewedAt": "2026-12-27T01:36:48.268Z",
+                "requestDigest": "e1f97cebb0983c9535163c1fdf034b2a09744a3d10da9e7c493ebe0564034029",
+                "reviewedMaterialDigest": "46bf30e659559a48753f3a282c6b85e29e56fffaff4bd4050a8c55c38f00fcb8"
+              }
+            },
+            {
+              "id": "T2.3",
+              "title": "verify --init, --trust and --final",
+              "description": "Add the setup and closing paths: propose checks from project files, approve them on this machine, and write the close stamp from real results.",
+              "files_to_touch": [
+                "src/cli/commands/verify.ts",
+                "src/cli/commands/close-validation.ts",
+                "src/cli/core/close-validation.ts",
+                "scripts/check-verify.mjs",
+                ".github/workflows/ci.yml",
+                "docs/cli.md",
+                "docs/validation-tiers.md",
+                "docs/guardrails.md",
+                "internal/skills/sprint-forge/"
+              ],
+              "context": "Plan: decision D3, failure table, section WS2, A4 to A6. --init proposes and never overwrites an existing map. --trust needs an interactive terminal; there is no flag an agent can pass to approve. --final runs the close and integration tiers. New close data must enter the checkpoint's frozen close inputs. Docs must say that allowing kyro verify in a host's permission rules equals allowing the project's test runner. Prompts touched here must not grow past the kyro doctor --tokens ceilings.",
+              "acceptance_criteria": [
+                "--init proposes checks from package.json and other common project files, and refuses to overwrite an existing map",
+                "--trust prints the exact commands and records approval only after an interactive confirmation; without a terminal it refuses and explains KYRO_TRUST_CHECKS_DIGEST",
+                "--final writes a close stamp from its own results; a failure or a check that edits the tree writes no stamp",
+                "After --final, changing a source file makes the close refuse as stale; making only a commit does not",
+                "check:verify also runs in the Windows CI job",
+                "Docs and Forge prompts describe the path, and node scripts/check-verify.mjs and npm run check:lossless-checkpoints pass"
+              ],
+              "depends_on": [
+                "T2.2"
+              ],
+              "scenario_refs": [
+                "S10"
+              ],
+              "status": "done",
+              "evidence": {
+                "summary": "verify --init, --trust and --final; the close stamp comes from executed checks and is bound to the definitions.",
+                "validation": [
+                  "node scripts/check-verify.mjs: exit 0 (47 cases, Linux; also Node 18)",
+                  "npm run check: 81 of 82 on the final code; the one failure was an outdated test expectation, updated and rerun: exit 0"
+                ],
+                "files_changed": [
+                  "src/cli/commands/verify-setup.ts",
+                  "src/cli/commands/verify-final.ts",
+                  ".github/workflows/ci.yml",
+                  "docs/validation-tiers.md",
+                  "docs/guardrails.md"
+                ],
+                "notes": "check:verify is in the Windows CI job but has never run there; nothing has been pushed.",
+                "by": "claude-sonnet-5-6 (maker)",
+                "recordedAt": "2026-12-27T01:36:47.786Z"
+              },
+              "verdict": {
+                "result": "pass",
+                "checked_criteria": [
+                  "--init proposes checks from package.json and other common project files, and refuses to overwrite an existing map",
+                  "--trust prints the exact commands and records approval only after an interactive confirmation; without a terminal it refuses and explains KYRO_TRUST_CHECKS_DIGEST",
+                  "--final writes a close stamp from its own results; a failure or a check that edits the tree writes no stamp",
+                  "After --final, changing a source file makes the close refuse as stale; making only a commit does not",
+                  "check:verify also runs in the Windows CI job",
+                  "Docs and Forge prompts describe the path, and node scripts/check-verify.mjs and npm run check:lossless-checkpoints pass"
+                ],
+                "findings": [
+                  {
+                    "severity": "warning",
+                    "detail": "The Windows CI step is configured but has never been executed; tracked as debt-1."
+                  }
+                ],
+                "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the fixed attacks",
+                "reviewedAt": "2026-12-27T01:37:05.832Z",
+                "requestDigest": "63a004433bc74899437e26dd81e7c68a06462008ee8bdbb22a83363699148a04",
+                "reviewedMaterialDigest": "8f663578a44abae67c2075f84681ae9be7d0edd4edc52cba334513d8afdfc228"
+              }
+            }
+          ]
+        }
+      ],
+      "emergentTasks": [],
+      "definitionOfDone": [
+        "All tasks done with evidence and an independent verdict",
+        "One independent review of the whole sprint, T2.1 trust and execution first",
+        "npm run check passes once at integration"
+      ],
+      "git": {
+        "branch": "feat/kyro-8-proof-over-process",
+        "startCommit": "c07cda40afebf6d0cc06f647ef23655352a5f56b"
+      }
+    },
+    "debt": [
+      {
+        "id": "debt-1",
+        "title": "kyro verify has never run on Windows or macOS",
+        "origin": 2,
+        "priority": "high",
+        "status": "open",
+        "targetSprint": 5,
+        "note": "Run the CI jobs when the owner approves pushing the branch; Windows spawn, PATHEXT, taskkill and --trust are proven only by reading."
+      }
+    ],
+    "handoff": {
+      "nextAction": "qa_or_close",
+      "nextTaskId": null,
+      "blockers": [],
+      "note": "Task T2.3 passed checker review.",
+      "lastUpdated": "2026-12-27T01:37:05.832Z"
+    },
+    "author": {
+      "name": "Roimer Peraza",
+      "email": "joisephdev@gmail.com",
+      "source": "git",
+      "capturedAt": "2026-12-24T04:12:17.611Z"
+    }
+  },
+  "intendedAfterClose": {
+    "schemaVersion": 4,
+    "scope": "kyro-8-proof-over-process",
+    "title": "Kyro 8.0: proof over process",
+    "status": "planning",
+    "objective": "Kyro executes and records the project's own checks, judges each sprint once and independently, scales its process to the change, and ships only if a versioned benchmark supports it.",
+    "successCriteria": [
+      "Every check Kyro reports as passed was executed by Kyro, with exit code, duration and the digest of the code it ran on.",
+      "A standard sprint has one review that judges every acceptance criterion; no criterion is marked as checked by default.",
+      "A small change needs at most 3 kyro calls after the request; a standard 4-task sprint needs at most 12, preflight included.",
+      "The benchmark can be reproduced from a clean clone of this repository.",
+      "The release decision follows rules R1-R3 of the plan, fixed before the full run."
+    ],
+    "spec": {
+      "requirements": [
+        {
+          "id": "R1",
+          "statement": "A versioned, repository-only benchmark compares a no-workflow control, Kyro 7.1.0 and the 8.0 candidate with hidden tests, cost, turns, full-suite runs, kyro calls and false completion.",
+          "priority": "must",
+          "rationale": "D1: measure before building; otherwise no 8.0 claim has a comparable number. The former material in ~/.cache was lost. Validation: a pilot run from a clean clone by QA."
+        },
+        {
+          "id": "R2",
+          "statement": "Kyro never says verified about something it only heard: proof is labelled executed or reported everywhere it is shown.",
+          "priority": "must",
+          "rationale": "L1. record-evidence and close-validation store caller statements today. D4: kyro verify runs and records in one call; record-evidence remains as reported. Validation: check:verify and a Lens fixture."
+        },
+        {
+          "id": "R3",
+          "statement": "Every acceptance criterion has at least one source of proof: an executed check that covers it or an explicit judgement in the final review.",
+          "priority": "must",
+          "rationale": "L2. review.ts autoChecked marks all criteria on a pass today. Validation: process v2 suite."
+        },
+        {
+          "id": "R4",
+          "statement": "Executed proof belongs to a code tree: changed code makes the final verification stale; the same check on the same tree is reused.",
+          "priority": "must",
+          "rationale": "L3. Prevents stale approvals and repeated suites. Validation: process v2 suite."
+        },
+        {
+          "id": "R5",
+          "statement": "Kyro runs only checks declared in validation.json and trusted on this machine; a repository can never grant itself trust.",
+          "priority": "must",
+          "rationale": "L4, D2, D3: argument lists instead of shell strings; trust bound to the digest of the definitions; KYRO_TRUST_CHECKS_DIGEST for CI. Tradeoff: one approval per change. Validation: check:verify."
+        },
+        {
+          "id": "R6",
+          "statement": "A failed, timed-out or signaled check never records a pass and leaves sprint.json unchanged; a check that edits the tree cannot support the final verification.",
+          "priority": "must",
+          "rationale": "Failure guarantees of the plan. Validation: check:verify."
+        },
+        {
+          "id": "R7",
+          "statement": "Every process level uses the existing SprintFile; no parallel state model and no scratch JSON for small work.",
+          "priority": "must",
+          "rationale": "L5. Kyro Work was removed in 7.0.0 as the slowest and costliest path. Validation: WS4 replay plus doctor --artifacts."
+        },
+        {
+          "id": "R8",
+          "statement": "Closed 7.x history verifies unchanged, and a sprint started under 7.x finishes under 7.x rules.",
+          "priority": "must",
+          "rationale": "L6, D9: activeSprint.process {version:2, level} marks new sprints; absent means 7.x. Shared scopes need team.minPackageVersion 8.0.0. Validation: check:lossless-checkpoints and close-policy fixtures."
+        },
+        {
+          "id": "R9",
+          "statement": "New close data enters the checkpoint's frozen close inputs.",
+          "priority": "must",
+          "rationale": "L7 and project convention arch-frozen-close-inputs. Validation: check:lossless-checkpoints."
+        },
+        {
+          "id": "R10",
+          "statement": "Standard and roadmap sprints require one final review with a result per criterion (met, not_met, not_verifiable); a human may waive it with a recorded reason, never shown as approved.",
+          "priority": "must",
+          "rationale": "D6, D7: reuses activeSprint.qa and record-qa, whose freshness rules exist and are tested. Validation: process v2 suite."
+        },
+        {
+          "id": "R11",
+          "statement": "High-risk tasks keep their own review and their dependants wait for it.",
+          "priority": "must",
+          "rationale": "D8: security, permissions, money, data migrations and public contracts; building on a wrong foundation is the expensive case. Validation: process v2 suite."
+        },
+        {
+          "id": "R12",
+          "statement": "nextAction values do not change.",
+          "priority": "must",
+          "rationale": "D10: Kyro Lens and other readers keep working. Validation: Lens fixtures."
+        },
+        {
+          "id": "R13",
+          "statement": "The levels quick, standard and roadmap scale the process; quick skips the reviewer only when executed checks cover every criterion.",
+          "priority": "must",
+          "rationale": "D11. Forge proposes a level with a reason and the user can change it. Validation: WS4 replay."
+        },
+        {
+          "id": "R14",
+          "statement": "Raw check output stays in a gitignored local folder; shared state holds only receipts.",
+          "priority": "must",
+          "rationale": "D5: output can contain secrets and would bloat shared state. Validation: check:verify."
+        },
+        {
+          "id": "R15",
+          "statement": "Users get migration notes and Kyro Lens shows level, executed or reported proof and results per criterion.",
+          "priority": "must",
+          "rationale": "WS5. Validation: Lens reads 7.x and 8.0 fixtures."
+        },
+        {
+          "id": "R16",
+          "statement": "Paid benchmark runs and the release each need explicit owner approval (gates G1 and G2).",
+          "priority": "must",
+          "rationale": "Money and publication are the owner's decisions. Validation: recorded decision before the run."
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S1",
+          "requirement": "R1",
+          "given": "a clean clone of the repository",
+          "when": "following bench/README.md with the fake agent",
+          "then": "a run completes, is scored and produces a summary"
+        },
+        {
+          "id": "S2",
+          "requirement": "R1",
+          "given": "a session that crashes, times out or exceeds its budget",
+          "when": "the runner summarises it",
+          "then": "the outcome is recorded as such and never as completed"
+        },
+        {
+          "id": "S3",
+          "requirement": "R1",
+          "given": "the reference and the careless solutions of a ticket",
+          "when": "the hidden tests run",
+          "then": "the reference passes all and the careless one fails a core test"
+        },
+        {
+          "id": "S4",
+          "requirement": "R16",
+          "given": "no recorded budget approval",
+          "when": "a paid run is requested",
+          "then": "it does not start"
+        },
+        {
+          "id": "S5",
+          "requirement": "R1",
+          "given": "a held-out ticket",
+          "when": "the runner is called without the release-candidate flag",
+          "then": "it refuses"
+        },
+        {
+          "id": "S6",
+          "requirement": "R5",
+          "given": "a repository with check definitions and its own trust file",
+          "when": "kyro verify runs on a machine that never approved them",
+          "then": "nothing executes and CHECKS_NOT_TRUSTED is returned"
+        },
+        {
+          "id": "S7",
+          "requirement": "R14",
+          "given": "a check whose output contains a secret",
+          "when": "the check runs",
+          "then": "the output stays in the gitignored runs folder and only its hash is in shared state"
+        },
+        {
+          "id": "S8",
+          "requirement": "R6",
+          "given": "a task with a failing check",
+          "when": "kyro verify runs for that task",
+          "then": "the exit code is not zero and sprint.json is byte-identical"
+        },
+        {
+          "id": "S9",
+          "requirement": "R2",
+          "given": "evidence stored by record-evidence",
+          "when": "status or context-pack shows it",
+          "then": "it reads reported"
+        },
+        {
+          "id": "S10",
+          "requirement": "R4",
+          "given": "a final verification on a tree",
+          "when": "a source file changes before the close",
+          "then": "the close refuses as stale"
+        }
+      ],
+      "nonGoals": [
+        "Host hooks for Claude and Codex (8.1)",
+        "General prompt diet (8.1); prompts touched here must not grow",
+        "MCP 2026-07-28 support",
+        "Running checks through MCP",
+        "Parallel execution or a workflow engine",
+        "New repair or remediation features",
+        "Bun runtime"
+      ],
+      "openQuestions": []
+    },
+    "clarifications": [],
+    "conventions": [],
+    "adrs": [],
+    "roadmap": {
+      "plannedSprintCount": 6,
+      "sizingRationale": "Six sprints because each has its own verifiable outcome and all change the same lifecycle code or the baseline, so they run in order: 1 benchmark and pilot -> 2 kyro verify -> 3 final review (needs receipts) -> 4 process by size (needs both) -> 5 migration, docs and Lens (needs the final format) -> 6 full measurement and release decision. The pilot precedes features to keep the 7.1.0 baseline clean. Gate G1 (budget) is in sprint 1 and gate G2 (release) in sprint 6. This scope runs on the installed 7.1.0 runtime and does not use unreleased 8.0 verbs on its own state.",
+      "sprints": [
+        {
+          "n": 1,
+          "slug": "benchmark-and-pilot",
+          "title": "Versioned benchmark and ghostfile pilot",
+          "state": "closed"
+        },
+        {
+          "n": 2,
+          "slug": "kyro-verify",
+          "title": "kyro verify: executed evidence",
+          "state": "closed"
+        },
+        {
+          "n": 3,
+          "slug": "final-review",
+          "title": "One final review per sprint",
+          "state": "planned"
+        },
+        {
+          "n": 4,
+          "slug": "process-by-size",
+          "title": "Process by size",
+          "state": "planned"
+        },
+        {
+          "n": 5,
+          "slug": "migration-docs-lens",
+          "title": "Migration, docs and Kyro Lens",
+          "state": "planned"
+        },
+        {
+          "n": 6,
+          "slug": "measure-and-decide",
+          "title": "Full measurement and release decision",
+          "state": "planned"
+        }
+      ]
+    },
+    "ledger": [
+      {
+        "n": 1,
+        "slug": "benchmark-and-pilot",
+        "outcome": "shipped",
+        "closedAt": "2026-12-26",
+        "archive": "archive/sprint-001-benchmark-and-pilot.md",
+        "snapshot": "archive/sprint-001-benchmark-and-pilot.json",
+        "checkpoint": "archive/sprint-001-benchmark-and-pilot.checkpoint.json",
+        "recommendations": [
+          "Build kyro verify first and measure the call count and cost against the pilot.",
+          "Write one or two hard held-out tickets in sprint 6; the control must fail some calibration runs."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "9b2fbdb1fa7c0f6a512510f01ec040b6409fd054",
+          "endCommit": "c07cda40afebf6d0cc06f647ef23655352a5f56b",
+          "dirty": false
+        },
+        "checkpointSha256": "08a95b7fb43af1aa02fbc3a797c143667f1724dc6d059c413f301e4677bb2bda"
+      },
+      {
+        "n": 2,
+        "slug": "kyro-verify",
+        "outcome": "shipped",
+        "closedAt": "2026-12-27",
+        "archive": "archive/sprint-002-kyro-verify.md",
+        "snapshot": "archive/sprint-002-kyro-verify.json",
+        "checkpoint": "archive/sprint-002-kyro-verify.checkpoint.json",
+        "recommendations": [
+          "Run check:verify on Windows and macOS CI before any release.",
+          "Sprint 3: keep the completion rule in one module and leave 7.x sprints untouched."
+        ],
+        "git": {
+          "branch": "feat/kyro-8-proof-over-process",
+          "startCommit": "c07cda40afebf6d0cc06f647ef23655352a5f56b",
+          "endCommit": "9f49290338fcb484824dee1a0c1eb33a2ae64ff8",
+          "dirty": false
+        },
+        "checkpointSha256": "942184d054d03c798ec9dcc82345225c2d4f81e53b6891b5a6c3446bb3a2da94"
+      }
+    ],
+    "previousSprint": {
+      "n": 2,
+      "slug": "kyro-verify",
+      "outcome": "shipped",
+      "summary": "kyro verify runs trusted checks and records receipts; one independent review found four blocking defects, all fixed and the attacks replayed."
+    },
+    "activeSprint": null,
+    "debt": [
+      {
+        "id": "debt-1",
+        "title": "kyro verify has never run on Windows or macOS",
+        "origin": 2,
+        "priority": "high",
+        "status": "open",
+        "targetSprint": 5,
+        "note": "Run the CI jobs when the owner approves pushing the branch; Windows spawn, PATHEXT, taskkill and --trust are proven only by reading."
+      }
+    ],
+    "handoff": {
+      "nextAction": "plan_sprint",
+      "nextTaskId": null,
+      "blockers": [],
+      "note": "Sprint 2 (kyro-verify) closed as shipped. Scope remains open for planning.",
+      "lastUpdated": "2026-12-27"
+    },
+    "author": {
+      "name": "Roimer Peraza",
+      "email": "joisephdev@gmail.com",
+      "source": "git",
+      "capturedAt": "2026-12-24T04:12:17.611Z"
+    }
+  },
+  "projectScopeBefore": {
+    "id": "kyro-8-proof-over-process",
+    "title": "Kyro 8.0: proof over process",
+    "status": "active"
+  },
+  "projectScopeAfter": {
+    "id": "kyro-8-proof-over-process",
+    "title": "Kyro 8.0: proof over process",
+    "status": "planning"
+  },
+  "digests": {
+    "beforeClose": "0a19573f85f6214032becda21bd9ae611ef66409f7aad6134328fa06208e577f",
+    "intendedAfterClose": "82ddb009196f5cb6986463fcaa9f4ebcedaf1e90733e6c7c4cdb4ca427c98c83",
+    "projectScopeBefore": "8f238bd8796bc5faf89c50071d03318a41a91827e16dcd91c581bc6859b21b6a",
+    "projectScopeAfter": "1eb28c720a1bdc4ed912a1a445787b1bdb30400d90ec1e26e1b45e28bdfc815f",
+    "legacySnapshot": "8be85dd4e1dc2e66d541ab00fbdb37dbea1c0960ed026f2bc9b38f9cb27307c3",
+    "narrative": "e3c0ca24f517e2176a9e759f502b82888392161269dbb94f5bb526f241f3f4ed"
+  }
+}

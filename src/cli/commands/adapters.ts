@@ -19,6 +19,9 @@ import { readManifest, readProjectState } from '../state';
 import type { Agent, CliOptions, KyroManifest, OperationPlan } from '../types';
 
 export function runAdaptersCommand(args: string[]): void {
+  // Before help: `--help` must not make an invented subcommand look real.
+  const [first = ''] = args;
+  if (first && !first.startsWith('-') && !['list', 'enable', 'disable'].includes(first)) throw new KyroCoreError('INVALID_INPUT', `Unknown adapters subcommand: ${first}.`, 'Run kyro adapters --help.');
   if (args.includes('--help') || args.includes('-h')) { printCommandHelp('adapters'); return; }
   const [mode = 'list', ...rest] = args;
   if (!['list', 'enable', 'disable'].includes(mode)) throw new KyroCoreError('INVALID_INPUT', `Unknown adapters subcommand: ${mode}.`, 'Run kyro adapters --help.');
