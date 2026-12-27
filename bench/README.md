@@ -107,7 +107,9 @@ attainability does not establish that a hidden requirement follows the prompt.
 The tiny baseline is stored as a Git fast-import stream containing only three
 public files. Importing it reproduces its pinned commit without another checkout,
 a cache directory or a network fetch. The offline check reads discovery manifests
-under `bench/tickets/`. For a held-out ticket it reads only the manifest.
+under `bench/tickets/`. For a held-out ticket it reads only the manifest,
+unless the ticket ships a `checks.json` (see
+[kiln-studio](tickets/kiln-studio/README.md)).
 It skips fetch-based tickets such as Ghostfile and rejects malformed
 fast-import declarations. Without bubblewrap it executes only explicitly
 trusted fixtures. The new fixtures require at least three baseline commits,
@@ -319,7 +321,8 @@ tree produces a harness or scoring error.
 
 Without `bwrap`, real runs refuse. The offline check still validates the fixture,
 process handling, scoring, parser and summaries, using only its four trusted
-fixtures (`tiny`, `lantern-rota`, `dockside-pick`, `waybill-ledger`), and explicitly skips only assertions requiring the sandbox. Having a
+fixtures (`tiny`, `lantern-rota`, `dockside-pick`, `waybill-ledger`,
+`kiln-studio`), and explicitly skips only assertions requiring the sandbox. Having a
 `bwrap` executable whose namespaces are denied is a failure, not a silent skip.
 
 ## Results, limits and measurement

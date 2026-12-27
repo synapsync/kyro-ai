@@ -6,7 +6,7 @@ import { tmpdir, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { loadTicket, prepareRepo } from '../bench/lib/ticket.mjs';
+import { loadTicket, prepareRepo, applyEdits } from '../bench/lib/ticket.mjs';
 import { validateTicket, validateTicketParallel, trustedOfflineFixture, inWorkspace, finalDiff, preparedFiles, score } from '../bench/lib/scoring.mjs';
 import { preflight, repoRoot, rescoreBenchmark, runBenchmark, sessionEnv } from '../bench/lib/runner.mjs';
 import { claudeArgs, streamParser } from '../bench/lib/claude.mjs';
@@ -42,6 +42,20 @@ function assertNeutralFixture(ticket, work) {
   for (const stage of ticket.stages) {
     assert(!branding.test(readFileSync(join(ticket.root, stage.prompt), 'utf8')),
       'Fixture prompt exposes experiment branding');
+  }
+}
+
+// A ticket with checks.json also proves a second correct design and the exact careless failures.
+async function assertTicketChecks(fixture, report, work, pool) {
+  const checks = JSON.parse(readFileSync(join(fixture.root, 'checks.json'), 'utf8'));
+  assert.deepEqual(Object.fromEntries(report.map(({ stage, careless }) =>
+    [stage, careless.filter(test => !test.passed).map(test => test.id)])), checks.carelessFails);
+  prepareRepo(fixture, work);
+  assert.equal(checks.alternative.length, fixture.stages.length);
+  for (const [index, stage] of fixture.stages.entries()) {
+    applyEdits(fixture, checks.alternative[index], work);
+    const tests = await pool.score(fixture, stage, work, { sandbox });
+    assert.deepEqual(tests.filter(test => !test.passed).map(test => test.id), [], `Alternative failed at ${stage.id}`);
   }
 }
 
@@ -94,7 +108,9 @@ try {
       const file = join(ticketsRoot, entry.name, 'ticket.json');
       if (!existsSync(file)) continue;
       const manifest = JSON.parse(readFileSync(file, 'utf8'));
-      if (manifest.heldOut === true) continue;
+      // Validation calls no agent, so a held-out ticket that ships its own proofs is checked here.
+      const proofs = existsSync(join(ticketsRoot, entry.name, 'checks.json'));
+      if (manifest.heldOut === true && !proofs) continue;
       if (typeof manifest.repository === 'string') continue;
       assert.equal(typeof manifest.repository?.fastImport, 'string', `Invalid fast-import repository for ${entry.name}`);
       if (!sandbox && !trustedOfflineFixture(join(ticketsRoot, entry.name))) {
@@ -102,13 +118,14 @@ try {
         continue;
       }
       const validation = (async () => {
-        const fixture = loadTicket(file);
+        const fixture = loadTicket(file, { releaseCandidate: proofs });
         if (fixture.stages.some(stage => stage.mutants)) {
           const work = join(root, 'neutrality', entry.name);
           prepareRepo(fixture, work);
           assertNeutralFixture(fixture, work);
         }
-        await validateTicketParallel(fixture, pool, { sandbox });
+        const report = await validateTicketParallel(fixture, pool, { sandbox });
+        if (proofs) await assertTicketChecks(fixture, report, join(root, 'alternative', entry.name), pool);
       })();
       // Settle immediately so an early rejection is never unhandled.
       validations.push({ name: entry.name, outcome: validation.then(() => null, error => ({ error })) });

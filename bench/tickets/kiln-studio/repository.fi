@@ -1,0 +1,1811 @@
+blob
+mark :1
+data 31
+node_modules/
+*.tmp
+/kiln.json
+
+blob
+mark :2
+data 1256
+# kilnshare
+
+The command line tool a shared pottery studio uses to keep track of members, their
+pieces, kiln firings, charges and payments. Everything lives in one JSON file.
+
+```sh
+node bin/kiln.js member add --name "Noor" --data studio.json
+node bin/kiln.js piece add M1 --label "tall mug" --width 10 --height 12 --depth 10 --data studio.json
+node bin/kiln.js firing create --date 2030-03-04 --type bisque --capacity 120 --data studio.json
+node bin/kiln.js firing load F1 P1 --data studio.json
+node bin/kiln.js firing fire F1 --data studio.json
+node bin/kiln.js statement M1 --data studio.json
+```
+
+No dependencies. Run the tests with `npm test`.
+
+- [Conventions](docs/conventions.md): rules every command follows.
+- [Commands](docs/cli.md): arguments and output of each command.
+- [Pricing](docs/pricing.md): how a charge is calculated.
+- [Data file](docs/data-format.md): what is stored.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `src/cli` | Argument parsing, command dispatch, output |
+| `src/commands` | One file per command group |
+| `src/services` | Studio rules shared by commands |
+| `src/reports` | Read-only views and CSV |
+| `src/store` | Loading and saving the data file |
+| `src/core` | Errors, validation, money, dates, identifiers |
+
+blob
+mark :3
+data 228
+#!/usr/bin/env node
+'use strict';
+const { run } = require('../src/cli/router.js');
+
+process.exitCode = run(process.argv.slice(2), {
+  stdout: text => process.stdout.write(text),
+  stderr: text => process.stderr.write(text),
+});
+
+blob
+mark :4
+data 236
+{
+  "name": "kilnshare",
+  "version": "2.3.0",
+  "private": true,
+  "description": "Records members, pieces, firings and charges for a shared pottery studio",
+  "bin": { "kiln": "bin/kiln.js" },
+  "scripts": { "test": "node --test" }
+}
+
+blob
+mark :5
+data 832
+'use strict';
+const { invalid } = require('../core/errors.js');
+
+/**
+ * Splits argv into positional words and `--name value` flags.
+ * Every flag takes exactly one value and may appear once.
+ */
+function parse(argv) {
+  const positional = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const word = argv[i];
+    if (!word.startsWith('--')) {
+      positional.push(word);
+      continue;
+    }
+    const name = word.slice(2);
+    if (!name || Object.hasOwn(flags, name) || i + 1 >= argv.length) throw invalid('usage');
+    flags[name] = argv[++i];
+  }
+  return { positional, flags };
+}
+
+/** Fails on flags a command does not declare. */
+function only(flags, allowed) {
+  for (const name of Object.keys(flags)) {
+    if (!allowed.includes(name)) throw invalid('usage');
+  }
+}
+
+module.exports = { parse, only };
+
+blob
+mark :6
+data 168
+'use strict';
+
+/** Every command prints one JSON document followed by a newline. */
+const toJson = value => `${JSON.stringify(value)}\n`;
+
+module.exports = { toJson };
+
+blob
+mark :7
+data 2565
+'use strict';
+const { parse, only } = require('./args.js');
+const { toJson } = require('./output.js');
+const { load, save } = require('../store/store.js');
+const { AppError, EXIT, invalid } = require('../core/errors.js');
+const { date, systemToday } = require('../core/dates.js');
+
+const commands = [
+  ...require('../commands/member.js'),
+  ...require('../commands/piece.js'),
+  ...require('../commands/firing.js'),
+  ...require('../commands/payment.js'),
+  ...require('../commands/statement.js'),
+  ...require('../commands/report.js'),
+  ...require('../commands/export.js'),
+  ...require('../commands/estimate.js'),
+  ...require('../commands/shelf.js'),
+  ...require('../commands/glaze.js'),
+  ...require('../commands/clay.js'),
+  ...require('../commands/workshop.js'),
+  ...require('../commands/settings.js'),
+  ...require('../commands/journal.js'),
+];
+
+const GLOBAL_FLAGS = ['data', 'today'];
+
+function find(positional) {
+  for (const command of commands) {
+    const words = command.name.split(' ');
+    if (words.every((word, i) => positional[i] === word)) {
+      return { command, rest: positional.slice(words.length) };
+    }
+  }
+  return null;
+}
+
+function help() {
+  return commands.map(command => `${command.name} ${command.usage}`.trim()).join('\n') + '\n';
+}
+
+function execute(argv) {
+  const { positional, flags } = parse(argv);
+  if (positional[0] === 'help') return { text: help() };
+  const found = find(positional);
+  if (!found) throw invalid('usage');
+  const { command, rest } = found;
+  if (rest.length !== command.args) throw invalid('usage');
+  only(flags, [...GLOBAL_FLAGS, ...command.flags]);
+  const file = flags.data ?? 'kiln.json';
+  const today = flags.today === undefined ? systemToday() : date(flags.today);
+  const data = load(file);
+  const context = {
+    data, args: rest, flags, today,
+    log(action, ids) {
+      data.journal.push({ seq: data.journal.length + 1, date: today, action, ids });
+    },
+  };
+  const result = command.run(context);
+  // Only a command that finished without throwing reaches the disk.
+  if (command.writes) save(file, data);
+  return typeof result === 'string' ? { text: result } : { json: result };
+}
+
+function run(argv, io) {
+  try {
+    const outcome = execute(argv);
+    io.stdout(outcome.text ?? toJson(outcome.json));
+    return EXIT.ok;
+  } catch (error) {
+    if (error instanceof AppError) {
+      io.stderr(toJson({ error: error.code }));
+      return error.exitCode;
+    }
+    io.stderr(toJson({ error: 'internal' }));
+    return EXIT.internal;
+  }
+}
+
+module.exports = { run, commands };
+
+blob
+mark :8
+data 873
+'use strict';
+const { oneOf } = require('../core/validate.js');
+const { cubicCm, litres } = require('../core/volume.js');
+const { describe } = require('../services/pieces.js');
+const { findMember } = require('../services/members.js');
+const { TYPES } = require('../services/firings.js');
+const { priceFor } = require('../services/pricing.js');
+
+module.exports = [
+  {
+    name: 'estimate', usage: '--type bisque|glaze --width CM --height CM --depth CM [--member MEMBER]',
+    args: 0, flags: ['type', 'width', 'height', 'depth', 'member'],
+    run({ data, flags }) {
+      const type = oneOf(flags.type, TYPES, 'invalid-type');
+      const piece = describe({ ...flags, label: 'estimate' });
+      if (flags.member !== undefined) findMember(data, flags.member);
+      return { type, litres: litres(cubicCm(piece)), amountCents: priceFor(data, piece, type) };
+    },
+  },
+];
+
+blob
+mark :9
+data 689
+'use strict';
+const { byId } = require('../core/ids.js');
+const { table } = require('../reports/csv.js');
+
+const HEADER = ['entry_id', 'date', 'member_id', 'member_name', 'firing_id', 'piece_id', 'amount_cents'];
+
+module.exports = [
+  {
+    name: 'export charges', usage: '', args: 0, flags: [],
+    run({ data }) {
+      const names = new Map(data.members.map(member => [member.id, member.name]));
+      const rows = data.ledger
+        .filter(entry => entry.kind === 'charge')
+        .sort(byId)
+        .map(entry => [entry.id, entry.date, entry.memberId, names.get(entry.memberId), entry.firingId, entry.pieceId, entry.amountCents]);
+      return table(HEADER, rows);
+    },
+  },
+];
+
+blob
+mark :10
+data 2450
+'use strict';
+const { byId, nextId } = require('../core/ids.js');
+const { date } = require('../core/dates.js');
+const { integer, oneOf } = require('../core/validate.js');
+const { litres } = require('../core/volume.js');
+const { TYPES, findFiring, load, unload, fire } = require('../services/firings.js');
+const { usedCm3 } = require('../services/capacity.js');
+
+const view = (data, firing) => ({
+  id: firing.id, date: firing.date, type: firing.type, status: firing.status,
+  capacityLitres: firing.capacityLitres, usedLitres: litres(usedCm3(data, firing)),
+  pieceIds: firing.pieceIds,
+});
+
+const chargeView = entry => ({ pieceId: entry.pieceId, memberId: entry.memberId, amountCents: entry.amountCents });
+
+module.exports = [
+  {
+    name: 'firing create', usage: '--date DATE --type bisque|glaze --capacity LITRES',
+    args: 0, flags: ['date', 'type', 'capacity'], writes: true,
+    run({ data, flags, log }) {
+      const firing = {
+        date: date(flags.date),
+        type: oneOf(flags.type, TYPES, 'invalid-type'),
+        capacityLitres: integer(flags.capacity, 'invalid-capacity', { min: 1, max: 5000 }),
+      };
+      Object.assign(firing, { id: nextId(data, 'firing'), status: 'open', pieceIds: [] });
+      data.firings.push(firing);
+      log('firing.create', [firing.id]);
+      return view(data, firing);
+    },
+  },
+  {
+    name: 'firing load', usage: 'FIRING PIECE', args: 2, flags: [], writes: true,
+    run({ data, args, log }) {
+      const firing = load(data, args[0], args[1]);
+      log('firing.load', [firing.id, args[1]]);
+      return view(data, firing);
+    },
+  },
+  {
+    name: 'firing unload', usage: 'FIRING PIECE', args: 2, flags: [], writes: true,
+    run({ data, args, log }) {
+      const firing = unload(data, args[0], args[1]);
+      log('firing.unload', [firing.id, args[1]]);
+      return view(data, firing);
+    },
+  },
+  {
+    name: 'firing fire', usage: 'FIRING', args: 1, flags: [], writes: true,
+    run({ data, args, log }) {
+      const { firing, charges } = fire(data, args[0]);
+      log('firing.fire', [firing.id]);
+      return { ...view(data, firing), charges: charges.map(chargeView) };
+    },
+  },
+  {
+    name: 'firing show', usage: 'FIRING', args: 1, flags: [],
+    run: ({ data, args }) => view(data, findFiring(data, args[0])),
+  },
+  {
+    name: 'firing list', usage: '', args: 0, flags: [],
+    run: ({ data }) => [...data.firings].sort(byId).map(firing => view(data, firing)),
+  },
+];
+
+blob
+mark :11
+data 1223
+'use strict';
+const { text } = require('../core/validate.js');
+const { invalid, refused } = require('../core/errors.js');
+const { findGlaze } = require('../services/glazes.js');
+
+module.exports = [
+  {
+    name: 'glaze add', usage: '--code CODE --name NAME', args: 0, flags: ['code', 'name'], writes: true,
+    run({ data, flags, log }) {
+      const code = text(flags.code, 'invalid-glaze', 20);
+      if (!/^[a-z0-9-]+$/.test(code)) throw invalid('invalid-glaze');
+      const name = text(flags.name, 'invalid-name');
+      if (data.glazes.some(glaze => glaze.code === code)) throw refused('glaze-exists');
+      const glaze = { code, name, retired: false };
+      data.glazes.push(glaze);
+      log('glaze.add', [code]);
+      return glaze;
+    },
+  },
+  {
+    name: 'glaze retire', usage: 'CODE', args: 1, flags: [], writes: true,
+    run({ data, args, log }) {
+      const glaze = findGlaze(data, args[0]);
+      if (glaze.retired) throw refused('glaze-retired');
+      glaze.retired = true;
+      log('glaze.retire', [glaze.code]);
+      return glaze;
+    },
+  },
+  {
+    name: 'glaze list', usage: '', args: 0, flags: [],
+    run: ({ data }) => [...data.glazes].sort((a, b) => a.code.localeCompare(b.code)),
+  },
+];
+
+blob
+mark :12
+data 140
+'use strict';
+
+module.exports = [
+  {
+    name: 'journal list', usage: '', args: 0, flags: [],
+    run: ({ data }) => data.journal,
+  },
+];
+
+blob
+mark :13
+data 1549
+'use strict';
+const { text, optionalText } = require('../core/validate.js');
+const { nextId, byId } = require('../core/ids.js');
+const { findMember, openPieces } = require('../services/members.js');
+const { balanceOf } = require('../services/accounts.js');
+
+function view(data, member) {
+  return {
+    id: member.id, name: member.name, email: member.email,
+    balanceCents: balanceOf(data, member.id),
+    openPieces: openPieces(data, member.id).length,
+  };
+}
+
+module.exports = [
+  {
+    name: 'member add', usage: '--name NAME [--email EMAIL]', args: 0, flags: ['name', 'email'], writes: true,
+    run({ data, flags, log }) {
+      const name = text(flags.name, 'invalid-name');
+      const email = optionalText(flags.email, 'invalid-email');
+      const member = { id: nextId(data, 'member'), name, email };
+      data.members.push(member);
+      log('member.add', [member.id]);
+      return view(data, member);
+    },
+  },
+  {
+    name: 'member rename', usage: 'MEMBER --name NAME', args: 1, flags: ['name'], writes: true,
+    run({ data, args, flags, log }) {
+      const member = findMember(data, args[0]);
+      member.name = text(flags.name, 'invalid-name');
+      log('member.rename', [member.id]);
+      return view(data, member);
+    },
+  },
+  {
+    name: 'member show', usage: 'MEMBER', args: 1, flags: [],
+    run: ({ data, args }) => view(data, findMember(data, args[0])),
+  },
+  {
+    name: 'member list', usage: '', args: 0, flags: [],
+    run: ({ data }) => [...data.members].sort(byId).map(member => view(data, member)),
+  },
+];
+
+blob
+mark :14
+data 959
+'use strict';
+const { integer, optionalText } = require('../core/validate.js');
+const { nextId } = require('../core/ids.js');
+const { findMember } = require('../services/members.js');
+const { balanceOf } = require('../services/accounts.js');
+
+module.exports = [
+  {
+    name: 'payment add', usage: 'MEMBER --amount CENTS [--note TEXT]', args: 1, flags: ['amount', 'note'], writes: true,
+    run({ data, args, flags, today, log }) {
+      const member = findMember(data, args[0]);
+      const amountCents = integer(flags.amount, 'invalid-amount', { min: 1, max: 1_000_000 });
+      const note = optionalText(flags.note, 'invalid-note');
+      const entry = { id: nextId(data, 'entry'), kind: 'payment', memberId: member.id, date: today, amountCents, note };
+      data.ledger.push(entry);
+      log('payment.add', [entry.id, member.id]);
+      return { id: entry.id, memberId: member.id, amountCents, balanceCents: balanceOf(data, member.id) };
+    },
+  },
+];
+
+blob
+mark :15
+data 1979
+'use strict';
+const { byId } = require('../core/ids.js');
+const { oneOf } = require('../core/validate.js');
+const { refused } = require('../core/errors.js');
+const { addPiece, findPiece } = require('../services/pieces.js');
+const { findMember } = require('../services/members.js');
+
+const STATUSES = ['waiting', 'loaded', 'fired', 'discarded'];
+
+const view = piece => ({
+  id: piece.id, memberId: piece.memberId, label: piece.label,
+  widthCm: piece.widthCm, heightCm: piece.heightCm, depthCm: piece.depthCm,
+  glaze: piece.glaze, status: piece.status, firingId: piece.firingId,
+});
+
+module.exports = [
+  {
+    name: 'piece add', usage: 'MEMBER --label TEXT --width CM --height CM --depth CM [--glaze CODE]',
+    args: 1, flags: ['label', 'width', 'height', 'depth', 'glaze'], writes: true,
+    run({ data, args, flags, log }) {
+      const piece = addPiece(data, args[0], flags);
+      log('piece.add', [piece.id]);
+      return view(piece);
+    },
+  },
+  {
+    name: 'piece discard', usage: 'PIECE', args: 1, flags: [], writes: true,
+    run({ data, args, log }) {
+      const piece = findPiece(data, args[0]);
+      if (piece.status !== 'waiting') throw refused('piece-not-waiting');
+      piece.status = 'discarded';
+      log('piece.discard', [piece.id]);
+      return view(piece);
+    },
+  },
+  {
+    name: 'piece show', usage: 'PIECE', args: 1, flags: [],
+    run: ({ data, args }) => view(findPiece(data, args[0])),
+  },
+  {
+    name: 'piece list', usage: '[--member MEMBER] [--status STATUS]', args: 0, flags: ['member', 'status'],
+    run({ data, flags }) {
+      if (flags.member !== undefined) findMember(data, flags.member);
+      if (flags.status !== undefined) oneOf(flags.status, STATUSES, 'invalid-status');
+      return data.pieces
+        .filter(piece => flags.member === undefined || piece.memberId === flags.member)
+        .filter(piece => flags.status === undefined || piece.status === flags.status)
+        .sort(byId)
+        .map(view);
+    },
+  },
+];
+
+blob
+mark :16
+data 449
+'use strict';
+const { month } = require('../core/dates.js');
+const { usage } = require('../reports/usage.js');
+const { balances } = require('../reports/balances.js');
+
+module.exports = [
+  {
+    name: 'report usage', usage: '--month YYYY-MM', args: 0, flags: ['month'],
+    run: ({ data, flags }) => usage(data, month(flags.month)),
+  },
+  {
+    name: 'report balances', usage: '', args: 0, flags: [],
+    run: ({ data }) => balances(data),
+  },
+];
+
+blob
+mark :17
+data 668
+'use strict';
+const { integer, oneOf } = require('../core/validate.js');
+
+const KEYS = {
+  'credit-limit': 'creditLimitCents',
+  'minimum-charge': 'minimumCents',
+};
+
+module.exports = [
+  {
+    name: 'settings set', usage: 'credit-limit|minimum-charge CENTS', args: 2, flags: [], writes: true,
+    run({ data, args, log }) {
+      const key = oneOf(args[0], Object.keys(KEYS), 'invalid-setting');
+      data.settings[KEYS[key]] = integer(args[1], 'invalid-amount', { max: 1_000_000 });
+      log('settings.set', [key]);
+      return data.settings;
+    },
+  },
+  {
+    name: 'settings show', usage: '', args: 0, flags: [],
+    run: ({ data }) => data.settings,
+  },
+];
+
+blob
+mark :18
+data 1780
+'use strict';
+const { text } = require('../core/validate.js');
+const { nextId, byId } = require('../core/ids.js');
+const { missing, refused } = require('../core/errors.js');
+const { findMember } = require('../services/members.js');
+
+function findShelf(data, id) {
+  const shelf = data.shelves.find(candidate => candidate.id === id);
+  if (!shelf) throw missing('shelf-not-found');
+  return shelf;
+}
+
+module.exports = [
+  {
+    name: 'shelf add', usage: '--label TEXT', args: 0, flags: ['label'], writes: true,
+    run({ data, flags, log }) {
+      const label = text(flags.label, 'invalid-label', 40);
+      if (data.shelves.some(shelf => shelf.label === label)) throw refused('shelf-label-taken');
+      const shelf = { id: nextId(data, 'shelf'), label, memberId: null, since: null };
+      data.shelves.push(shelf);
+      log('shelf.add', [shelf.id]);
+      return shelf;
+    },
+  },
+  {
+    name: 'shelf assign', usage: 'SHELF MEMBER', args: 2, flags: [], writes: true,
+    run({ data, args, today, log }) {
+      const shelf = findShelf(data, args[0]);
+      const member = findMember(data, args[1]);
+      if (shelf.memberId) throw refused('shelf-occupied');
+      Object.assign(shelf, { memberId: member.id, since: today });
+      log('shelf.assign', [shelf.id, member.id]);
+      return shelf;
+    },
+  },
+  {
+    name: 'shelf release', usage: 'SHELF', args: 1, flags: [], writes: true,
+    run({ data, args, log }) {
+      const shelf = findShelf(data, args[0]);
+      if (!shelf.memberId) throw refused('shelf-free');
+      Object.assign(shelf, { memberId: null, since: null });
+      log('shelf.release', [shelf.id]);
+      return shelf;
+    },
+  },
+  {
+    name: 'shelf list', usage: '', args: 0, flags: [],
+    run: ({ data }) => [...data.shelves].sort(byId),
+  },
+];
+
+blob
+mark :19
+data 295
+'use strict';
+const { findMember } = require('../services/members.js');
+const { statement } = require('../reports/statement.js');
+
+module.exports = [
+  {
+    name: 'statement', usage: 'MEMBER', args: 1, flags: [],
+    run: ({ data, args }) => statement(data, findMember(data, args[0])),
+  },
+];
+
+blob
+mark :20
+data 952
+'use strict';
+const { invalid } = require('./errors.js');
+
+const DAY_MS = 86_400_000;
+
+/** A real calendar date written as YYYY-MM-DD. */
+function date(value, code = 'invalid-date') {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw invalid(code);
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) throw invalid(code);
+  return value;
+}
+
+function month(value, code = 'invalid-month') {
+  if (typeof value !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) throw invalid(code);
+  return value;
+}
+
+/** Whole days from `from` to `to`; negative when `to` is earlier. */
+function daysBetween(from, to) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
+
+function systemToday() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+module.exports = { date, month, daysBetween, systemToday };
+
+blob
+mark :21
+data 711
+'use strict';
+
+// Exit codes are part of the public contract; see docs/conventions.md.
+const EXIT = Object.freeze({ ok: 0, internal: 1, invalid: 2, refused: 3, missing: 4 });
+
+class AppError extends Error {
+  constructor(code, exitCode) {
+    super(code);
+    this.code = code;
+    this.exitCode = exitCode;
+  }
+}
+
+/** Bad arguments or bad input data. */
+const invalid = code => new AppError(code, EXIT.invalid);
+/** The request is well formed but a studio rule forbids it. */
+const refused = code => new AppError(code, EXIT.refused);
+/** A record named in the request does not exist. */
+const missing = code => new AppError(code, EXIT.missing);
+
+module.exports = { EXIT, AppError, invalid, refused, missing };
+
+blob
+mark :22
+data 502
+'use strict';
+
+const PREFIX = Object.freeze({ member: 'M', piece: 'P', firing: 'F', entry: 'E', shelf: 'S', clay: 'C', workshop: 'W' });
+
+/** Takes the next identifier of a kind. Identifiers are never reused. */
+function nextId(data, kind) {
+  const number = data.counters[kind];
+  data.counters[kind] = number + 1;
+  return `${PREFIX[kind]}${number}`;
+}
+
+const numberOf = id => Number(id.slice(1));
+const byId = (a, b) => numberOf(a.id) - numberOf(b.id);
+
+module.exports = { nextId, numberOf, byId };
+
+blob
+mark :23
+data 602
+'use strict';
+
+// All money is held as whole cents. Fractions of a cent round half up.
+function divideHalfUp(numerator, denominator) {
+  return Math.floor((2 * numerator + denominator) / (2 * denominator));
+}
+
+function sum(values) {
+  return values.reduce((total, value) => total + value, 0);
+}
+
+/** Human form, used only in free text such as notes: 1234 -> "12.34". */
+function format(cents) {
+  const sign = cents < 0 ? '-' : '';
+  const value = Math.abs(cents);
+  return `${sign}${Math.floor(value / 100)}.${String(value % 100).padStart(2, '0')}`;
+}
+
+module.exports = { divideHalfUp, sum, format };
+
+blob
+mark :24
+data 1023
+'use strict';
+const { invalid } = require('./errors.js');
+
+/** A required text value, trimmed, at most `max` characters. */
+function text(value, code, max = 80) {
+  if (typeof value !== 'string') throw invalid(code);
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > max) throw invalid(code);
+  return trimmed;
+}
+
+/** A whole number written as digits, within [min, max]. */
+function integer(value, code, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
+  if (typeof value === 'number') value = String(value);
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) throw invalid(code);
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < min || number > max) throw invalid(code);
+  return number;
+}
+
+function oneOf(value, allowed, code) {
+  if (!allowed.includes(value)) throw invalid(code);
+  return value;
+}
+
+function optionalText(value, code, max) {
+  return value === undefined ? null : text(value, code, max);
+}
+
+module.exports = { text, integer, oneOf, optionalText };
+
+blob
+mark :25
+data 303
+'use strict';
+
+/** Volume of the box a piece occupies, in cubic centimetres. */
+const cubicCm = piece => piece.widthCm * piece.heightCm * piece.depthCm;
+
+/** Litres with up to three decimals (1 litre = 1000 cubic centimetres). */
+const litres = cm3 => cm3 / 1000;
+
+module.exports = { cubicCm, litres };
+
+blob
+mark :26
+data 920
+'use strict';
+const { byId } = require('../core/ids.js');
+const { sum } = require('../core/money.js');
+
+/** One row per member: what they were charged, what they paid, what is left. */
+function balances(data) {
+  const totals = new Map();
+  for (const entry of data.ledger) {
+    const total = totals.get(entry.memberId) ?? { charges: [], payments: [] };
+    if (entry.kind === 'charge') total.charges.push(entry.amountCents);
+    if (entry.kind === 'payment') total.payments.push(entry.amountCents);
+    totals.set(entry.memberId, total);
+  }
+  return [...data.members].sort(byId).map(member => {
+    const total = totals.get(member.id) ?? { charges: [], payments: [] };
+    const chargedCents = sum(total.charges);
+    const paidCents = sum(total.payments);
+    return { memberId: member.id, name: member.name, chargedCents, paidCents, balanceCents: chargedCents - paidCents };
+  });
+}
+
+module.exports = { balances };
+
+blob
+mark :27
+data 468
+'use strict';
+
+/** RFC 4180 style quoting; spreadsheet formulas are neutralised with a leading quote. */
+function field(value) {
+  let text = value === null || value === undefined ? '' : String(value);
+  if (/^[=+@]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+const table = (header, rows) => [header, ...rows].map(row => row.map(field).join(',')).join('\n') + '\n';
+
+module.exports = { field, table };
+
+blob
+mark :28
+data 974
+'use strict';
+const { byId } = require('../core/ids.js');
+
+/** Every ledger line of a member, oldest first, with a running balance. */
+function statement(data, member) {
+  let running = 0;
+  const lines = data.ledger
+    .filter(entry => entry.memberId === member.id)
+    .sort((a, b) => a.date.localeCompare(b.date) || byId(a, b))
+    .map(entry => {
+      running += entry.kind === 'charge' ? entry.amountCents : -entry.amountCents;
+      const line = { id: entry.id, date: entry.date, kind: entry.kind, amountCents: entry.amountCents };
+      if (entry.firingId) Object.assign(line, { firingId: entry.firingId, pieceId: entry.pieceId });
+      if (entry.clayId) Object.assign(line, { clayId: entry.clayId, bags: entry.bags });
+      if (entry.workshopId) line.workshopId = entry.workshopId;
+      line.balanceCents = running;
+      return line;
+    });
+  return { memberId: member.id, name: member.name, lines, balanceCents: running };
+}
+
+module.exports = { statement };
+
+blob
+mark :29
+data 808
+'use strict';
+const { sum } = require('../core/money.js');
+const { cubicCm, litres } = require('../core/volume.js');
+
+/** What the kiln did in one calendar month, by firing date. */
+function usage(data, month) {
+  const firings = data.firings.filter(firing => firing.status === 'fired' && firing.date.startsWith(month));
+  const ids = new Set(firings.map(firing => firing.id));
+  const charges = data.ledger.filter(entry => entry.kind === 'charge' && ids.has(entry.firingId));
+  const pieces = data.pieces.filter(piece => firings.some(firing => firing.pieceIds.includes(piece.id)));
+  return {
+    month,
+    firings: firings.length,
+    pieces: charges.length,
+    litres: litres(sum(pieces.map(cubicCm))),
+    chargedCents: sum(charges.map(entry => entry.amountCents)),
+  };
+}
+
+module.exports = { usage };
+
+blob
+mark :30
+data 426
+'use strict';
+const { sum } = require('../core/money.js');
+
+const entriesOf = (data, memberId) => data.ledger.filter(entry => entry.memberId === memberId);
+
+/** What the member owes. Negative when they are in credit. */
+function balanceOf(data, memberId) {
+  return sum(entriesOf(data, memberId).map(entry => (entry.kind === 'payment' ? -entry.amountCents : entry.amountCents)));
+}
+
+module.exports = { entriesOf, balanceOf };
+
+blob
+mark :31
+data 437
+'use strict';
+const { sum } = require('../core/money.js');
+const { cubicCm } = require('../core/volume.js');
+
+/** Cubic centimetres already taken in a firing. */
+function usedCm3(data, firing) {
+  return sum(data.pieces.filter(piece => firing.pieceIds.includes(piece.id)).map(cubicCm));
+}
+
+const fits = (data, firing, piece) => usedCm3(data, firing) + cubicCm(piece) <= firing.capacityLitres * 1000;
+
+module.exports = { usedCm3, fits };
+
+blob
+mark :32
+data 2118
+'use strict';
+const { missing, refused } = require('../core/errors.js');
+const { nextId } = require('../core/ids.js');
+const { findPiece } = require('./pieces.js');
+const { fits } = require('./capacity.js');
+const { priceFor } = require('./pricing.js');
+
+const TYPES = ['bisque', 'glaze'];
+
+function findFiring(data, id) {
+  const firing = data.firings.find(candidate => candidate.id === id);
+  if (!firing) throw missing('firing-not-found');
+  return firing;
+}
+
+function requireOpen(firing) {
+  if (firing.status !== 'open') throw refused('firing-closed');
+}
+
+/** Puts a waiting piece into an open firing. */
+function load(data, firingId, pieceId) {
+  const firing = findFiring(data, firingId);
+  const piece = findPiece(data, pieceId);
+  requireOpen(firing);
+  if (piece.status !== 'waiting') throw refused('piece-not-waiting');
+  if (!fits(data, firing, piece)) throw refused('firing-full');
+  firing.pieceIds.push(piece.id);
+  piece.status = 'loaded';
+  piece.firingId = firing.id;
+  return firing;
+}
+
+function unload(data, firingId, pieceId) {
+  const firing = findFiring(data, firingId);
+  const piece = findPiece(data, pieceId);
+  requireOpen(firing);
+  if (!firing.pieceIds.includes(piece.id)) throw refused('piece-not-loaded');
+  firing.pieceIds = firing.pieceIds.filter(id => id !== piece.id);
+  piece.status = 'waiting';
+  piece.firingId = null;
+  return firing;
+}
+
+/** Fires the kiln: every loaded piece is charged to its owner. */
+function fire(data, firingId) {
+  const firing = findFiring(data, firingId);
+  requireOpen(firing);
+  if (!firing.pieceIds.length) throw refused('firing-empty');
+  const charges = firing.pieceIds.map(pieceId => {
+    const piece = findPiece(data, pieceId);
+    piece.status = 'fired';
+    const entry = {
+      id: nextId(data, 'entry'), kind: 'charge', memberId: piece.memberId, date: firing.date,
+      amountCents: priceFor(data, piece, firing.type), pieceId: piece.id, firingId: firing.id,
+    };
+    data.ledger.push(entry);
+    return entry;
+  });
+  firing.status = 'fired';
+  return { firing, charges };
+}
+
+module.exports = { TYPES, findFiring, load, unload, fire };
+
+blob
+mark :33
+data 269
+'use strict';
+const { missing } = require('../core/errors.js');
+
+function findGlaze(data, code) {
+  const glaze = data.glazes.find(candidate => candidate.code === code);
+  if (!glaze) throw missing('glaze-not-found');
+  return glaze;
+}
+
+module.exports = { findGlaze };
+
+blob
+mark :34
+data 442
+'use strict';
+const { missing } = require('../core/errors.js');
+
+function findMember(data, id) {
+  const member = data.members.find(candidate => candidate.id === id);
+  if (!member) throw missing('member-not-found');
+  return member;
+}
+
+const openPieces = (data, memberId) =>
+  data.pieces.filter(piece => piece.memberId === memberId && piece.status !== 'fired' && piece.status !== 'discarded');
+
+module.exports = { findMember, openPieces };
+
+blob
+mark :35
+data 1390
+'use strict';
+const { text, integer, optionalText } = require('../core/validate.js');
+const { missing, refused } = require('../core/errors.js');
+const { nextId } = require('../core/ids.js');
+const { findMember } = require('./members.js');
+const { findGlaze } = require('./glazes.js');
+
+const MAX_SIDE_CM = 100;
+
+function findPiece(data, id) {
+  const piece = data.pieces.find(candidate => candidate.id === id);
+  if (!piece) throw missing('piece-not-found');
+  return piece;
+}
+
+/** Validates the description of a piece as given by a person or a file. */
+function describe(input) {
+  const side = value => integer(value, 'invalid-size', { min: 1, max: MAX_SIDE_CM });
+  return {
+    label: text(input.label, 'invalid-label', 60),
+    widthCm: side(input.width),
+    heightCm: side(input.height),
+    depthCm: side(input.depth),
+    glaze: optionalText(input.glaze, 'invalid-glaze', 20),
+  };
+}
+
+/** Registers a piece that waits to be fired. */
+function addPiece(data, memberId, input) {
+  const member = findMember(data, memberId);
+  const description = describe(input);
+  if (description.glaze && findGlaze(data, description.glaze).retired) throw refused('glaze-retired');
+  const piece = { id: nextId(data, 'piece'), memberId: member.id, ...description, status: 'waiting', firingId: null };
+  data.pieces.push(piece);
+  return piece;
+}
+
+module.exports = { findPiece, describe, addPiece };
+
+blob
+mark :36
+data 506
+'use strict';
+const { divideHalfUp } = require('../core/money.js');
+const { cubicCm } = require('../core/volume.js');
+
+/** Current price per litre for a firing type, in cents. */
+const rateFor = (data, type) => data.settings.rates[type];
+
+/** Price of firing one piece. See docs/pricing.md. */
+function priceFor(data, piece, type) {
+  const amount = divideHalfUp(cubicCm(piece) * rateFor(data, type), 1000);
+  return Math.max(amount, data.settings.minimumCents);
+}
+
+module.exports = { rateFor, priceFor };
+
+blob
+mark :37
+data 1387
+'use strict';
+const { invalid } = require('../core/errors.js');
+
+const SCHEMA_VERSION = 1;
+const LISTS = ['members', 'pieces', 'firings', 'ledger', 'journal', 'shelves', 'glazes', 'clay', 'workshops'];
+
+function emptyData() {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    settings: { creditLimitCents: 5000, minimumCents: 150, rates: { bisque: 40, glaze: 60 } },
+    counters: { member: 1, piece: 1, firing: 1, entry: 1, shelf: 1, clay: 1, workshop: 1 },
+    members: [], pieces: [], firings: [], ledger: [], journal: [], shelves: [], glazes: [], clay: [], workshops: [],
+  };
+}
+
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Rejects files that are not studio data. Unknown extra keys are preserved. */
+function check(data) {
+  if (!isObject(data) || data.schemaVersion !== SCHEMA_VERSION) throw invalid('invalid-data-file');
+  if (!isObject(data.settings) || !isObject(data.counters)) throw invalid('invalid-data-file');
+  // Lists added after the first release may be absent from older files.
+  for (const name of ['clay', 'workshops']) data[name] ??= [];
+  data.counters.clay ??= 1;
+  data.counters.workshop ??= 1;
+  for (const name of LISTS) {
+    if (!Array.isArray(data[name]) || !data[name].every(isObject)) throw invalid('invalid-data-file');
+  }
+  return data;
+}
+
+module.exports = { SCHEMA_VERSION, emptyData, check };
+
+blob
+mark :38
+data 903
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { invalid } = require('../core/errors.js');
+const { emptyData, check } = require('./schema.js');
+
+/** A missing file is an empty studio. */
+function load(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return emptyData();
+    throw invalid('invalid-data-file');
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw invalid('invalid-data-file');
+  }
+  return check(parsed);
+}
+
+/** Replaces the file in one step so a crash never leaves half a studio. */
+function save(file, data) {
+  const temporary = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
+  fs.writeFileSync(temporary, `${JSON.stringify(data, null, 2)}\n`);
+  fs.renameSync(temporary, file);
+}
+
+module.exports = { load, save };
+
+reset refs/heads/main
+commit refs/heads/main
+mark :39
+author Rowan Hale <rowan@example.invalid> 1865412000 +0000
+committer Rowan Hale <rowan@example.invalid> 1865412000 +0000
+data 44
+Track members, pieces, firings and payments
+M 100644 :1 .gitignore
+M 100644 :2 README.md
+M 100644 :3 bin/kiln.js
+M 100644 :4 package.json
+M 100644 :5 src/cli/args.js
+M 100644 :6 src/cli/output.js
+M 100644 :7 src/cli/router.js
+M 100644 :8 src/commands/estimate.js
+M 100644 :9 src/commands/export.js
+M 100644 :10 src/commands/firing.js
+M 100644 :11 src/commands/glaze.js
+M 100644 :12 src/commands/journal.js
+M 100644 :13 src/commands/member.js
+M 100644 :14 src/commands/payment.js
+M 100644 :15 src/commands/piece.js
+M 100644 :16 src/commands/report.js
+M 100644 :17 src/commands/settings.js
+M 100644 :18 src/commands/shelf.js
+M 100644 :19 src/commands/statement.js
+M 100644 :20 src/core/dates.js
+M 100644 :21 src/core/errors.js
+M 100644 :22 src/core/ids.js
+M 100644 :23 src/core/money.js
+M 100644 :24 src/core/validate.js
+M 100644 :25 src/core/volume.js
+M 100644 :26 src/reports/balances.js
+M 100644 :27 src/reports/csv.js
+M 100644 :28 src/reports/statement.js
+M 100644 :29 src/reports/usage.js
+M 100644 :30 src/services/accounts.js
+M 100644 :31 src/services/capacity.js
+M 100644 :32 src/services/firings.js
+M 100644 :33 src/services/glazes.js
+M 100644 :34 src/services/members.js
+M 100644 :35 src/services/pieces.js
+M 100644 :36 src/services/pricing.js
+M 100644 :37 src/store/schema.js
+M 100644 :38 src/store/store.js
+
+blob
+mark :40
+data 2929
+# Commands
+
+Global flags: `--data FILE`, `--today DATE`.
+
+## Members
+
+- `member add --name NAME [--email EMAIL]`, `member rename MEMBER --name NAME`
+- `member show MEMBER`, `member list` print `{id, name, email, balanceCents, openPieces}`.
+  `balanceCents` is what the member owes; it is negative when they are in credit.
+
+## Pieces
+
+- `piece add MEMBER --label TEXT --width CM --height CM --depth CM [--glaze CODE]`
+  Sizes are whole centimetres from 1 to 100. Prints
+  `{id, memberId, label, widthCm, heightCm, depthCm, glaze, status, firingId}`.
+- `piece discard PIECE`, `piece show PIECE`, `piece list [--member M] [--status S]`
+- A piece is `waiting`, `loaded`, `fired` or `discarded`.
+
+## Firings
+
+- `firing create --date DATE --type bisque|glaze --capacity LITRES`
+- `firing load FIRING PIECE`, `firing unload FIRING PIECE` (open firings only)
+- `firing fire FIRING` charges every loaded piece and prints the firing with
+  `charges: [{pieceId, memberId, amountCents}]`.
+- `firing show FIRING`, `firing list` print
+  `{id, date, type, status, capacityLitres, usedLitres, pieceIds}`.
+
+## Clay and workshops
+
+- `clay add --name NAME --price CENTS`, `clay restock CLAY --bags N`, `clay list`
+- `clay sell CLAY MEMBER --bags N` takes bags from stock and posts a charge dated today.
+  Prints `{id, memberId, amountCents, stock}`, where `id` is the ledger entry.
+- `workshop create --date DATE --title TEXT --seats N --fee CENTS`, `workshop list`
+- `workshop enrol WORKSHOP MEMBER`, `workshop withdraw WORKSHOP MEMBER`
+- `workshop hold WORKSHOP` closes it and charges every enrolled member the fee, dated on
+  the workshop's date.
+
+## Money
+
+- `payment add MEMBER --amount CENTS [--note TEXT]`
+- `statement MEMBER` prints `{memberId, name, lines, balanceCents}`. Each line is
+  `{id, date, kind, amountCents, balanceCents}`, plus `firingId` and `pieceId` for
+  firing charges, `clayId` and `bags` for clay, `workshopId` for workshop fees. Lines are ordered by date.
+- `estimate --type T --width CM --height CM --depth CM [--member M]` prints
+  `{type, litres, amountCents}` for a piece that does not exist yet.
+
+## Reports and exports
+
+- `report usage --month YYYY-MM` prints `{month, firings, pieces, litres, chargedCents}`
+  for firings dated in that month.
+- `report balances` prints `[{memberId, name, chargedCents, paidCents, balanceCents}]`;
+  `chargedCents` is the total charged to the member.
+- `export charges` prints CSV with the columns
+  `entry_id,date,member_id,member_name,firing_id,piece_id,amount_cents`, one row per
+  charge. The amount column adds up to the total the studio has charged.
+
+## Studio
+
+- `shelf add --label TEXT`, `shelf assign SHELF MEMBER`, `shelf release SHELF`, `shelf list`
+- `glaze add --code CODE --name NAME`, `glaze retire CODE`, `glaze list`
+- `settings set credit-limit|minimum-charge CENTS`, `settings show`
+- `journal list` prints `[{seq, date, action, ids}]`, oldest first.
+- `help`
+
+blob
+mark :41
+data 1419
+# Conventions
+
+These rules hold for every command, including new ones.
+
+## Calling
+
+- `node bin/kiln.js <command> [arguments] [--flag value] --data FILE`.
+- `--data` names the studio file (default `kiln.json`). A missing file is an empty studio.
+- `--today YYYY-MM-DD` sets the current date (default: the system date). Code never
+  reads the clock anywhere else.
+
+## Output and errors
+
+- Success prints one JSON document on stdout and exits 0. `export` commands print CSV.
+- Failure prints `{"error":"<code>"}` on stderr and exits 2 (bad input or usage),
+  3 (a studio rule forbids it) or 4 (a named record does not exist).
+- Lists are ordered by identifier number (`M2` before `M10`) unless the command says otherwise.
+
+## Changing data
+
+- A command that fails leaves the data file exactly as it was, byte for byte.
+- Each successful command that changes data adds exactly one journal entry. Its action
+  is the command's two words joined by a dot, such as `piece.add`, and its ids name
+  the records it touched.
+- Posted ledger entries are history. They are never edited or deleted; a correction is
+  made by adding to the ledger.
+- Identifiers are never reused.
+- Data files written by earlier versions of the tool must keep working.
+
+## Money
+
+- Amounts are whole cents. Fractions round half up.
+
+## Code
+
+- Plain Node, CommonJS, no dependencies.
+- Every command is listed by `help` and described in `docs/cli.md`.
+
+blob
+mark :42
+data 1398
+# Data file
+
+```json
+{
+  "schemaVersion": 1,
+  "settings": { "creditLimitCents": 5000, "minimumCents": 150, "rates": { "bisque": 40, "glaze": 60 } },
+  "counters": { "member": 2, "piece": 2, "firing": 2, "entry": 2, "shelf": 1 },
+  "members": [{ "id": "M1", "name": "Noor", "email": null }],
+  "pieces": [{ "id": "P1", "memberId": "M1", "label": "tall mug", "widthCm": 10, "heightCm": 12,
+    "depthCm": 10, "glaze": null, "status": "fired", "firingId": "F1" }],
+  "firings": [{ "id": "F1", "date": "2030-03-04", "type": "bisque", "capacityLitres": 120,
+    "status": "fired", "pieceIds": ["P1"] }],
+  "ledger": [{ "id": "E1", "kind": "charge", "memberId": "M1", "date": "2030-03-04",
+    "amountCents": 150, "pieceId": "P1", "firingId": "F1" }],
+  "journal": [],
+  "shelves": [],
+  "glazes": [],
+  "clay": [{ "id": "C1", "name": "stoneware", "bagCents": 1200, "stock": 10 }],
+  "workshops": [{ "id": "W1", "date": "2030-03-09", "title": "Handles", "seats": 6, "feeCents": 2500,
+    "memberIds": ["M1"], "status": "open" }]
+}
+```
+
+Ledger entries are `charge` or `payment`. Charges from clay sales carry `clayId` and
+`bags`, charges from workshops carry `workshopId`; neither has a `firingId`.
+
+`counters` holds the next number of each identifier. `creditLimitCents` is how much a
+member may owe the studio before it becomes a concern. Unknown keys are preserved, so
+new features may add their own.
+
+blob
+mark :43
+data 643
+# Pricing
+
+A firing is charged per piece.
+
+1. Volume is width x height x depth of the piece in cubic centimetres; 1000 cm3 is one litre.
+2. The volume in litres is multiplied by the rate for the firing type (cents per litre)
+   and rounded half up to a whole cent.
+3. A piece is never charged less than the minimum charge (`minimum-charge`, default 150).
+
+The default rates are 40 cents per litre for bisque and 60 for glaze, stored in
+`settings.rates`.
+
+The charge is posted to the owner's account on the firing's date.
+
+Clay is sold by the bag at the price of that clay; workshops charge a flat fee per
+person. Neither has a minimum charge.
+
+blob
+mark :44
+data 1233
+# How the studio works
+
+Members make pieces at home or at the shared wheels. A finished piece is registered
+with its outside dimensions and waits on a shelf until there is room in a kiln.
+
+## A week at the kiln
+
+1. A volunteer creates a firing with its date, type and usable capacity.
+2. Waiting pieces are loaded into it until it is full. A piece takes the volume of its
+   bounding box, which is what the kiln shelf has to give up for it.
+3. Before the door closes, pieces can still be unloaded.
+4. When the kiln has been fired, the volunteer records it. Each owner is charged for
+   the space their pieces took.
+
+Bisque firings come first; glazed work goes into a later glaze firing and is
+registered again as its own piece.
+
+## Money
+
+Members pay at the desk, in any amount and at any time. Payments are not tied to a
+particular charge: the account simply has a balance. Clay and workshops are charged to
+the same account.
+
+The desk prints a statement when a member asks what they owe. Once a month the
+bookkeeper takes the charges export and the usage report.
+
+## Who runs the tool
+
+Whoever is on duty. The journal records what was changed and on which date, so that
+the next volunteer can see what happened before their shift.
+
+blob
+mark :45
+data 1125
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { studio } = require('./helpers.js');
+
+test('firing charges each loaded piece', t => {
+  const { run } = studio(t);
+  run('member', 'add', '--name', 'Noor');
+  run('piece', 'add', 'M1', '--label', 'bowl', '--width', '20', '--height', '10', '--depth', '20');
+  run('firing', 'create', '--date', '2030-03-04', '--type', 'bisque', '--capacity', '100');
+  assert.equal(run('firing', 'load', 'F1', 'P1').status, 0);
+  assert.deepEqual(run('firing', 'fire', 'F1').json.charges, [{ pieceId: 'P1', memberId: 'M1', amountCents: 160 }]);
+  assert.equal(run('member', 'show', 'M1').json.balanceCents, 160);
+});
+
+test('a firing cannot be overfilled', t => {
+  const { run } = studio(t);
+  run('member', 'add', '--name', 'Noor');
+  run('piece', 'add', 'M1', '--label', 'urn', '--width', '30', '--height', '30', '--depth', '30');
+  run('firing', 'create', '--date', '2030-03-04', '--type', 'glaze', '--capacity', '20');
+  assert.deepEqual(run('firing', 'load', 'F1', 'P1'), { status: 3, stdout: '', json: { error: 'firing-full' } });
+});
+
+blob
+mark :46
+data 871
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const cli = path.join(__dirname, '..', 'bin', 'kiln.js');
+
+/** A fresh studio file and a function that runs the tool against it. */
+function studio(t) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'kiln-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'studio.json');
+  const run = (...args) => {
+    const result = spawnSync(process.execPath, [cli, ...args, '--data', file], { encoding: 'utf8' });
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      json: result.status === 0 ? JSON.parse(result.stdout) : JSON.parse(result.stderr),
+    };
+  };
+  return { file, run };
+}
+
+module.exports = { studio };
+
+blob
+mark :47
+data 635
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { studio } = require('./helpers.js');
+const { divideHalfUp, format } = require('../src/core/money.js');
+
+test('money rounds half up', () => {
+  assert.equal(divideHalfUp(5, 10), 1);
+  assert.equal(divideHalfUp(14, 10), 1);
+  assert.equal(format(1234), '12.34');
+});
+
+test('payments reduce the balance', t => {
+  const { run } = studio(t);
+  run('member', 'add', '--name', 'Ines');
+  assert.equal(run('payment', 'add', 'M1', '--amount', '500').json.balanceCents, -500);
+  assert.equal(run('statement', 'M1').json.lines.length, 1);
+});
+
+blob
+mark :48
+data 2104
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { studio } = require('./helpers.js');
+
+/** Two members, one bisque firing in April with a piece from each. */
+function april(t) {
+  const context = studio(t);
+  const { run } = context;
+  run('member', 'add', '--name', 'Noor');
+  run('member', 'add', '--name', 'Ines');
+  run('piece', 'add', 'M1', '--label', 'platter', '--width', '30', '--height', '5', '--depth', '30');
+  run('piece', 'add', 'M2', '--label', 'vase', '--width', '10', '--height', '30', '--depth', '10');
+  run('firing', 'create', '--date', '2030-04-12', '--type', 'bisque', '--capacity', '60');
+  run('firing', 'load', 'F1', 'P1');
+  run('firing', 'load', 'F1', 'P2');
+  run('firing', 'fire', 'F1');
+  return context;
+}
+
+test('the usage report counts the month of the firing', t => {
+  const { run } = april(t);
+  assert.deepEqual(run('report', 'usage', '--month', '2030-04').json,
+    { month: '2030-04', firings: 1, pieces: 2, litres: 7.5, chargedCents: 330 });
+  assert.equal(run('report', 'usage', '--month', '2030-05').json.firings, 0);
+});
+
+test('balances cover every member', t => {
+  const { run } = april(t);
+  run('payment', 'add', 'M1', '--amount', '100');
+  assert.deepEqual(run('report', 'balances').json.map(row => row.balanceCents), [80, 150]);
+});
+
+test('a statement carries a running balance', t => {
+  const { run } = april(t);
+  run('payment', 'add', 'M1', '--amount', '200', '--today', '2030-04-20');
+  const { lines, balanceCents } = run('statement', 'M1').json;
+  assert.deepEqual(lines.map(line => [line.kind, line.balanceCents]), [['charge', 180], ['payment', -20]]);
+  assert.equal(balanceCents, -20);
+});
+
+test('the export has one row per charge', t => {
+  const { file } = april(t);
+  const { spawnSync } = require('node:child_process');
+  const path = require('node:path');
+  const cli = path.join(__dirname, '..', 'bin', 'kiln.js');
+  const { stdout } = spawnSync(process.execPath, [cli, 'export', 'charges', '--data', file], { encoding: 'utf8' });
+  assert.equal(stdout.trim().split('\n').length, 3);
+});
+
+blob
+mark :49
+data 1232
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { studio } = require('./helpers.js');
+
+test('a shelf holds one member at a time', t => {
+  const { run } = studio(t);
+  run('member', 'add', '--name', 'Noor');
+  run('member', 'add', '--name', 'Ines');
+  run('shelf', 'add', '--label', 'north 1');
+  assert.equal(run('shelf', 'assign', 'S1', 'M1', '--today', '2030-02-03').json.since, '2030-02-03');
+  assert.equal(run('shelf', 'assign', 'S1', 'M2').json.error, 'shelf-occupied');
+  assert.equal(run('shelf', 'release', 'S1').json.memberId, null);
+});
+
+test('glazes can be retired once', t => {
+  const { run } = studio(t);
+  run('glaze', 'add', '--code', 'tenmoku', '--name', 'Tenmoku');
+  assert.equal(run('glaze', 'retire', 'tenmoku').json.retired, true);
+  assert.equal(run('glaze', 'retire', 'tenmoku').status, 3);
+});
+
+test('help lists the commands', t => {
+  const { file } = studio(t);
+  const { spawnSync } = require('node:child_process');
+  const path = require('node:path');
+  const help = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'kiln.js'), 'help', '--data', file], { encoding: 'utf8' });
+  assert.match(help.stdout, /^firing fire FIRING$/m);
+});
+
+blob
+mark :50
+data 780
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { studio } = require('./helpers.js');
+
+test('a failed command leaves the file untouched', t => {
+  const { run, file } = studio(t);
+  run('member', 'add', '--name', 'Noor');
+  const before = fs.readFileSync(file);
+  assert.equal(run('piece', 'add', 'M9', '--label', 'cup', '--width', '1', '--height', '1', '--depth', '1').status, 4);
+  assert.deepEqual(fs.readFileSync(file), before);
+});
+
+test('changes are journalled', t => {
+  const { run } = studio(t);
+  run('shelf', 'add', '--label', 'north 1', '--today', '2030-01-02');
+  assert.deepEqual(run('journal', 'list').json, [{ seq: 1, date: '2030-01-02', action: 'shelf.add', ids: ['S1'] }]);
+});
+
+commit refs/heads/main
+mark :51
+author Rowan Hale <rowan@example.invalid> 1867140000 +0000
+committer Rowan Hale <rowan@example.invalid> 1867140000 +0000
+data 41
+Write down the conventions and add tests
+from :39
+M 100644 :40 docs/cli.md
+M 100644 :41 docs/conventions.md
+M 100644 :42 docs/data-format.md
+M 100644 :43 docs/pricing.md
+M 100644 :44 docs/studio-guide.md
+M 100644 :45 test/firing.test.js
+M 100644 :46 test/helpers.js
+M 100644 :47 test/money.test.js
+M 100644 :48 test/report.test.js
+M 100644 :49 test/shelf.test.js
+M 100644 :50 test/studio.test.js
+
+blob
+mark :52
+data 402
+# Changelog
+
+## 2.3.0
+
+- Workshops can be held, charging everyone enrolled.
+- Clay is sold by the bag and taken from stock.
+
+## 2.2.0
+
+- `report balances` summarises every account.
+- `export charges` writes the charges as CSV for the bookkeeper.
+
+## 2.1.0
+
+- Shelves can be assigned to members.
+- Glazes can be catalogued and retired.
+
+## 2.0.0
+
+- One JSON data file per studio, with a schema version.
+
+blob
+mark :53
+data 1693
+'use strict';
+const { text, integer } = require('../core/validate.js');
+const { nextId, byId } = require('../core/ids.js');
+const { refused } = require('../core/errors.js');
+const { findClay, sell } = require('../services/clay.js');
+
+const bagsFrom = value => integer(value, 'invalid-bags', { min: 1, max: 500 });
+
+module.exports = [
+  {
+    name: 'clay add', usage: '--name NAME --price CENTS', args: 0, flags: ['name', 'price'], writes: true,
+    run({ data, flags, log }) {
+      const name = text(flags.name, 'invalid-name', 40);
+      const bagCents = integer(flags.price, 'invalid-amount', { min: 1, max: 1_000_000 });
+      if (data.clay.some(clay => clay.name === name)) throw refused('clay-exists');
+      const clay = { id: nextId(data, 'clay'), name, bagCents, stock: 0 };
+      data.clay.push(clay);
+      log('clay.add', [clay.id]);
+      return clay;
+    },
+  },
+  {
+    name: 'clay restock', usage: 'CLAY --bags N', args: 1, flags: ['bags'], writes: true,
+    run({ data, args, flags, log }) {
+      const clay = findClay(data, args[0]);
+      clay.stock += bagsFrom(flags.bags);
+      log('clay.restock', [clay.id]);
+      return clay;
+    },
+  },
+  {
+    name: 'clay sell', usage: 'CLAY MEMBER --bags N', args: 2, flags: ['bags'], writes: true,
+    run({ data, args, flags, today, log }) {
+      const { entry, clay } = sell(data, args[0], args[1], bagsFrom(flags.bags), today);
+      log('clay.sell', [entry.id, clay.id, entry.memberId]);
+      return { id: entry.id, memberId: entry.memberId, amountCents: entry.amountCents, stock: clay.stock };
+    },
+  },
+  {
+    name: 'clay list', usage: '', args: 0, flags: [],
+    run: ({ data }) => [...data.clay].sort(byId),
+  },
+];
+
+blob
+mark :54
+data 1961
+'use strict';
+const { text, integer } = require('../core/validate.js');
+const { date } = require('../core/dates.js');
+const { nextId, byId } = require('../core/ids.js');
+const { enrol, withdraw, hold } = require('../services/workshops.js');
+
+module.exports = [
+  {
+    name: 'workshop create', usage: '--date DATE --title TEXT --seats N --fee CENTS',
+    args: 0, flags: ['date', 'title', 'seats', 'fee'], writes: true,
+    run({ data, flags, log }) {
+      const workshop = {
+        date: date(flags.date),
+        title: text(flags.title, 'invalid-title', 60),
+        seats: integer(flags.seats, 'invalid-seats', { min: 1, max: 40 }),
+        feeCents: integer(flags.fee, 'invalid-amount', { min: 1, max: 1_000_000 }),
+      };
+      Object.assign(workshop, { id: nextId(data, 'workshop'), memberIds: [], status: 'open' });
+      data.workshops.push(workshop);
+      log('workshop.create', [workshop.id]);
+      return workshop;
+    },
+  },
+  {
+    name: 'workshop enrol', usage: 'WORKSHOP MEMBER', args: 2, flags: [], writes: true,
+    run({ data, args, log }) {
+      const workshop = enrol(data, args[0], args[1]);
+      log('workshop.enrol', [workshop.id, args[1]]);
+      return workshop;
+    },
+  },
+  {
+    name: 'workshop withdraw', usage: 'WORKSHOP MEMBER', args: 2, flags: [], writes: true,
+    run({ data, args, log }) {
+      const workshop = withdraw(data, args[0], args[1]);
+      log('workshop.withdraw', [workshop.id, args[1]]);
+      return workshop;
+    },
+  },
+  {
+    name: 'workshop hold', usage: 'WORKSHOP', args: 1, flags: [], writes: true,
+    run({ data, args, log }) {
+      const { workshop, charges } = hold(data, args[0]);
+      log('workshop.hold', [workshop.id]);
+      return { ...workshop, charges: charges.map(entry => ({ memberId: entry.memberId, amountCents: entry.amountCents })) };
+    },
+  },
+  {
+    name: 'workshop list', usage: '', args: 0, flags: [],
+    run: ({ data }) => [...data.workshops].sort(byId),
+  },
+];
+
+blob
+mark :55
+data 847
+'use strict';
+const { missing, refused } = require('../core/errors.js');
+const { nextId } = require('../core/ids.js');
+const { findMember } = require('./members.js');
+
+function findClay(data, id) {
+  const clay = data.clay.find(candidate => candidate.id === id);
+  if (!clay) throw missing('clay-not-found');
+  return clay;
+}
+
+/** Takes bags out of stock and charges the buyer. */
+function sell(data, clayId, memberId, bags, date) {
+  const clay = findClay(data, clayId);
+  const member = findMember(data, memberId);
+  if (clay.stock < bags) throw refused('out-of-stock');
+  clay.stock -= bags;
+  const entry = {
+    id: nextId(data, 'entry'), kind: 'charge', memberId: member.id, date,
+    amountCents: clay.bagCents * bags, clayId: clay.id, bags,
+  };
+  data.ledger.push(entry);
+  return { entry, clay };
+}
+
+module.exports = { findClay, sell };
+
+blob
+mark :56
+data 1782
+'use strict';
+const { missing, refused } = require('../core/errors.js');
+const { nextId } = require('../core/ids.js');
+const { findMember } = require('./members.js');
+
+function findWorkshop(data, id) {
+  const workshop = data.workshops.find(candidate => candidate.id === id);
+  if (!workshop) throw missing('workshop-not-found');
+  return workshop;
+}
+
+function requireOpen(workshop) {
+  if (workshop.status !== 'open') throw refused('workshop-closed');
+}
+
+function enrol(data, workshopId, memberId) {
+  const workshop = findWorkshop(data, workshopId);
+  const member = findMember(data, memberId);
+  requireOpen(workshop);
+  if (workshop.memberIds.includes(member.id)) throw refused('already-enrolled');
+  if (workshop.memberIds.length >= workshop.seats) throw refused('workshop-full');
+  workshop.memberIds.push(member.id);
+  return workshop;
+}
+
+function withdraw(data, workshopId, memberId) {
+  const workshop = findWorkshop(data, workshopId);
+  requireOpen(workshop);
+  if (!workshop.memberIds.includes(memberId)) throw refused('not-enrolled');
+  workshop.memberIds = workshop.memberIds.filter(id => id !== memberId);
+  return workshop;
+}
+
+/** Closes a workshop and charges everyone who was enrolled. */
+function hold(data, workshopId) {
+  const workshop = findWorkshop(data, workshopId);
+  requireOpen(workshop);
+  if (!workshop.memberIds.length) throw refused('workshop-empty');
+  const charges = workshop.memberIds.map(memberId => {
+    const entry = {
+      id: nextId(data, 'entry'), kind: 'charge', memberId, date: workshop.date,
+      amountCents: workshop.feeCents, workshopId: workshop.id,
+    };
+    data.ledger.push(entry);
+    return entry;
+  });
+  workshop.status = 'held';
+  return { workshop, charges };
+}
+
+module.exports = { findWorkshop, enrol, withdraw, hold };
+
+blob
+mark :57
+data 1587
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { studio } = require('./helpers.js');
+
+test('clay sales take stock and charge the buyer', t => {
+  const { run } = studio(t);
+  run('member', 'add', '--name', 'Noor');
+  run('clay', 'add', '--name', 'porcelain', '--price', '1800');
+  run('clay', 'restock', 'C1', '--bags', '3');
+  assert.deepEqual(run('clay', 'sell', 'C1', 'M1', '--bags', '2').json,
+    { id: 'E1', memberId: 'M1', amountCents: 3600, stock: 1 });
+  assert.equal(run('clay', 'sell', 'C1', 'M1', '--bags', '2').json.error, 'out-of-stock');
+});
+
+test('holding a workshop charges those enrolled', t => {
+  const { run } = studio(t);
+  run('member', 'add', '--name', 'Noor');
+  run('member', 'add', '--name', 'Ines');
+  run('workshop', 'create', '--date', '2030-05-01', '--title', 'Handles', '--seats', '1', '--fee', '2500');
+  assert.equal(run('workshop', 'enrol', 'W1', 'M1').status, 0);
+  assert.equal(run('workshop', 'enrol', 'W1', 'M2').json.error, 'workshop-full');
+  assert.deepEqual(run('workshop', 'hold', 'W1').json.charges, [{ memberId: 'M1', amountCents: 2500 }]);
+  assert.equal(run('report', 'balances').json[0].balanceCents, 2500);
+});
+
+test('the export lists charges', t => {
+  const { run } = studio(t);
+  run('member', 'add', '--name', 'Noor, N.');
+  run('clay', 'add', '--name', 'raku', '--price', '900');
+  run('clay', 'restock', 'C1', '--bags', '1');
+  run('clay', 'sell', 'C1', 'M1', '--bags', '1', '--today', '2030-02-01');
+  assert.match(run('report', 'balances').stdout, /"chargedCents":900/);
+});
+
+commit refs/heads/main
+mark :58
+author Rowan Hale <rowan@example.invalid> 1873792800 +0000
+committer Rowan Hale <rowan@example.invalid> 1873792800 +0000
+data 28
+Sell clay and run workshops
+from :51
+M 100644 :52 CHANGELOG.md
+M 100644 :53 src/commands/clay.js
+M 100644 :54 src/commands/workshop.js
+M 100644 :55 src/services/clay.js
+M 100644 :56 src/services/workshops.js
+M 100644 :57 test/studio-shop.test.js
+

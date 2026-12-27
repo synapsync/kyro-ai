@@ -49,7 +49,7 @@ export function score(ticket, stage, work, { sandbox = true } = {}) {
   });
 }
 
-const trustedFixtures = new Set(['tiny', 'lantern-rota', 'dockside-pick', 'waybill-ledger']
+const trustedFixtures = new Set(['tiny', 'lantern-rota', 'dockside-pick', 'waybill-ledger', 'kiln-studio']
   .map(id => fileURLToPath(new URL(`../tickets/${id}`, import.meta.url))));
 
 export function trustedOfflineFixture(root) {
