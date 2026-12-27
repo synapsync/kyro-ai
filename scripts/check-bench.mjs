@@ -11,7 +11,7 @@ import { validateTicket, validateTicketParallel, trustedOfflineFixture, inWorksp
 import { preflight, repoRoot, rescoreBenchmark, runBenchmark, sessionEnv } from '../bench/lib/runner.mjs';
 import { claudeArgs, streamParser } from '../bench/lib/claude.mjs';
 import { runSession } from '../bench/lib/session.mjs';
-import { hasBwrap, sandboxCommand } from '../bench/lib/sandbox.mjs';
+import { hasBwrap, hostNodeBinary, sandboxCommand, sandboxNodeBin } from '../bench/lib/sandbox.mjs';
 import { redactor, command, cleanEnv } from '../bench/lib/common.mjs';
 import { parseArgs } from '../bench/run.mjs';
 import { copyInstalledHome, stagePrompt } from '../bench/lib/arms.mjs';
@@ -584,7 +584,7 @@ try {
     assert.equal(proof.status, 0, 'Sandbox must hide host paths from inside');
 
     // Use a stub executable, never Claude. The actual bwrap credential transport runs.
-    copyFileSync('/usr/bin/node', join(tools, 'bin/claude'));
+    copyFileSync(hostNodeBinary, join(tools, 'bin/claude'));
     const secret = 'sk-ant-oat01-SYNTHETIC-ONLY-not-a-real-credential';
     writeFileSync(join(tools, 'stub.cjs'), `const s=require('node:fs').readFileSync(Number(process.env.CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR),'utf8').trim();if(!s||process.env.CLAUDE_CODE_OAUTH_TOKEN)process.exit(8);process.stderr.write(s.slice(0,8));setTimeout(()=>{process.stderr.write(s.slice(8)+'\\n');console.log(JSON.stringify({type:'result',subtype:'success',total_cost_usd:0,num_turns:1,structured_output:{complete:true,unverified:[]}}))},10)`);
     const cmd = sandboxCommand({ work, home, tools, env: { CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '3' } }, ['/tools/bin/claude', '/tools/stub.cjs']);
@@ -651,7 +651,7 @@ if (command === 'status') {
     writeFileSync(join(work, 'dist/cli.js'), '');
     assert.equal(inWorkspace(work, home, ['node', 'dist/cli.js'], wrapped).status, 0);
     assert.deepEqual(readMetrics(metricsLog), runs(2, 3, 4));
-    const signal = inWorkspace(work, home, ['/usr/bin/node', '-e',
+    const signal = inWorkspace(work, home, [`${sandboxNodeBin}/node`, '-e',
       "console.log(require('node:child_process').spawnSync('node', [process.argv[1], 'signal']).signal)",
       projectedKyroCli], wrapped);
     assert.equal(signal.status, 0);

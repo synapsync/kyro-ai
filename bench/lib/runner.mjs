@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { command, cleanEnv, insist, redactor, writePrivate, safeError, discardTree, workspaceRoot } from './common.mjs';
 import { loadTicket, prepareRepo } from './ticket.mjs';
-import { hasBwrap, nativeClaude, sandboxCommand } from './sandbox.mjs';
+import { hasBwrap, nativeClaude, sandboxCommand, sandboxNodeBin } from './sandbox.mjs';
 import { score, inWorkspace, finalDiff, preparedFiles } from './scoring.mjs';
 import { installArm, stagePrompt, copyInstalledHome, forgeSkill } from './arms.mjs';
 import { trustEnv, checksState, proveChecks, carryReceipts } from './checks.mjs';
@@ -67,7 +67,7 @@ function claudeSession({ work, home, tools, metricsLog, kyroVersion, checks, mod
   }
   const argv = ['/tools/bin/claude', ...claudeArgs(model, dollars(budgetMicros))];
   return sandboxCommand({ work, home, tools, metricsLog, network: !offline, env },
-    offline ? ['/usr/bin/node', '/tools/prepare-session.mjs', ...argv] : argv);
+    offline ? [`${sandboxNodeBin}/node`, '/tools/prepare-session.mjs', ...argv] : argv);
 }
 
 function sumKnown(records, read) {

@@ -5,6 +5,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, wr
 import { join } from 'node:path';
 import { insist, readJson, sandboxHome } from './common.mjs';
 import { inWorkspace } from './scoring.mjs';
+import { sandboxNodeBin } from './sandbox.mjs';
 
 export const checkMapFile = '.agents/kyro/validation.json';
 const trustVariable = 'KYRO_TRUST_CHECKS_DIGEST';
@@ -13,7 +14,7 @@ const loader = `${sandboxHome}/runtime/lib/node_modules/kyro-ai/dist/cli/core/va
 
 // The candidate's own digest of the file as it is now; null when it cannot load it.
 export function checksDigest({ work, home, tools, sandbox = true }) {
-  const result = inWorkspace(work, home, ['/usr/bin/node', '-e',
+  const result = inWorkspace(work, home, [`${sandboxNodeBin}/node`, '-e',
     `process.stdout.write(require(${JSON.stringify(loader)}).loadChecks(process.cwd()).digest)`], { sandbox, tools });
   return result.status === 0 && /^[a-z0-9:-]+$/.test(result.stdout) ? result.stdout : null;
 }

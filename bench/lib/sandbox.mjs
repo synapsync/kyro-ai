@@ -1,7 +1,13 @@
 import { closeSync, existsSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { dirname } from 'node:path';
 import { insist, cleanEnv, sandboxHome } from './common.mjs';
 import { metricsPath } from './metrics.mjs';
+
+const systemNode = process.platform === 'linux' && existsSync('/usr/bin/node') && existsSync('/usr/bin/npm') && existsSync('/usr/bin/npx');
+const hostNodePrefix = process.platform === 'linux' && !systemNode ? dirname(dirname(realpathSync(process.execPath))) : null;
+export const sandboxNodeBin = hostNodePrefix ? '/opt/node/bin' : '/usr/bin';
+export const hostNodeBinary = systemNode ? '/usr/bin/node' : realpathSync(process.execPath);
 
 export function hasBwrap() {
   return process.platform === 'linux' && spawnSync('bwrap', ['--version'], { env: cleanEnv('/nonexistent') }).status === 0;
@@ -14,6 +20,7 @@ export function sandboxArgs({ work, home, tools, metricsLog, network = false, en
   for (const path of ['/usr', '/bin', '/sbin', '/lib', '/lib64']) {
     if (existsSync(path)) args.push('--ro-bind', realpathSync(path), path);
   }
+  if (hostNodePrefix) args.push('--ro-bind', hostNodePrefix, '/opt/node');
   args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--dir', '/etc');
   for (const path of ['/etc/resolv.conf', '/etc/ssl/certs', '/etc/ca-certificates', '/etc/hosts', '/etc/nsswitch.conf', '/etc/passwd', '/etc/group']) {
     if (existsSync(path)) args.push('--ro-bind', realpathSync(path), path);
@@ -23,7 +30,7 @@ export function sandboxArgs({ work, home, tools, metricsLog, network = false, en
   if (metricsLog) args.push('--bind', metricsLog, metricsPath);
   args.push('--clearenv');
   const base = {
-    ...cleanEnv(sandboxHome), PATH: '/tools/bin:/usr/bin:/bin', SHELL: '/bin/bash',
+    ...cleanEnv(sandboxHome), PATH: hostNodePrefix ? '/tools/bin:/opt/node/bin:/usr/bin:/bin' : '/tools/bin:/usr/bin:/bin', SHELL: '/bin/bash',
     XDG_CONFIG_HOME: `${sandboxHome}/.config`, XDG_DATA_HOME: `${sandboxHome}/.local/share`,
     XDG_CACHE_HOME: `${sandboxHome}/.cache`, TMPDIR: '/tmp', ...env,
   };

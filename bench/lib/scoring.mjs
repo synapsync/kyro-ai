@@ -69,7 +69,8 @@ function planValidation(ticket, root, { sandbox, fullMutantMatrix, referenceOnly
   mkdirSync(home);
   prepareRepo(ticket, baseline);
   const setup = inWorkspace(baseline, home, ticket.setup, { sandbox, network: true });
-  insist(setup.status === 0 && !setup.error, 'Ticket setup failed');
+  const detail = setup.error?.code ?? (setup.stderr?.trim().split(/\r?\n/)[0]?.slice(0, 120) || `status ${setup.status}`);
+  insist(setup.status === 0 && !setup.error, `Ticket setup failed (${detail})`);
   const report = [];
   const groups = [];
   for (const stage of ticket.stages) {
