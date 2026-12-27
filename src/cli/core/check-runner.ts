@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { delimiter, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { KYRO_PROJECT_ROOT, WORKSPACE_ROOT } from '../constants';
 import { assertSafeManagedPath, ensureDurableDirectory } from '../pipeline/state-writer-lock';
@@ -26,6 +26,8 @@ export interface PreparedCheck {
   check: CheckDefinition;
   /** Declared argv plus the task's files: what runs and what the receipt records. */
   argv: string[];
+  /** The file that argv[0] resolves to; the receipt keeps the declared name. */
+  program: string;
   definitionDigest: string;
   /** False when a file argument is outside the content tree, so the tree cannot vouch for it. */
   reusable: boolean;
@@ -44,8 +46,9 @@ export function prepareCheck(check: CheckDefinition, files: string[] = [], works
   let reusable = true;
   for (const file of files) reusable = assertWorkspaceFile(file, workspaceRoot) && reusable;
   const argv = [...check.argv, ...files];
-  if (process.platform === 'win32') resolveWindowsSpawn(argv, workspaceRoot);
-  return { check, argv, definitionDigest: definitionDigest(check), reusable };
+  const program = resolveProgram(argv[0], workspaceRoot);
+  if (process.platform === 'win32') resolveWindowsSpawn([program, ...argv.slice(1)]);
+  return { check, argv, program, definitionDigest: definitionDigest(check), reusable };
 }
 
 /** Refuses anything that is not a regular file inside the workspace, following symlinks. */
@@ -65,6 +68,8 @@ function assertWorkspaceFile(file: string, workspaceRoot: string): boolean {
   if (!isInside(root, real)) refuse('resolves outside the workspace through a symbolic link');
   if (!statSync(real).isFile()) refuse('is not a regular file');
   const inTree = relative(root, real).split(sep).join('/');
+  // Git's own directory is neither code nor ignored: the tree digest never sees it change.
+  if (inTree.split('/').some((segment) => segment.toLowerCase() === '.git')) refuse('is inside .git');
   if (inTree.startsWith(`${KYRO_PROJECT_ROOT}/`)) return false;
   // Exit status 1 means "not ignored"; anything else (ignored, submodule, no git) is unverifiable.
   return spawnSync('git', ['check-ignore', '-q', '--', inTree], { cwd: root, stdio: 'ignore', timeout: 10_000 }).status === 1;
@@ -131,9 +136,9 @@ function execute(prepared: PreparedCheck, cwd: string, collect: (chunk: Buffer) 
   return new Promise((done) => {
     let child: ChildProcess;
     try {
-      const target = posix ? { file: prepared.argv[0], args: prepared.argv.slice(1), verbatim: false } : resolveWindowsSpawn(prepared.argv, cwd);
+      const target = posix ? { file: prepared.program, args: prepared.argv.slice(1), verbatim: false } : resolveWindowsSpawn([prepared.program, ...prepared.argv.slice(1)]);
       // Own process group on POSIX, so a timeout reaches every descendant.
-      child = spawn(target.file, target.args, { cwd, env, shell: false, detached: posix, windowsHide: true, windowsVerbatimArguments: target.verbatim, stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(target.file, target.args, { ...(posix ? { argv0: prepared.argv[0] } : {}), cwd, env, shell: false, detached: posix, windowsHide: true, windowsVerbatimArguments: target.verbatim, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) {
       done({ exitCode: null, signal: null, timedOut: false, spawnError: (error as Error).message });
       return;
@@ -144,9 +149,9 @@ function execute(prepared: PreparedCheck, cwd: string, collect: (chunk: Buffer) 
     let settled = false;
     const interrupted = (signal: NodeJS.Signals): void => {
       killTree(child);
-      process.exit(signal === 'SIGINT' ? 130 : 143);
+      process.exit(signal === 'SIGINT' ? 130 : signal === 'SIGQUIT' ? 131 : 143);
     };
-    const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+    const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'];
     for (const signal of signals) process.once(signal, interrupted);
     const timer = setTimeout(() => { timedOut = true; killTree(child); }, prepared.check.timeoutSeconds * 1000);
     const finish = (exitCode: number | null, signal: string | null): void => {
@@ -173,29 +178,85 @@ function execute(prepared: PreparedCheck, cwd: string, collect: (chunk: Buffer) 
 function killTree(child: ChildProcess): void {
   if (!child.pid) return;
   if (process.platform === 'win32') {
-    if (child.exitCode !== null || child.signalCode !== null) return;
-    // Absolute path: CreateProcess would otherwise look in the workspace first.
-    spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    // taskkill /T walks from a living parent; once it has exited, find what it left behind.
+    const exited = child.exitCode !== null || child.signalCode !== null;
+    for (const pid of exited ? windowsDescendants(windowsProcessTable(), child.pid) : [child.pid]) {
+      // Absolute path: CreateProcess would otherwise look in the workspace first.
+      spawnSync(system32('taskkill.exe'), ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    }
     return;
   }
   try { process.kill(-child.pid, 'SIGKILL'); }
   catch { /* The group already ended. */ }
 }
 
+function system32(...parts: string[]): string {
+  return join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', ...parts);
+}
+
+/** `pid parentPid` per line; empty when it cannot be read. */
+function windowsProcessTable(): string {
+  const query = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }';
+  return spawnSync(system32('WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', query], { encoding: 'utf-8', windowsHide: true, timeout: 20_000 }).stdout ?? '';
+}
+
+export function windowsDescendants(table: string, root: number): number[] {
+  const rows = table.split(/\r?\n/).map((line) => line.trim().split(/\s+/).map(Number)).filter(([pid, parent]) => Number.isInteger(pid) && pid > 0 && Number.isInteger(parent));
+  const found: number[] = [];
+  for (let parents = [root]; parents.length > 0;) {
+    parents = rows.filter(([pid, parent]) => parents.includes(parent) && pid !== root && !found.includes(pid)).map(([pid]) => pid);
+    found.push(...parents);
+  }
+  return found;
+}
+
 /**
- * Windows lookup that never searches the current directory for a bare name, and the `.cmd`/`.bat`
- * route through cmd.exe that those shims require.
+ * A bare name is looked up in absolute PATH entries only and never resolves inside the workspace, so
+ * a repository cannot shadow the program a human approved. A name with a path is what they saw.
  */
-function resolveWindowsSpawn(argv: string[], cwd: string): { file: string; args: string[]; verbatim: boolean } {
+export function resolveProgram(name: string, workspaceRoot: string = WORKSPACE_ROOT): string {
+  if (name.includes('/') || (process.platform === 'win32' && name.includes('\\'))) return resolve(workspaceRoot, name);
+  const root = realpathSync(workspaceRoot);
+  const outside = (candidate: string): boolean => {
+    try {
+      if (!statSync(candidate).isFile()) return false;
+      if (process.platform !== 'win32') accessSync(candidate, constants.X_OK);
+      return !isInside(root, resolve(candidate)) && !isInside(root, realpathSync(candidate));
+    } catch {
+      return false;
+    }
+  };
+  const path = process.env.PATH ?? process.env.Path ?? '';
+  const found = process.platform === 'win32'
+    ? windowsCandidates(name, path, process.env.PATHEXT, ';').find(outside)
+    : (path || '/usr/bin:/bin').split(delimiter).filter((entry) => isAbsolute(entry)).map((entry) => join(entry, name)).find(outside);
+  if (!found) {
+    throw new KyroCoreError('CHECK_FAILED', `Program not found: ${escapeInvisible(name)} is not in any absolute PATH entry outside the workspace.`, 'Install it, or name a workspace program by path in validation.json (for example ./node_modules/.bin/tool).');
+  }
+  return found;
+}
+
+/**
+ * Where Windows may find a bare name: PATH entries (quotes removed), then PATHEXT order limited to
+ * what CreateProcess or cmd.exe can start. A dot in the name is not an extension (python3.11).
+ */
+export function windowsCandidates(name: string, path: string, pathext: string | undefined, separator: string): string[] {
+  const startable = ['.com', '.exe', '.bat', '.cmd'];
+  const declared = (pathext ?? '').split(';').map((entry) => entry.trim().toLowerCase()).filter((entry) => startable.includes(entry));
+  const extensions = startable.includes(extname(name).toLowerCase()) ? [''] : declared.length > 0 ? declared : startable;
+  const entries = (path.match(new RegExp(`(?:"[^"]*"|[^"${separator}])+`, 'g')) ?? [])
+    .map((entry) => entry.replace(/"/g, ''))
+    .filter((entry) => isAbsolute(entry));
+  return entries.flatMap((entry) => extensions.map((extension) => `${join(entry, name)}${extension}`));
+}
+
+/** `.cmd`/`.bat` shims go through cmd.exe. A program given by path may still omit its extension. */
+function resolveWindowsSpawn(argv: string[]): { file: string; args: string[]; verbatim: boolean } {
   const [name, ...args] = argv;
-  const extensions = extname(name) ? [''] : ['.com', '.exe', '.bat', '.cmd'];
-  const bases = /[\\/]/.test(name)
-    ? [resolve(cwd, name)]
-    : (process.env.PATH ?? process.env.Path ?? '').split(delimiter).filter((entry) => isAbsolute(entry)).map((entry) => join(entry, name));
-  const found = bases.flatMap((base) => extensions.map((extension) => `${base}${extension}`)).find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
-  if (!found) throw new KyroCoreError('CHECK_FAILED', `Program not found on PATH: ${escapeInvisible(name)}.`, 'Install it or fix argv[0] in validation.json.');
+  const found = [name, ...['.com', '.exe', '.bat', '.cmd'].map((extension) => `${name}${extension}`)].find((candidate) => extname(candidate) !== '' && existsSync(candidate) && statSync(candidate).isFile());
+  if (!found) throw new KyroCoreError('CHECK_FAILED', `Program not found: ${escapeInvisible(name)}.`, 'Install it or fix argv[0] in validation.json.');
   if (!/\.(cmd|bat)$/i.test(found)) return { file: found, args, verbatim: false };
-  return { file: process.env.ComSpec ?? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'), args: ['/d', '/s', '/c', windowsCommandLine(found, args)], verbatim: true };
+  return { file: process.env.ComSpec ?? system32('cmd.exe'), args: ['/d', '/s', '/c', windowsCommandLine(found, args)], verbatim: true };
 }
 
 /** Every argument double-quoted; anything cmd.exe or the CRT could reinterpret is refused. */
@@ -231,6 +292,7 @@ function printableTail(buffer: Buffer): string {
     .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '')
     .replace(/\r\n?/g, '\n')
     .replace(/[^\P{Cc}\n\t]/gu, '')
+    .replace(/\p{Cf}/gu, '')
     .trimEnd()
     .split('\n')
     .slice(-TAIL_LINES)

@@ -4,7 +4,7 @@ import { proposeChecks, writeProposedChecks } from '../core/check-init';
 import { describeDefinitions, isTrusted, recordTrust, TRUST_DIGEST_ENV } from '../core/check-trust';
 import { isMachineInvocation, setCliMachineResult } from '../core/cli-envelope';
 import { KyroCoreError } from '../core/errors';
-import { CHECK_MAP_PATH, loadChecks, renderArgv } from '../core/validation-checks';
+import { CHECK_MAP_PATH, escapeInvisible, loadChecks, renderArgv } from '../core/validation-checks';
 import { withStateWriterLock } from '../pipeline/state-writer-lock';
 
 /** `kyro verify --init` and `--trust`: the human's side of declared checks. */
@@ -25,11 +25,14 @@ export function runVerifyInit(dryRun: boolean): void {
  */
 export async function runVerifyTrust(): Promise<void> {
   const loaded = loadChecks();
-  console.log(`Commands declared in ${CHECK_MAP_PATH}:\n${describeDefinitions(loaded)}`);
   const { map } = loaded;
-  console.log(`  task rules: ${map.task.map((rule) => `${rule.id} → ${rule.checks.join(', ')}`).join(' | ') || '—'}`);
-  console.log(`  fallback: ${map.fallback.join(', ') || '—'} | close: ${map.close.join(', ') || '—'} | integration: ${map.integration.join(', ') || '—'}`);
+  const list = (ids: string[]): string => ids.map(escapeInvisible).join(', ') || '—';
+  console.log(`  task rules: ${map.task.map((rule) => `${escapeInvisible(rule.id)} → ${list(rule.checks)}`).join(' | ') || '—'}`);
+  console.log(`  fallback: ${list(map.fallback)} | close: ${list(map.close)} | integration: ${list(map.integration)}`);
+  // Printed last on every path, directly above the prompt: nothing the repository says follows them.
+  const commands = (): void => console.log(`Commands declared in ${CHECK_MAP_PATH}:\n${describeDefinitions(loaded)}`);
   if (stdin.isTTY !== true || stdout.isTTY !== true || isMachineInvocation()) {
+    commands();
     throw new KyroCoreError(
       'CHECKS_NOT_TRUSTED',
       'Approval needs a human at an interactive terminal; this is not one. Nothing was approved.',
@@ -38,10 +41,12 @@ export async function runVerifyTrust(): Promise<void> {
   }
   console.log(`Definitions digest (for ${TRUST_DIGEST_ENV}): ${loaded.digest}`);
   if (isTrusted(loaded)) {
+    commands();
     console.log('These definitions are already approved. No changes made.');
     return;
   }
-  console.log('Approving lets Kyro run these commands, and whatever the project scripts they start do, as you.');
+  console.log('Approving lets Kyro run the commands below, and whatever the project scripts they start do, as you.');
+  commands();
   const prompt = createInterface({ input: stdin, output: stdout });
   const closed = new AbortController();
   prompt.once('close', () => closed.abort());

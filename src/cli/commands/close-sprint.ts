@@ -1,3 +1,4 @@
+import { sha256 } from '../core/digest';
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
@@ -38,6 +39,7 @@ import type { ActiveSprint, CloseVerification, OperationPlan, SprintCloseCheckpo
 import { SPRINT_CLOSE_OUTCOME } from '../types';
 import { captureSprintGitEnd, describeMissingGitCapture } from '../core/git-capture';
 import { captureContentTreeDigest, evaluateSprintQa } from '../core/qa-state';
+import { evidenceProof } from '../core/evidence-proof';
 import { discardCloseValidationStamp, inspectCloseValidationStamp, readExecutedVerification } from '../core/close-validation';
 import { assertSafeManagedPath, assertSafePathSegment, withStateWriterLock } from '../pipeline/state-writer-lock';
 
@@ -469,7 +471,7 @@ function assertCloseValidationNotStale(scope: string, active: ActiveSprint): voi
  * `Sprint N: undefined`, the failure that hand-rendered narratives produced. The agent supplies
  * only judgment text (learnings, recommendations) via args; structure comes from the snapshot.
  */
-function renderNarrative(sprint: SprintFile, active: ActiveSprint, args: SprintCloseInputs, closedAt: string): string {
+function renderNarrative(sprint: SprintFile, active: ActiveSprint, args: SprintCloseInputs, closedAt: string, labelled = true): string {
   const roadmapTitle = sprint.roadmap.sprints.find((s) => s.n === active.n)?.title;
   const title = roadmapTitle ?? active.title ?? active.objective;
   const nextN = active.n + 1;
@@ -537,7 +539,7 @@ function renderNarrative(sprint: SprintFile, active: ActiveSprint, args: SprintC
         lines.push(`**Description**: ${task.description}`);
         lines.push('');
       }
-      lines.push(...renderEvidence(task.evidence));
+      lines.push(...(labelled ? renderLabelledEvidence(task) : renderEvidence(task.evidence)));
       lines.push(`**Verdict**: ${renderVerdict(task.verdict)}`);
       lines.push('');
       lines.push('---');
@@ -587,6 +589,22 @@ function renderNarrative(sprint: SprintFile, active: ActiveSprint, args: SprintC
   lines.push('');
 
   return `${lines.join('\n')}`;
+}
+
+/**
+ * L1: the heading says who ran it, from the recorded state alone. Line breaks inside recorded text
+ * are folded so it cannot write a heading of its own.
+ */
+function renderLabelledEvidence(task: Task): string[] {
+  const proof = evidenceProof(task);
+  if (!proof) return renderEvidence(task.evidence);
+  const label = proof.proof === 'executed' ? 'executed by kyro verify, per its recorded receipts' : 'reported, not executed by Kyro';
+  const fold = (value: unknown): unknown => typeof value === 'string' ? value.replace(/[\r\n\u2028\u2029]+/g, ' ')
+    : Array.isArray(value) ? value.map(fold) : value;
+  const raw: unknown = task.evidence;
+  const folded = typeof raw === 'object' && raw !== null ? Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, fold(value)])) : fold(raw);
+  const [heading, ...rest] = renderEvidence(folded);
+  return [heading.replace('**Evidence**', `**Evidence** (${label})`), ...rest];
 }
 
 /** Tolerate evidence as a plain string OR an object { summary, validation, files_changed, notes }. */
@@ -648,7 +666,10 @@ function transactionFromExisting(checkpointPath: string, checkpoint: SprintClose
   const active = checkpoint.beforeClose.activeSprint;
   if (!active) throw new KyroCoreError('CHECKPOINT_CORRUPT', `Checkpoint ${checkpointPath} has no beforeClose.activeSprint.`);
   const legacySnapshotContent = `${JSON.stringify(active, null, 2)}\n`;
-  const narrativeContent = renderNarrative(checkpoint.beforeClose, active, checkpoint.close, checkpoint.createdAt.slice(0, 10));
+  const render = (labelled: boolean): string => renderNarrative(checkpoint.beforeClose, active, checkpoint.close, checkpoint.createdAt.slice(0, 10), labelled);
+  // A checkpoint written before evidence was labelled must re-render byte for byte; its digest says which it is.
+  const current = render(true);
+  const narrativeContent = sha256(current) === checkpoint.digests.narrative ? current : render(false);
   return { checkpointPath, checkpoint, checkpointContent: `${JSON.stringify(checkpoint, null, 2)}\n`, legacySnapshotContent, narrativeContent };
 }
 

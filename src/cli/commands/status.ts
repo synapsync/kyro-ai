@@ -4,7 +4,7 @@ import { formatScopeAuthor } from '../core/actor';
 import { resolveScope as resolveKyroScope } from '../core/scope-resolution';
 import { unregisteredScopeFolders } from '../core/scopes';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, deriveScopeStatus, executionByTaskId, isTaskVerifiedComplete, taskExecutionInfo } from '../core/status';
-import { describeProof, evidenceProof } from '../core/evidence-proof';
+import { describeProof, localEvidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
 import { KyroCoreError } from '../core/errors';
@@ -265,7 +265,7 @@ function buildBriefStatusReport(scope: string, sprint: SprintFile): BriefStatusR
     qa,
     openDebtCount: countOpenDebt(sprint.debt),
     pendingReviewCount: reviewDebt.length,
-    evidence: collectSprintTasks(activeSprint).map(evidenceProof).filter((proof): proof is EvidenceProof => proof !== null),
+    evidence: collectSprintTasks(activeSprint).map(localEvidenceProof).filter((proof): proof is EvidenceProof => proof !== null),
     bootstrapRemedy: resolveBootstrapRemedy(),
     verification: deriveScopeVerificationState(scope),
   };

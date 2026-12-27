@@ -130,6 +130,8 @@ export interface CloseValidationStampView {
   reason: string | null;
   /** `executed` only for a stamp written by `kyro verify --final`; absent without a readable stamp. */
   proof?: EvidenceProofKind;
+  /** The executed receipts have no record in this machine's ledger. */
+  notRunHere?: true;
 }
 
 /**

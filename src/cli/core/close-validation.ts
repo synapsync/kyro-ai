@@ -11,6 +11,8 @@ import type { ActiveSprint, CheckRun, CloseValidationStampView, CloseVerificatio
 import { isCheckRun, passed } from './check-records';
 import { sha256 } from './digest';
 import { captureContentTreeDigest } from './qa-state';
+import { isLocalReceipt } from './receipt-ledger';
+import { loadChecks } from './validation-checks';
 import { describeMissingGitCapture, isKyroManagedPath, listChangesOutsideKyro, readGitHead, runGit } from './git-capture';
 
 /**
@@ -45,13 +47,16 @@ export interface CloseValidationStampRecord extends WorktreeFingerprint {
   /** Written only by `kyro verify --final`: the content tree the receipts ran on. */
   treeDigest?: string;
   runs?: CheckRun[];
+  /** The whole check map the final verification ran; a changed map stales the stamp. */
+  definitionsDigest?: string;
 }
 
 /** The executed part of a stamp; null for a reported one (`close-validation --record`). */
-function executedProof(record: CloseValidationStampRecord): { treeDigest: string; runs: CheckRun[] } | null {
-  const { treeDigest, runs } = record;
+function executedProof(record: CloseValidationStampRecord): { treeDigest: string; definitionsDigest: string; runs: CheckRun[] } | null {
+  const { treeDigest, runs, definitionsDigest } = record;
   if (typeof treeDigest !== 'string' || !DIGEST.test(treeDigest) || !Array.isArray(runs) || runs.length === 0) return null;
-  return runs.every((run) => isCheckRun(run) && passed(run) && !run.treeChanged && run.treeBefore === treeDigest && run.treeAfter === treeDigest) ? { treeDigest, runs } : null;
+  if (typeof definitionsDigest !== 'string' || !DIGEST.test(definitionsDigest)) return null;
+  return runs.every((run) => isCheckRun(run) && passed(run) && !run.treeChanged && run.treeBefore === treeDigest && run.treeAfter === treeDigest) ? { treeDigest, definitionsDigest, runs } : null;
 }
 
 /** Receipts stored in the active sprint's stamp, as reuse candidates; the caller checks their tree. */
@@ -157,7 +162,10 @@ export function inspectCloseValidationStamp(
     integrationStatus: record.integrationStatus,
     note: record.note,
     proof: executedProof(record) ? 'executed' : 'reported',
+    ...(executedProof(record)?.runs.some((run) => !isLocalReceipt(run, cwd)) ? { notRunHere: true as const } : {}),
   };
+  const verified = executedProof(record);
+  if (verified && currentDefinitions(cwd) !== verified.definitionsDigest) return { ...view, reason: 'validation.json changed since the final verification' };
   const current = captureWorktreeFingerprint(cwd);
   if (!current) return { ...view, status: 'unavailable', reason: describeMissingGitCapture(cwd) };
   const live = { ...view, currentHeadCommit: current.headCommit, currentWorktreeDigest: current.worktreeDigest };
@@ -177,9 +185,14 @@ export function inspectCloseValidationStamp(
   return { ...live, changedFilesSinceStamp, reason };
 }
 
+function currentDefinitions(cwd: string): string | null {
+  try { return loadChecks(cwd).digest; }
+  catch { return null; }
+}
+
 /** One-line state shared by `close-validation` and `context-pack` text output. */
 export function summarizeCloseStamp(view: CloseValidationStampView): string {
-  return `${describeStamp(view)}${view.proof ? ` [${view.proof}]` : ''}`;
+  return `${describeStamp(view)}${view.proof ? ` [${view.proof}${view.notRunHere ? ', not run on this machine' : ''}]` : ''}`;
 }
 
 function describeStamp(view: CloseValidationStampView): string {

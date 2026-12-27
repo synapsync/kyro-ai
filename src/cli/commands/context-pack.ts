@@ -11,7 +11,7 @@ import { emitTraceEvent } from '../core/trace';
 import { KyroCoreError } from '../core/errors';
 import { collectCheckerFindings } from '../core/analysis';
 import { loadValidationMap, resolveSprintValidation, resolveValidation } from '../core/validation';
-import { describeProof, evidenceProof } from '../core/evidence-proof';
+import { describeProof, localEvidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
 import { inspectCloseValidationStamp, summarizeCloseStamp } from '../core/close-validation';
@@ -91,7 +91,7 @@ export function buildContextPack(scope: string, taskOption: string | null = null
   if (bootstrapRemedy) warnings.push(bootstrapRemedy);
   const delegationEnabled = resolveDelegationEnabled();
   const evidence = (task ? [task] : sprint.activeSprint ? sprint.activeSprint.phases.flatMap((phase) => phase.tasks).concat(sprint.activeSprint.emergentTasks) : [])
-    .map(evidenceProof).filter((proof): proof is EvidenceProof => proof !== null);
+    .map(localEvidenceProof).filter((proof): proof is EvidenceProof => proof !== null);
   const validation = resolveValidation(task ? task.files_to_touch ?? [] : null);
   if (packMode === 'scope' && sprint.activeSprint) {
     const tasks = sprint.activeSprint.phases.flatMap((phase) => phase.tasks).concat(sprint.activeSprint.emergentTasks);

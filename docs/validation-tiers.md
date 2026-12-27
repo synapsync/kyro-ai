@@ -149,16 +149,22 @@ and runs it without a shell. All top-level keys are required, unknown keys are r
 }
 ```
 
-`argv` entries are non-empty strings, `timeoutSeconds` is an integer from 1 to 86400, and ids are unique.
+`argv` entries are non-empty strings, `timeoutSeconds` is an integer from 1 to 86400. Check ids and task rule
+ids are unique and match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`.
+
+A bare program name in `argv[0]` is looked up in absolute `PATH` entries only and never resolves to a file
+inside the workspace. Name a workspace program by path (`./scripts/test.sh`, `./node_modules/.bin/tool`).
 A task may declare its own checks in `plan --from`:
 
 ```json
-"checks": [{ "id": "file", "args": ["test/api.test.js"], "covers": [1, 2] }]
+"checks": [{ "check": "file", "files": ["test/api.test.js"], "covers": [1, 2] }]
 ```
 
-`args` needs `acceptsFiles: true`; each must be an existing file inside the workspace (no leading `-`, no
-link that leaves it). `covers` lists acceptance criteria by 1-based position and is a note for reviewers,
+`files` needs `acceptsFiles: true` on that check; each must be an existing file inside the workspace (no leading `-`, no
+link that leaves it, nothing inside `.git`). `covers` lists acceptance criteria by 1-based position and is a note for reviewers,
 not proof. Without `checks`, the task runs the checks of the rules matching its files, plus `fallback`.
+`plan --update-active` edits `checks` under the same rules and invalidates the affected approvals; an empty
+list removes the selection. Reordering criteria does not renumber `covers`: update both together.
 
 ### Commands
 
@@ -178,6 +184,10 @@ A repository cannot approve itself. Approval is stored outside the workspace in
 any change to the map asks again. Unapproved checks fail with `CHECKS_NOT_TRUSTED` and nothing runs. CI
 sets `KYRO_TRUST_CHECKS_DIGEST` to the digest `--trust` prints; review the map before updating it.
 
+`KYRO_TRUST_CHECKS_DIGEST` is not a secret: anything that can set your process environment (an `.envrc`, a
+host's workspace `env` settings) can supply it. Set it only in configuration you control, and do not let a
+host load environment from a repository you have not reviewed.
+
 Approval covers the command lines, not the programs and scripts they call. **Approving `npm run test`
 means running whatever this checkout's test script does, now and after later edits.**
 
@@ -189,12 +199,23 @@ before and after, and a hash of the output. A failed, timed-out or signaled chec
 when the check did not edit the tree. Without git the tree is `unverifiable` and nothing is reused;
 file arguments that git ignores or that live under `.agents/kyro/` are never reused. The tree digest does
 not cover ignored files, installed dependencies, environment variables or services: a reused pass says the
-tracked content did not change, no more. Receipts in `sprint.json` are tamper-evident through review and
-git history, not signed.
+tracked content did not change, no more.
 
-`status` and `context-pack` label evidence and stamps `executed` or `reported`. `record-evidence` and
-`close-validation --record` are always `reported`. An executed stamp stays valid across a commit that
-changes no content.
+Receipts travel in committed scope files, so reuse also needs a local record. Each passing receipt this
+machine produces is noted in `~/.agents/kyro/receipts/` (bound to the workspace path, never inside the
+workspace, oldest pruned past 4000). A receipt without that record — from a teammate, a clone, another
+workspace path or an edited file — runs again, and so does everything when the ledger is missing or damaged.
+`status`, `context-pack` and their JSON show it as `executed (not run on this machine)`. The record is a
+file under your home: a process allowed to write there can forge it, like the trust file.
+
+`status`, `context-pack`, `analyze --matrix` and the close narrative label evidence `executed` or
+`reported`; `record-evidence` and `close-validation --record` are always `reported`. An executed stamp stays
+valid across a commit that changes no content, and becomes stale when `validation.json` changes.
+
+A check's process group is killed when it ends, times out or Kyro is interrupted (`SIGINT`, `SIGTERM`,
+`SIGHUP`, `SIGQUIT`). A process that detaches with `setsid` (or a new session) leaves that group and can
+outlive the check and edit files after its receipt. On Windows, background processes of a check that ends
+before its timeout are not tracked.
 
 Full output goes only to `.agents/kyro/runs/` (gitignored; it may contain secrets and is safe to delete),
 capped per run. The terminal shows the last lines of a failure.

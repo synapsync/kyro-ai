@@ -61,6 +61,7 @@ export interface CheckRun {
 
 /** Receipts of the final verification, as frozen into a close checkpoint. */
 export interface CloseVerification {
+  definitionsDigest?: string;
   schemaVersion: 1;
   recordedAt: string;
   treeDigest: string;
@@ -75,4 +76,6 @@ export interface EvidenceProof {
   /** Only for executed proof. */
   tree?: 'recorded' | 'unverifiable';
   treeChanged?: true;
+  /** `executed` receipts with no record in this machine's ledger. */
+  notRunHere?: true;
 }

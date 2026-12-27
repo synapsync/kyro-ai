@@ -10,14 +10,16 @@ import { assertSafeManagedPath, assertSafePathSegment, withStateWriterLock } fro
 import { readProjectState } from '../state';
 import { allTasks, collectFindings } from './analysis';
 import { activeGraphIssues } from './task-graph';
+import { taskCheckIssues } from './check-records';
 import { canonicalJson, sha256 } from './digest';
+import { parseLeanTaskChecks } from './task-checks';
 import { KyroCoreError } from './errors';
 import { policyIssues, loadPolicy } from './policy';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, executionByTaskId } from './status';
 import { emitToolCommandRun } from './trace';
 import type { ActiveSprint, SpecRequirement, SpecScenario, SprintFile, Task } from '../types';
 
-const TASK_FIELDS = ['title', 'description', 'context', 'acceptance_criteria', 'files_to_touch', 'depends_on', 'scenario_refs'] as const;
+const TASK_FIELDS = ['title', 'description', 'context', 'acceptance_criteria', 'files_to_touch', 'depends_on', 'scenario_refs', 'checks'] as const;
 type TaskField = typeof TASK_FIELDS[number];
 type TaskUpdate = Pick<Task, 'id'> & (Partial<Pick<Task, TaskField>> | { action: 'cancel'; reason: string });
 type RequirementUpdate = SpecRequirement | { id: string; action: 'remove' };
@@ -74,6 +76,8 @@ export function parseActivePlanInput(raw: unknown): ActivePlanInput {
     for (const key of TASK_FIELDS) {
       if (!(key in row)) continue;
       if (key === 'title' || key === 'description' || key === 'context') task[key] = text(row[key], `task.${key}`);
+      // Positions are checked against the criteria the task ends up with, below.
+      else if (key === 'checks') task.checks = parseLeanTaskChecks(row.checks, `task ${id}.checks`, Number.MAX_SAFE_INTEGER) ?? invalid(`task ${id}.checks must be an array`);
       else task[key] = strings(row[key], `task.${key}`, key === 'acceptance_criteria');
     }
     if (Object.keys(task).length === 1) invalid(`task ${task.id} has no definition changes`);
@@ -172,11 +176,19 @@ export function prepareActivePlan(scope: string, input: ActivePlanInput): Active
       continue;
     }
     for (const field of TASK_FIELDS) {
-      if (field in update && change(task.id, field, task[field], update[field])) {
-        Object.assign(task, { [field]: update[field] });
+      // An empty list removes the selection, so the validation.json task rules apply again.
+      const value = field === 'checks' && update.checks?.length === 0 ? undefined : update[field];
+      if (field in update && change(task.id, field, task[field], value)) {
+        Object.assign(task, { [field]: value });
+        if (value === undefined) delete task[field];
         mark(task.id, 'edited', field);
       }
     }
+  }
+  for (const task of tasks) {
+    if (task.checks === undefined || !input.tasks.some((update) => update.id === task.id)) continue;
+    const issues = taskCheckIssues(task.checks, `task ${task.id}.checks`, task.acceptance_criteria.length);
+    if (issues.length) invalid(issues.map((issue) => `${issue.field} ${issue.message}`).join('; '));
   }
   if (input.requirements.length || input.scenarios.length) {
     next.spec ??= { requirements: [], scenarios: [], nonGoals: [], openQuestions: [] };

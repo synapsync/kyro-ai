@@ -915,7 +915,7 @@ kyro plan --update-active --from active-update.json --kyro-scope auth-refactor -
 - `--yes` confirms the reviewed update; it does not prove human identity or authorize execution of
   the tasks' operational/destructive steps. A stale digest requires a fresh preview and approval.
 - Task updates accept `title`, `description`, `context`, `acceptance_criteria`, `files_to_touch`,
-  `depends_on`, `scenario_refs`. Arrays replace the complete field. IDs/membership, evidence, verdicts,
+  `depends_on`, `scenario_refs`, `checks` (`[]` removes it). Arrays replace the complete field. IDs/membership, evidence, verdicts,
   debt, lifecycle and archive fields cannot be supplied. Unknown/duplicate updates are rejected.
 - Optional `requirements: [{id, statement, priority?, rationale?}]` and
   `scenarios: [{id, requirement, given, when, then}]` add/update active definitions. Existing scenario

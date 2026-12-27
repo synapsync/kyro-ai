@@ -927,7 +927,7 @@ function printPlanHelp(): void {
 Explicit --update-active edits existing tasks in the current unclosed sprint of an open scope.
 Preview first; apply requires the exact digest and --yes. Closed/archived tasks are immutable.
 Input: { scope?, sprint: { n, slug }, reason, tasks?: [{ id, title?, description?, context?,
-  acceptance_criteria?, files_to_touch?, depends_on?, scenario_refs? } | { id, action: "cancel", reason }],
+  acceptance_criteria?, files_to_touch?, depends_on?, scenario_refs?, checks? } | { id, action: "cancel", reason }],
   requirements?: [{ id, statement, priority?, rationale? } | { id, action: "remove" }],
   scenarios?: [{ id, requirement, given, when, then }] }
 Removing a requirement automatically removes its live scenarios and requires the same request to cancel every live task consuming them. No task additions or lifecycle fields are accepted.

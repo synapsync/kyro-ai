@@ -2,6 +2,7 @@
 // analyze --matrix is a read-only display: levels from stored data only, tolerant history, zero writes, no gate.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -65,12 +66,12 @@ try {
     assert.deepEqual(m.data.summary, { none: 1, linked: 1, evidence: 3, verdict: 2, unknown: 0 });
     assert.equal(m.data.note, NOTE); assert.equal(m.data.scope, scope);
     const t11 = row(m, 'S1').tasks[0];
-    assert.deepEqual({ ...t11, notes: undefined }, { id: 'T1.1', sprint: 1, source: 'active', level: 'verdict', counted: true, evidenceBy: 'maker', verdictBy: 'checker', notes: undefined });
+    assert.deepEqual({ ...t11, notes: undefined }, { id: 'T1.1', sprint: 1, source: 'active', level: 'verdict', counted: true, evidenceBy: 'maker', verdictBy: 'checker', proof: 'reported', notes: undefined });
     const disposed = row(m, 'S4').tasks[0]; assert.equal(disposed.counted, false); assert.equal(disposed.disposition, 'cancelled');
     assert.equal(row(m, 'S5').tasks[0].sameDeclaredActor, true); assert.equal(t11.sameDeclaredActor, undefined);
     assert.equal(row(m, 'S6').tasks[0].level, 'evidence'); assert.match(row(m, 'S6').tasks[0].notes.join(), /stale/);
     assert.match(row(m, 'S7').tasks[0].notes.join(), /verdict fail/);
-    for (const line of ['S1 (R1) — verdict recorded — T1.1 [sprint 1]', 'S3 (R1) — linked — T1.3 [sprint 1]', 'T1.5 [sprint 1] ⚠ same declared actor', 'Summary: none=1  linked=1  evidence=3  verdict=2  unknown=0', NOTE]) {
+    for (const line of ['S1 (R1) — verdict recorded — T1.1 [sprint 1, reported]', 'S3 (R1) — linked — T1.3 [sprint 1]', 'T1.5 [sprint 1, reported] ⚠ same declared actor', 'Summary: none=1  linked=1  evidence=3  verdict=2  unknown=0', NOTE]) {
       assert(m.text.includes(line), `matrix text missing "${line}":\n${m.text}`);
     }
     assert(!/\b(reviewed|verified|approved)\b/i.test(m.text.replace(NOTE, '')), `matrix must not claim review/verification:\n${m.text}`);
@@ -163,6 +164,24 @@ try {
     const data = JSON.parse(plain.stdout).data; assert.deepEqual(Object.keys(data).sort(), ['blocking', 'findings', 'scope']); assert.equal(data.blocking, true);
     const text = run(r, ['analyze', '--kyro-scope', scope]); assert.equal(text.status, 1); assert(!/matrix|verdict recorded/i.test(text.stdout), text.stdout);
     assert.equal(matrix(r).data.summary.linked, 1);
+  });
+  check('proof column: executed here, and notRunHere for a machine without the receipt', () => {
+    const r = sandbox(['S1'], { 'T1.1': ['S1'] });
+    // Outside the workspace: a home inside it may hold neither approvals nor the receipt ledger.
+    const home = mkdtempSync(join(tmpdir(), 'kyro-matrix-home-')); roots.push(home);
+    const map = { validationVersion: 2, checks: [{ id: 'unit', argv: ['node', '-e', '0'], timeoutSeconds: 60, acceptsFiles: false }], task: [], fallback: ['unit'], close: [], integration: [], integrationBoundary: null, escalate: [] };
+    writeFileSync(join(r, '.agents/kyro/validation.json'), JSON.stringify(map));
+    const { checkMapDigest } = createRequire(import.meta.url)(join(repo, 'dist/cli/core/validation-checks.js'));
+    const verified = spawnSync(process.execPath, [cli, 'verify', 'T1.1', '--kyro-scope', scope], { cwd: r, env: { ...process.env, HOME: home, KYRO_TRUST_CHECKS_DIGEST: checkMapDigest(map) }, encoding: 'utf8', timeout: 20000 });
+    assert.equal(verified.status, 0, verified.stdout + verified.stderr);
+    const here = spawnSync(process.execPath, [cli, 'analyze', '--matrix', '--kyro-scope', scope, '--json'], { cwd: r, env: { ...process.env, HOME: home }, encoding: 'utf8', timeout: 20000 });
+    assert.equal(here.status, 0, here.stdout + here.stderr);
+    const base = { id: 'T1.1', sprint: 1, source: 'active', level: 'evidence', counted: true, evidenceBy: 'maker', verdictBy: null, proof: 'executed', notes: [] };
+    assert.deepEqual(row({ data: JSON.parse(here.stdout).data }, 'S1').tasks, [base]);
+    // matrix() reads with a home that never ran the check.
+    const elsewhere = matrix(r);
+    assert.deepEqual(row(elsewhere, 'S1').tasks, [{ ...base, notRunHere: true }]);
+    assert(elsewhere.text.includes('T1.1 [sprint 1, executed, not run on this machine]'), elsewhere.text);
   });
   console.log(`check:verification-matrix — ${checks} matrix checks passed`);
 } finally {

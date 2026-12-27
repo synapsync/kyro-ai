@@ -81,7 +81,7 @@ export function recordTrust(loaded: LoadedChecks, workspaceRoot: string = WORKSP
  * approval (a checkout used as HOME, or ~/.agents linked into the project). A repository that also
  * contains the home directory (dotfiles) is not treated as the project.
  */
-function isRepositoryControlled(path: string, workspaceRoot: string): boolean {
+export function isRepositoryControlled(path: string, workspaceRoot: string): boolean {
   const real = realpathSync(path);
   const roots = [realpathSync(workspaceRoot)];
   const gitRoot = runGit(workspaceRoot, ['rev-parse', '--show-toplevel'])?.replace(/\r?\n$/, '');

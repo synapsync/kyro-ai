@@ -96,6 +96,7 @@ function writeStamp(scope: string, before: ActiveSprint, loaded: LoadedChecks, r
     note: null,
     treeDigest: tree,
     runs,
+    definitionsDigest: loaded.digest,
   });
   emitToolCommandRun(scope, 'cli', 'verify', { action: 'final', sprintN: active.n });
   return tree;

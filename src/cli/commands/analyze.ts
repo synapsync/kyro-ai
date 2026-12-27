@@ -68,7 +68,8 @@ function printMatrix(result: VerificationMatrix): void {
   for (const s of result.scenarios) {
     const tasks = s.tasks.map((t) => {
       const notes = [...(t.level !== s.level ? [LEVEL_LABEL[t.level]] : []), ...t.notes];
-      return `${t.id} [sprint ${t.sprint}]${notes.length ? ` (${notes.join("; ")})` : ""}${t.sameDeclaredActor ? " ⚠ same declared actor" : ""}`;
+      const proof = t.proof ? `, ${t.proof}${t.notRunHere ? ", not run on this machine" : ""}` : "";
+      return `${t.id} [sprint ${t.sprint}${proof}]${notes.length ? ` (${notes.join("; ")})` : ""}${t.sameDeclaredActor ? " ⚠ same declared actor" : ""}`;
     });
     const tail = [tasks.join(", "), ...s.notes].filter(Boolean).join(" — ");
     console.log(`${s.id} (${s.requirement}) — ${LEVEL_LABEL[s.level]}${tail ? ` — ${tail}` : ""}`);

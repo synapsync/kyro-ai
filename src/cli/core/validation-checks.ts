@@ -51,7 +51,7 @@ export function validateCheckMap(value: unknown): string[] {
     const field = `task[${index}]`;
     if (!isRecord(rule)) { issues.push(`${field}: must be an object`); return; }
     unknownKeys(rule, RULE_KEYS, `${field}.`, issues);
-    if (typeof rule.id !== 'string' || !rule.id.trim()) issues.push(`${field}.id: must be a non-empty string`);
+    if (typeof rule.id !== 'string' || !CHECK_ID.test(rule.id)) issues.push(`${field}.id: must match ${CHECK_ID.source}`);
     else if (ruleIds.has(rule.id)) issues.push(`${field}.id: duplicate rule id "${rule.id}"`);
     else ruleIds.add(rule.id);
     if (!isStringList(rule.paths) || rule.paths.length === 0) issues.push(`${field}.paths: must be a non-empty array of strings`);
@@ -81,7 +81,7 @@ export function loadChecks(workspaceRoot: string = WORKSPACE_ROOT): LoadedChecks
   }
   let value: unknown;
   try { value = JSON.parse(text); }
-  catch (error) { throw new KyroCoreError('INVALID_JSON', `${CHECK_MAP_PATH}: invalid JSON (${(error as Error).message})`); }
+  catch (error) { throw new KyroCoreError('INVALID_JSON', `${CHECK_MAP_PATH}: invalid JSON (${escapeInvisible((error as Error).message)})`); }
   if (isRecord(value) && value.validationVersion === 1) {
     throw new KyroCoreError('INVALID_INPUT', `${CHECK_MAP_PATH} is validationVersion 1: its commands are advice and Kyro never executes them.`, 'To execute checks, a human must rewrite it as validationVersion 2 (docs/validation-tiers.md). Otherwise use kyro record-evidence.');
   }
@@ -120,6 +120,11 @@ export function commandView(map: CheckMap): ValidationMap {
  */
 export function renderArgv(argv: string[]): string {
   return argv.map((arg) => /^[A-Za-z0-9_./:@=+-]+$/.test(arg) ? arg : escapeInvisible(JSON.stringify(arg))).join(' ');
+}
+
+/** Multi-line text bound for a terminal: line breaks and tabs stay, everything it would interpret does not. */
+export function printableBlock(value: string): string {
+  return value.replace(/[^\n\t]+/g, escapeInvisible);
 }
 
 export function escapeInvisible(value: string): string {

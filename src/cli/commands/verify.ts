@@ -7,13 +7,13 @@ import { executeChecks } from '../core/check-execution';
 import { setCliMachineResult } from '../core/cli-envelope';
 import { canonicalJson } from '../core/digest';
 import { KyroCoreError } from '../core/errors';
-import { evidenceProof, evidenceRuns } from '../core/evidence-proof';
+import { evidenceRuns, localEvidenceProof } from '../core/evidence-proof';
 import { dryRunFlag, flag, helpFlag, option, parseFlags, takeUnlessDashed, type FlagSpec } from '../core/flags';
 import { resolveScope } from '../core/scope-resolution';
 import { collectSprintTasks } from '../core/status';
 import { selectTaskChecks } from '../core/task-checks';
 import { emitToolCommandRun } from '../core/trace';
-import { loadChecks, renderArgv } from '../core/validation-checks';
+import { escapeInvisible, loadChecks, printableBlock, renderArgv } from '../core/validation-checks';
 import { printCommandHelp } from '../help';
 import { withStateWriterLock } from '../pipeline/state-writer-lock';
 import type { CheckRun, SprintFile, Task, TaskEvidence } from '../types';
@@ -43,6 +43,26 @@ export async function runVerifyCommand(rawArgs: string[]): Promise<void> {
     return;
   }
   assertOneMode(args);
+  await withPrintableOutput(() => dispatch(args));
+}
+
+/**
+ * Much of what verify prints comes from the repository (ids, paths, argv, task briefs, parser
+ * messages). Whatever a single site misses, no control sequence reaches the terminal.
+ */
+async function withPrintableOutput(run: () => Promise<void>): Promise<void> {
+  const original = console.log;
+  console.log = (...values: unknown[]) => original(...values.map((value) => typeof value === 'string' ? printableBlock(value) : value));
+  try { await run(); }
+  catch (error) {
+    if (!(error instanceof KyroCoreError)) throw error;
+    throw new KyroCoreError(error.code, printableBlock(error.message), error.remedy && printableBlock(error.remedy));
+  } finally {
+    console.log = original;
+  }
+}
+
+async function dispatch(args: VerifyArgs): Promise<void> {
   if (args.init) runVerifyInit(args.dryRun);
   else if (args.trust) await runVerifyTrust();
   else if (args.final) await runVerifyFinal(args.scope, args.dryRun);
@@ -62,7 +82,7 @@ async function verifyTask(args: VerifyArgs): Promise<void> {
   const before = readTask(scope, args.taskId);
   const loaded = loadChecks();
   const { selected, warnings } = selectTaskChecks(before.task, loaded.map);
-  for (const warning of warnings) console.log(`! ${warning}`);
+  for (const warning of warnings) console.log(`! ${escapeInvisible(warning)}`);
   if (args.dryRun) {
     for (const { check, files } of selected) console.log(`Would run ${check.id}: ${renderArgv([...check.argv, ...files])}`);
     setCliMachineResult('preview', { outcome: 'preview', scope, taskId: args.taskId, checks: selected.map(({ check, files }) => ({ id: check.id, argv: [...check.argv, ...files] })) });
@@ -77,7 +97,7 @@ async function verifyTask(args: VerifyArgs): Promise<void> {
   const written = withStateWriterLock(() => recordRuns(scope, args, before, loaded.digest, runs));
   const task = findTask(written.sprint, args.taskId) as Task;
   const nextTask = buildNextTaskBrief(written.sprint);
-  const proof = evidenceProof(task);
+  const proof = localEvidenceProof(task);
   setCliMachineResult(written.changed ? 'applied' : 'noop', {
     outcome: written.changed ? 'applied' : 'noop',
     scope,

@@ -33,7 +33,7 @@ Load only when the definition of an existing active task needs to change. The ag
    }
    ```
 
-   Task fields: `title`, `description`, `context`, `acceptance_criteria`, `files_to_touch`, `depends_on`, `scenario_refs`. Arrays replace the complete field: preserve every still-valid criterion. No task additions/removals, status, evidence, verdict, debt, handoff or history fields.
+   Task fields: `title`, `description`, `context`, `acceptance_criteria`, `files_to_touch`, `depends_on`, `scenario_refs`, `checks`. Arrays replace the complete field: preserve every still-valid criterion. No task additions/removals, status, evidence, verdict, debt, handoff or history fields.
 
    Optional `requirements: [{id, statement, priority?, rationale?}]` and `scenarios: [{id, requirement, given, when, then}]` update/add active definitions. Existing scenario requirement links cannot be changed. Historical/shared definitions with unverified historical consumers cannot be rewritten; retain the original and use a new active identity.
 4. Preview: `{{KYRO_CLI}} plan --update-active --from <input.json> --kyro-scope <scope> --dry-run --json`.
