@@ -255,9 +255,11 @@ WS0 ─► WS1 ─► G1 ─► WS2 ─► WS3 ─► WS4 ─► WS5 ─► WS6 
 | --- | --- | --- |
 | **R1, small and medium work** (`lantern-rota`, `dockside-pick`) | Median cost at most 1.15× the control on each ticket, and no hidden test fails that the control passes | `quick` is not released, and Forge recommends working without Kyro at that size |
 | **R2, large work** (the hard tickets) | More hidden tests passed or fewer false completions than the control on every hard ticket, at no more than 1.5× the cost | No quality claim. The owner chooses between releasing 8.0 as a verification and record tool, or rethinking the sprint cycle |
-| **R3, against 7.1.0** (all tickets) | No ticket scores lower, and median cost and turns are lower on every ticket | Fix or withdraw the responsible workstream; repeat |
+| **R3, against 7.1.0** (all tickets) | No ticket scores lower, and median cost and total tokens (subagents included) are lower on every ticket | Fix or withdraw the responsible workstream; repeat |
 
 *Rules changed on 2026-12-26 with the ticket set, before any Kyro 8 run. The earlier ones used confidence intervals over 12 tickets.* Passing R2 on one or two tickets supports a statement about those tickets only, never a general performance claim.
+
+*R3 changed again on 2026-12-27, still before any Kyro 8 run: it compared turns, but the recorded turns leave out subagents, and Kyro 8 asks for a separate reviewer, so turns would favour it. Turns are still published, with that limit.*
 
 ## Acceptance and validation matrix
 
