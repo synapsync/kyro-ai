@@ -6,7 +6,9 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-Planned as 8.0.0. Sprints planned before it keep the 7.x rules; see [Moving from 7.1 to 8.0](docs/migrating-to-8.md). In the [2026-12-27 measurement](bench/results/2026-12-27-kyro-8-measurement/README.md), Kyro 8 matched 7.1 on hidden tests while lowering median cost by 11–37% and total tokens by 18–39% on two three-session tickets; no quality gain over working without Kyro was shown, and `quick` was withdrawn after costing 2–3× no workflow on small tickets.
+## [8.0.0] - 2026-12-27
+
+Sprints planned before 8.0.0 keep the 7.x rules; see [Moving from 7.1 to 8.0](docs/migrating-to-8.md). In the [2026-12-27 measurement](bench/results/2026-12-27-kyro-8-measurement/README.md), Kyro 8 matched 7.1 on hidden tests while lowering median cost by 11–37% and total tokens by 18–39% on two three-session tickets; no quality gain over working without Kyro was shown, and `quick` was withdrawn after costing 2–3× no workflow on small tickets.
 
 ### Added
 

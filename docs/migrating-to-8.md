@@ -1,6 +1,6 @@
 # Moving from Kyro 7.1 to 8.0
 
-Kyro 8.0 is not released yet. This page describes what the next major version does. It is for people who use 7.1 today.
+This page describes what Kyro 8.0 changes for people who use 7.1.
 
 ## In short
 
@@ -29,7 +29,7 @@ A sprint planned with 7.x has no `process` field. Kyro 8.0 keeps its rules: ever
 
 ## Upgrade
 
-Each person upgrades their own machine. Once 8.0 is published:
+Each person upgrades their own machine:
 
 ```bash
 npm install -g kyro-ai@8.0.0
