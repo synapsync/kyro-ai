@@ -326,13 +326,13 @@
     "slug": "final-review",
     "title": "One final review per sprint",
     "objective": "New sprints are judged once, criterion by criterion, by one reviewer; per-task review remains only for high-risk tasks.",
-    "status": "planned",
+    "status": "complete",
     "phases": [
       {
         "id": "P1",
         "title": "Process v2",
         "objective": "Replace per-task approvals with executed proof and one final review, without changing 7.x sprints.",
-        "status": "pending",
+        "status": "done",
         "tasks": [
           {
             "id": "T3.1",
@@ -367,9 +367,37 @@
               "S11",
               "S12"
             ],
-            "status": "pending",
-            "evidence": null,
-            "verdict": null
+            "status": "done",
+            "evidence": {
+              "summary": "Process v2 marker, one completion rule in core/process.ts, and high-risk tasks that block every descendant until they pass.",
+              "validation": [
+                "node scripts/check-process-v2.mjs: exit 0",
+                "npm run check: 83 of 83 steps passed on the final code (2026-12-27)"
+              ],
+              "files_changed": [
+                "src/cli/core/process.ts",
+                "src/cli/core/recordable.ts",
+                "src/cli/core/status.ts",
+                "scripts/check-process-v2.mjs"
+              ],
+              "by": "claude-sonnet-5-6 (maker)",
+              "recordedAt": "2026-12-27T05:21:50.441Z"
+            },
+            "verdict": {
+              "result": "pass",
+              "checked_criteria": [
+                "kyro plan marks new sprints as process v2; a sprint without the marker behaves exactly as in 7.x, including one already in progress",
+                "In a v2 sprint an ordinary task with evidence needs no kyro review, and routing goes to the next task and then to qa_or_close",
+                "A high-risk task routes to review_task, and its dependants stay blocked until it passes",
+                "Status, context-pack and analyze never show a completed ordinary v2 task as pending review or as approved",
+                "The existing 7.x suites pass without weaker assertions, and node scripts/check-process-v2.mjs passes"
+              ],
+              "findings": [],
+              "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the failing cases",
+              "reviewedAt": "2026-12-27T05:21:50.852Z",
+              "requestDigest": "a8ad5b4a314397dfa2afccf0cfe02f1b23ee52e1ab9fd79b9f7c8f9dc0fbf4e0",
+              "reviewedMaterialDigest": "f100ee566ef52b9e705ec71bdd97103611bfce12ba770be0fa41175e1b40844e"
+            }
           },
           {
             "id": "T3.2",
@@ -400,9 +428,36 @@
             "scenario_refs": [
               "S13"
             ],
-            "status": "pending",
-            "evidence": null,
-            "verdict": null
+            "status": "done",
+            "evidence": {
+              "summary": "record-qa takes one result per criterion plus reviewer independence; not_met reopens the task and the next session sees why.",
+              "validation": [
+                "node scripts/check-process-v2.mjs: exit 0",
+                "npm run check: 83 of 83 steps passed on the final code (2026-12-27)"
+              ],
+              "files_changed": [
+                "src/cli/core/final-review.ts",
+                "src/cli/commands/record-qa.ts"
+              ],
+              "by": "claude-sonnet-5-6 (maker)",
+              "recordedAt": "2026-12-27T05:21:50.576Z"
+            },
+            "verdict": {
+              "result": "pass",
+              "checked_criteria": [
+                "For a v2 sprint record-qa refuses a review with a missing, duplicate or unknown criterion and names it",
+                "approved requires every criterion to be met; one not_verifiable allows at most approved_with_notes with the gap listed; a not_met never yields an approval",
+                "A not_met criterion reopens its task through the existing failure path, and dependants are listed",
+                "The review stores independent or same_session, and status and context-pack show it",
+                "context-pack returns the exact criteria list and the target the reviewer needs, so no other call is required",
+                "node scripts/check-process-v2.mjs and npm run check:record-qa pass"
+              ],
+              "findings": [],
+              "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the failing cases",
+              "reviewedAt": "2026-12-27T05:21:51.215Z",
+              "requestDigest": "6f7072633cdb7b358e49cd5a314e9900c57dc00d478834451768ba200ed230a7",
+              "reviewedMaterialDigest": "849699241fa1cc25f0b4478a72f32b9534d2e7c44f3e69dda18beadd9e602b5a"
+            }
           },
           {
             "id": "T3.3",
@@ -437,9 +492,39 @@
               "S14",
               "S15"
             ],
-            "status": "pending",
-            "evidence": null,
-            "verdict": null
+            "status": "done",
+            "evidence": {
+              "summary": "Close gate with fresh verification and review or a human waiver; prompts have one v2 path; 11 calls for a 4-task sprint, 15 with a high-risk task and a repair.",
+              "validation": [
+                "node scripts/check-process-v2.mjs: exit 0",
+                "npm run check: 83 of 83 steps passed on the final code (2026-12-27)"
+              ],
+              "files_changed": [
+                "src/cli/core/close-gate.ts",
+                "src/cli/commands/close-sprint.ts",
+                "internal/skills/sprint-forge/assets/modes/process-2.md"
+              ],
+              "notes": "No live agent has followed the new prompts yet; the call counts come from scripted replays.",
+              "by": "claude-sonnet-5-6 (maker)",
+              "recordedAt": "2026-12-27T05:21:50.714Z"
+            },
+            "verdict": {
+              "result": "pass",
+              "checked_criteria": [
+                "A v2 close refuses without a fresh final verification, and without a fresh review or a waiver; it names the missing criterion or step",
+                "A waiver needs a human's reason, is stored as waived, and no output shows it as approved",
+                "A source change after the review makes the close refuse as stale; a commit alone does not",
+                "abandoned closes work, 7.x checkpoints verify unchanged and an interrupted v2 close resumes",
+                "A scripted 4-task v2 sprint, from preflight to close, uses at most 12 kyro calls",
+                "Forge, QA and executor prompts describe the new path, 7.x sprints keep theirs, and no prompt path exceeds its token ceiling",
+                "node scripts/check-process-v2.mjs and npm run check:lossless-checkpoints pass"
+              ],
+              "findings": [],
+              "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the failing cases",
+              "reviewedAt": "2026-12-27T05:21:51.473Z",
+              "requestDigest": "96b1c54dcca0785ac855c18fb905f049dd8bc1223dc40893498d187bc02405c4",
+              "reviewedMaterialDigest": "fc234795bf19d4099f506050320e79b8da5a9f2af8f9d13cf57659304a7f1b1e"
+            }
           }
         ]
       }
@@ -464,14 +549,23 @@
       "status": "open",
       "targetSprint": 5,
       "note": "Run the CI jobs when the owner approves pushing the branch; Windows spawn, PATHEXT, taskkill and --trust are proven only by reading."
+    },
+    {
+      "id": "debt-2",
+      "title": "No live agent has followed the process v2 prompts",
+      "origin": 3,
+      "priority": "medium",
+      "status": "open",
+      "targetSprint": 6,
+      "note": "Call counts come from scripted replays. A short paid session with the candidate is needed before the full measurement."
     }
   ],
   "handoff": {
-    "nextAction": "execute_task",
-    "nextTaskId": "T3.1",
+    "nextAction": "qa_or_close",
+    "nextTaskId": null,
     "blockers": [],
-    "note": "Sprint 3 planned; ready to execute.",
-    "lastUpdated": "2026-12-27"
+    "note": "Task T3.3 passed checker review.",
+    "lastUpdated": "2026-12-27T05:21:51.473Z"
   },
   "author": {
     "name": "Roimer Peraza",
