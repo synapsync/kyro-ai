@@ -243,6 +243,20 @@
         "given": "a quick change that turns out larger",
         "when": "it grows into standard",
         "then": "its evidence is kept and the final review is required"
+      },
+      {
+        "id": "S20",
+        "requirement": "R15",
+        "given": "a team that shares a scope with a 7.x runtime",
+        "when": "a process v2 sprint exists and minPackageVersion is lower",
+        "then": "doctor explains the risk and the exact fix"
+      },
+      {
+        "id": "S21",
+        "requirement": "R15",
+        "given": "a completed process v2 task without its own verdict",
+        "when": "Lens shows the scope",
+        "then": "it is neither pending review nor approved, and its proof label is visible"
       }
     ],
     "nonGoals": [
@@ -285,13 +299,13 @@
         "n": 4,
         "slug": "process-by-size",
         "title": "Process by size",
-        "state": "active"
+        "state": "closed"
       },
       {
         "n": 5,
         "slug": "migration-docs-lens",
         "title": "Migration, docs and Kyro Lens",
-        "state": "planned"
+        "state": "active"
       },
       {
         "n": 6,
@@ -361,154 +375,105 @@
         "dirty": false
       },
       "checkpointSha256": "18eb5643da54338daac7657aa0ae5a76bbd7f1e6dfc95a8756975a670d4ef448"
+    },
+    {
+      "n": 4,
+      "slug": "process-by-size",
+      "outcome": "shipped",
+      "closedAt": "2026-12-27",
+      "archive": "archive/sprint-004-process-by-size.md",
+      "snapshot": "archive/sprint-004-process-by-size.json",
+      "checkpoint": "archive/sprint-004-process-by-size.checkpoint.json",
+      "recommendations": [
+        "Sprint 5: fix the unreadable blockers and the routing of a sprint with only disposed tasks.",
+        "Sprint 6: measure quick on the small tickets first; it decides whether quick ships."
+      ],
+      "git": {
+        "branch": "feat/kyro-8-proof-over-process",
+        "startCommit": "ee0381ad57148d58b112938b46d9b5a42741e2ce",
+        "endCommit": "23b1d01a9c2eef9368c95a8bbe1ba6193c04ce4a",
+        "dirty": false
+      },
+      "checkpointSha256": "1fd7f773bce7d25eca3da8c1c4e7b776246e1e5a09a4aa74c159c7c47e4320f4"
     }
   ],
   "previousSprint": {
-    "n": 3,
-    "slug": "final-review",
-    "outcome": "shipped",
-    "summary": "New sprints are judged once, criterion by criterion; high-risk tasks keep their own review. The independent review found four blocking defects, all fixed and replayed."
-  },
-  "activeSprint": {
     "n": 4,
     "slug": "process-by-size",
-    "title": "Process by size",
-    "objective": "A small change costs at most three kyro calls and keeps the same guarantees; Forge proposes the level and the user decides.",
-    "status": "complete",
+    "outcome": "shipped",
+    "summary": "Small changes need 2 or 3 kyro calls with the same guarantees; the independent review found two bypasses, both fixed and replayed."
+  },
+  "activeSprint": {
+    "n": 5,
+    "slug": "migration-docs-lens",
+    "title": "Migration, docs and Kyro Lens",
+    "objective": "Users and teams can move from 7.x to 8.0 knowing what changes, and Kyro Lens shows the new records truthfully.",
+    "status": "planned",
     "phases": [
       {
         "id": "P1",
-        "title": "Levels",
-        "objective": "Add quick, make standard light and keep roadmap for multi-sprint work.",
-        "status": "done",
+        "title": "Users, teams and Lens",
+        "objective": "Explain the change and display it.",
+        "status": "pending",
         "tasks": [
           {
-            "id": "T4.1",
-            "title": "quick: one command to start, one to finish",
-            "description": "High risk: a close path without a reviewer. Add kyro quick start and kyro quick finish on top of the existing scope, sprint, verification and close code.",
+            "id": "T5.1",
+            "title": "Migration notes, docs and team floor",
+            "description": "Write the 7.x to 8.0 migration guide and changelog, align the docs with the shipped behaviour, warn teams that share a scope with older runtimes, and fix the human status output found while reviewing.",
             "files_to_touch": [
-              "src/cli/commands/quick.ts",
-              "src/cli/core/",
+              "CHANGELOG.md",
+              "README.md",
+              "docs/",
+              "src/cli/commands/doctor.ts",
               "src/cli/commands/plan.ts",
-              "src/cli/commands/close-sprint.ts",
-              "src/cli/commands/scope.ts",
-              "src/cli/types/",
-              "src/cli/artifacts/",
-              "scripts/check-levels.mjs",
-              "scripts/lib/check-steps.mjs",
-              "package.json"
+              "src/cli/commands/status.ts",
+              "src/cli/core/",
+              "scripts/check-process-v2.mjs",
+              "scripts/check-levels.mjs"
             ],
-            "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, laws L2 and L5, decision D11, section WS4, A7 and A10. quick creates one scope, one sprint and one task in the existing format with process level quick: objective, criteria, checks with covers, expected files. finish runs the final verification, records evidence, closes the sprint and completes the scope. No scratch JSON and no parallel schema. The reviewer is skipped only when executed checks cover every criterion; otherwise finish asks for a final review or a human's confirmation, recorded as such. A failure at any step leaves a state that the same command resumes.",
+            "context": "Plan: .agents/kyro/plan/2026-12-23-kyro-8-proof-over-process.md, law L6, decision D9, section WS5. No version bump and no release: the changelog entry stays unreleased. Performance claims are not allowed; only measured results with their limits. Known defects to fix here: status text prints Blockers: [object Object]; a scope whose only task is disposed routes to await_scope_completion while its sprint is still active.",
             "acceptance_criteria": [
-              "A quick change uses at most 3 kyro calls from request to completed scope, counted by a scripted replay",
-              "quick finish refuses while a criterion has no executed coverage and names it; a final review or a recorded human waiver unblocks it",
-              "A failing check, a code change after the checks, or an untrusted definition never closes the change",
-              "An interrupted finish resumes with the same command and never duplicates or loses records",
-              "A completed quick scope passes doctor --artifacts and its checkpoint verifies like any other",
-              "node scripts/check-levels.mjs, npm run check:process-v2 and npm run check:lossless-checkpoints pass"
+              "A migration guide covers what changes for new sprints, what stays for 7.x sprints in progress, validation.json v2 with trust, the levels, CI, and how to go back",
+              "Every command and flag shown in the docs exists and every documented example is accepted by the CLI, proven by a check",
+              "The docs state what executed proof, trust, waivers and receipts do not guarantee",
+              "A scope with a process v2 sprint and no sufficient team.minPackageVersion produces an advisory with the exact fix, and a sufficient one does not",
+              "Human status output shows readable blockers, and a sprint with only disposed tasks routes to its close",
+              "Focused checks and the docs checks pass"
             ],
             "depends_on": [],
             "scenario_refs": [
-              "S16",
-              "S17"
+              "S20"
             ],
-            "status": "done",
-            "evidence": {
-              "summary": "kyro quick start and finish: 2 calls when executed checks cover every criterion, 3 with a review or waiver; criteria stay owed when a task is disposed or edited.",
-              "validation": [
-                "node scripts/check-levels.mjs: exit 0",
-                "npm run check: 84 of 84 steps passed (maker's run on the final source; one test-only change after it, check:levels rerun: exit 0)"
-              ],
-              "files_changed": [
-                "src/cli/commands/quick.ts",
-                "src/cli/commands/quick-finish.ts",
-                "src/cli/core/process.ts",
-                "src/cli/core/close-gate.ts",
-                "scripts/check-levels.mjs"
-              ],
-              "by": "claude-sonnet-5-6 (maker)",
-              "recordedAt": "2026-12-27T07:42:57.321Z"
-            },
-            "verdict": {
-              "result": "pass",
-              "checked_criteria": [
-                "A quick change uses at most 3 kyro calls from request to completed scope, counted by a scripted replay",
-                "quick finish refuses while a criterion has no executed coverage and names it; a final review or a recorded human waiver unblocks it",
-                "A failing check, a code change after the checks, or an untrusted definition never closes the change",
-                "An interrupted finish resumes with the same command and never duplicates or loses records",
-                "A completed quick scope passes doctor --artifacts and its checkpoint verifies like any other",
-                "node scripts/check-levels.mjs, npm run check:process-v2 and npm run check:lossless-checkpoints pass"
-              ],
-              "findings": [],
-              "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the bypasses",
-              "reviewedAt": "2026-12-27T07:42:57.537Z",
-              "requestDigest": "71a7f644d9f6afcda71655f11b9f3e32edd1697362c54973d2bb50588388912d",
-              "reviewedMaterialDigest": "6f7ee12df73612a3aa8c91ad85d924b7ca08951aed2ca1264998b18da9fad7f7"
-            }
+            "status": "pending",
+            "evidence": null,
+            "verdict": null
           },
           {
-            "id": "T4.2",
-            "title": "Forge chooses the level and quick can grow",
-            "description": "Forge proposes quick, standard or roadmap with a one-line reason, the user can change it, and a quick change can become standard without losing evidence.",
+            "id": "T5.2",
+            "title": "Kyro Lens reads and shows Kyro 8",
+            "description": "In the Kyro Lens repository, on a separate branch and worktree: show level, executed or reported proof, final review results per criterion, waivers and abandoned completions, and keep 7.x scopes as they are.",
             "files_to_touch": [
-              "commands/forge.md",
-              "internal/skills/sprint-forge/",
-              "internal/skills/kyro-sprint-executor/",
-              "agents/orchestrator.md",
-              "src/cli/commands/plan.ts",
-              "src/cli/core/active-plan.ts",
-              "docs/",
-              "README.md",
-              "scripts/check-levels.mjs"
+              "kyro-lens: src/",
+              "kyro-lens: api/",
+              "kyro-lens: docs/",
+              "kyro-lens: CHANGELOG.md"
             ],
-            "context": "Plan: section WS4. quick by default: at most 2 files and no public contract, permissions, money or migration. standard: one sprint without a roadmap exercise. roadmap: the multi-sprint flow. For trivial edits Forge says Kyro is not needed. Prompts must not exceed their token ceilings, and the quick path must load as little as possible.",
+            "context": "Plan: law L1, decision D10, section WS5. Repository ../kyro-lens, which has uncommitted work of the owner on develop: do not touch that checkout. Lens has its own project rules and design documents. The format source is this repository's src/cli/types and schemas. No release and no push without approval.",
             "acceptance_criteria": [
-              "Forge states the proposed level and one reason, and follows the level the user chooses",
-              "A standard scope needs no roadmap input: planning and starting it takes one plan call",
-              "A scripted 4-task standard sprint uses at most 12 kyro calls, including the creation of its scope",
-              "A quick change can grow into standard and keeps its task, criteria and valid evidence; the final review then becomes required",
-              "For a trivial edit the prompt tells the agent to work without Kyro",
-              "The quick prompt path is smaller than the standard one, with its own ceiling in doctor --tokens, and node scripts/check-levels.mjs passes"
+              "Lens reads 7.x and 8.0 fixtures produced by the real CLI, live and closed",
+              "A done process v2 task without a verdict is not shown as pending review, nor as approved",
+              "Proof is shown as executed, executed on another machine or reported; a waived review is never shown as approved",
+              "The final review shows each criterion with its result and reference, and who reviewed, independent or same session",
+              "An unknown process version is shown as unsupported instead of being guessed",
+              "The Lens typecheck, tests and build pass"
             ],
-            "depends_on": [
-              "T4.1"
-            ],
+            "depends_on": [],
             "scenario_refs": [
-              "S18",
-              "S19"
+              "S21"
             ],
-            "status": "done",
-            "evidence": {
-              "summary": "Forge proposes the level; a standard scope is created and planned in one call (11 calls for 4 tasks); quick grows into standard and then needs the final review.",
-              "validation": [
-                "node scripts/check-levels.mjs: exit 0",
-                "npm run check: 84 of 84 steps passed (maker's run on the final source; one test-only change after it, check:levels rerun: exit 0)"
-              ],
-              "files_changed": [
-                "commands/forge.md",
-                "internal/skills/sprint-forge/assets/modes/quick.md",
-                "internal/skills/sprint-forge/assets/modes/standard.md"
-              ],
-              "notes": "Whether a live agent follows the level rules is not verified; sprint 6 measures it.",
-              "by": "claude-sonnet-5-6 (maker)",
-              "recordedAt": "2026-12-27T07:42:57.432Z"
-            },
-            "verdict": {
-              "result": "pass",
-              "checked_criteria": [
-                "Forge states the proposed level and one reason, and follows the level the user chooses",
-                "A standard scope needs no roadmap input: planning and starting it takes one plan call",
-                "A scripted 4-task standard sprint uses at most 12 kyro calls, including the creation of its scope",
-                "A quick change can grow into standard and keeps its task, criteria and valid evidence; the final review then becomes required",
-                "For a trivial edit the prompt tells the agent to work without Kyro",
-                "The quick prompt path is smaller than the standard one, with its own ceiling in doctor --tokens, and node scripts/check-levels.mjs passes"
-              ],
-              "findings": [],
-              "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the bypasses",
-              "reviewedAt": "2026-12-27T07:42:57.771Z",
-              "requestDigest": "96eaf603bc334684fd4702e68be20e4f5da019269719e1d195b415ff59d3a51f",
-              "reviewedMaterialDigest": "79b0dc9dc11995f7c577eefb0bac69bd04b6bb873d8168c747a048bbf5345013"
-            }
+            "status": "pending",
+            "evidence": null,
+            "verdict": null
           }
         ]
       }
@@ -517,11 +482,12 @@
     "definitionOfDone": [
       "All tasks done with evidence and an independent verdict",
       "One independent review of the whole sprint",
-      "npm run check passes once at integration"
+      "npm run check passes once at integration",
+      "Lens typecheck, tests and build pass"
     ],
     "git": {
       "branch": "feat/kyro-8-proof-over-process",
-      "startCommit": "ee0381ad57148d58b112938b46d9b5a42741e2ce"
+      "startCommit": "23b1d01a9c2eef9368c95a8bbe1ba6193c04ce4a"
     }
   },
   "debt": [
@@ -545,11 +511,11 @@
     }
   ],
   "handoff": {
-    "nextAction": "qa_or_close",
-    "nextTaskId": null,
+    "nextAction": "execute_task",
+    "nextTaskId": "T5.1",
     "blockers": [],
-    "note": "Task T4.2 passed checker review.",
-    "lastUpdated": "2026-12-27T07:42:57.771Z"
+    "note": "Sprint 5 planned; ready to execute.",
+    "lastUpdated": "2026-12-27"
   },
   "author": {
     "name": "Roimer Peraza",
