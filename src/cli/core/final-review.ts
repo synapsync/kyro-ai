@@ -2,8 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { sha256 } from './digest';
 import { KyroCoreError } from './errors';
 import { evidenceProof } from './evidence-proof';
-import { isFromQuick } from './process';
-import { collectSprintTasks, isSettledState, isSprintClosable, taskExecutionInfo } from './status';
+import { collectSprintTasks, isSprintClosable } from './status';
 import { CRITERION_RESULTS, REVIEWER_INDEPENDENCE } from '../types';
 import type { ActiveSprint, CriterionResult, FinalReviewResult, QaVerdict, ReviewerIndependence, SprintFile, Task } from '../types';
 
@@ -23,17 +22,14 @@ export function criterionId(taskId: string, index: number, text: string): string
   return `${taskId}/${index + 1}-${sha256({ criterion: text }).slice(0, 8)}`;
 }
 
-/** Disposed tasks are not judged, except in a sprint that began as quick: there they are still owed. */
+/** Disposed tasks are not judged. */
 function reviewedTasks(active: ActiveSprint): Task[] {
-  return collectSprintTasks(active).filter((task) => !task.disposition || isFromQuick(active));
+  return collectSprintTasks(active).filter((task) => !task.disposition);
 }
 
 /** Whether the one final review may be asked for now. */
 export function isReadyForFinalReview(sprint: SprintFile): boolean {
-  if (isSprintClosable(sprint)) return true;
-  if (!isFromQuick(sprint.activeSprint)) return false;
-  const execution = taskExecutionInfo(sprint);
-  return execution.length > 0 && execution.every((info) => info.state === 'disposed' || isSettledState(info.state));
+  return isSprintClosable(sprint);
 }
 
 export function finalReviewCriteria(active: ActiveSprint): FinalReviewCriterion[] {

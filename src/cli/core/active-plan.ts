@@ -14,7 +14,6 @@ import { taskCheckIssues } from './check-records';
 import { canonicalJson, sha256 } from './digest';
 import { parseLeanTaskChecks } from './task-checks';
 import { KyroCoreError } from './errors';
-import { isFromQuick } from './process';
 import { policyIssues, loadPolicy } from './policy';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, executionByTaskId } from './status';
 import { emitToolCommandRun } from './trace';
@@ -191,13 +190,6 @@ export function prepareActivePlan(scope: string, input: ActivePlanInput): Active
         mark(task.id, 'edited', field);
       }
     }
-  }
-  // A quick scope's success criteria are its task's: keep them saying the same thing.
-  if (isFromQuick(current.activeSprint)) {
-    const before = allTasks(active)[0];
-    const after = tasks[0];
-    if (canonicalJson(current.successCriteria) === canonicalJson(before?.acceptance_criteria)
-      && change('sprint', 'successCriteria', current.successCriteria, after.acceptance_criteria)) next.successCriteria = [...after.acceptance_criteria];
   }
   for (const task of tasks) {
     if (task.checks === undefined || !input.tasks.some((update) => update.id === task.id)) continue;

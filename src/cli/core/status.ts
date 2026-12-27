@@ -1,7 +1,7 @@
 import type { ActiveSprint, Handoff, HandoffBlocker, Phase, QaStatus, SprintFile, Task, TaskBlockReason, TaskExecutionInfo, TaskExecutionState } from '../types';
 import type { KyroScopeStatus } from '../artifacts/schema';
 import { hasStaleReview } from './review-material';
-import { brokenFoundationIds, isFromQuick, isProcessV2, isSatisfiedForFinalReview, isTaskComplete } from './process';
+import { brokenFoundationIds, isProcessV2, isSatisfiedForFinalReview, isTaskComplete } from './process';
 
 /**
  * Pure lifecycle-status derivation. These functions compute the *truth* of a phase/sprint/scope from
@@ -225,9 +225,8 @@ export function deriveLiveWorkHandoff(
   const dropped = isProcessV2(sprint.activeSprint) && execution.length > 0 && execution.every((info) => info.state === 'disposed');
   if (dropped || isSprintClosable(sprint)) {
     // Without a QA evaluation, close_sprint is the already-chosen half of qa_or_close and is kept.
-    // A dropped sprint has nothing to review, unless it was promised as quick work.
-    const close = (dropped && !isFromQuick(sprint.activeSprint))
-      || (qaStatus === undefined ? nextAction === 'close_sprint' : isPassingQaStatus(qaStatus));
+    // A dropped sprint has nothing to review.
+    const close = dropped || (qaStatus === undefined ? nextAction === 'close_sprint' : isPassingQaStatus(qaStatus));
     return { nextAction: close ? 'close_sprint' : 'qa_or_close', nextTaskId: null, blockers: [] };
   }
 

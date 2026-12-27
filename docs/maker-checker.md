@@ -28,7 +28,7 @@ Always advisory:
 
 ## Process 2 sprints
 
-The rules above and below apply per task in 7.x sprints and to `"risk": "high"` tasks. Ordinary tasks have no per-task verdict: one [final review](cli.md#process-2-one-final-review) judges every criterion, and `requireSeparateChecker` applies to it. A human can waive the final review, which is recorded as `waived` and never as approved. A quick change whose criteria are all covered by executed checks closes without one.
+The rules above and below apply per task in 7.x sprints and to `"risk": "high"` tasks. Ordinary tasks have no per-task verdict: one [final review](cli.md#process-2-one-final-review) judges every criterion, and `requireSeparateChecker` applies to it. A human can waive the final review, which is recorded as `waived` and never as approved.
 
 ## Evidence schema
 

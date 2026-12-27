@@ -14,7 +14,7 @@ import { scopeEntryFromDisk } from './scope-entries';
 import { deriveActiveSprintStatus, derivePhaseStatus, executionByTaskId, nextExecutableTaskId } from './status';
 import type { ActiveSprint, NextAction, OperationPlan, Phase, Roadmap, ScopeAuthor, Spec, SpecScenario, SprintFile, Task } from '../types';
 
-/** Lean input to v4 sprint state, shared by `kyro plan` and `kyro quick start`. */
+/** Lean input to v4 sprint state used by `kyro plan`. */
 
 export function buildPlanInitPlan(scope: string, input: LeanPlanInput): { sprint: SprintFile; plan: OperationPlan[] } {
   const existing = readJsonSafely(sprintJsonPath(scope));

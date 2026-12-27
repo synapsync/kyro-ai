@@ -23,7 +23,6 @@ Usage:
   kyro adapters <subcommand>   List, enable, or disable machine adapters
   kyro doctor                  Check package/workspace health
   kyro analyze [options]       Semantic cross-check of a scope (clarity, coverage, deps, debt)
-  kyro quick start|finish|grow Small change: one call to start, one to finish
   kyro verify <task>           Run the task's trusted checks and record executed evidence
   kyro record-evidence <task>  Tool-owned maker evidence or disposition write (reported)
   kyro plan --from <file>      Bootstrap, next sprint, or explicit --update-active definition changes
@@ -116,15 +115,6 @@ const COMMAND_HELP = new Map<string, () => string[]>([
   ['status', () => ['Usage: kyro status [brief|full|debt] [--kyro-scope <scope>] [--json]']],
   ['analyze', () => ['Usage: kyro analyze [--matrix] [--kyro-scope <scope>] [--json]']],
   ['record-evidence', () => ['Usage: kyro record-evidence <task> [--kyro-scope <scope>] --summary <text> --validation <text> [--validation <text> ...] [--file <path> ...] [--notes <text>] [--by <actor>] [--status done|blocked] [--disposition deferred|blocked|superseded|cancelled --reason <text> [--target debt:<id>|task:<id>|sprint:<n>]] [--review] [--dry-run]']],
-  ['quick', () => [`Usage:
-  kyro quick start --objective <text> --criterion <text> [...] --check <id>:<criterion numbers>[@file,...] [...] [--file <expected> ...] [--kyro-scope <name>]
-  kyro quick finish [--kyro-scope <scope>] --yes [--notes <text>]
-      [--verdict <v> --target <digest> --reviewer independent|same_session --results <file> --by <actor> [--note <text>]]
-      [--waive --reason <text> --by <human>]
-  kyro quick grow [--kyro-scope <scope>] [--risk high]
-start writes one scope, sprint and task; it runs nothing. finish runs the checks, records them,
-closes and completes. It closes without a review only when executed checks cover every criterion.
-The review flags are record-qa's: finish records the review or a human's waiver and closes in one call.`]],
   ['verify', () => [`Usage:
   kyro verify <task> [--kyro-scope <scope>] [--summary <text>] [--file <path> ...] [--notes <text>] [--by <actor>] [--dry-run] [--json]
   kyro verify --final [--kyro-scope <scope>] [--dry-run] [--json]

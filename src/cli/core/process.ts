@@ -2,7 +2,7 @@ import { asTaskEvidence } from '../artifacts/schema';
 import { KyroCoreError } from './errors';
 import { evidenceRuns, passed } from './check-records';
 import { isProcessV2, processKind } from '../types/sprint-model';
-import type { ActiveSprint, CheckRun, SprintProcess, Task, TaskCheck } from '../types';
+import type { ActiveSprint, Task } from '../types';
 
 export { isProcessV2, newSprintProcess, processKind } from '../types/sprint-model';
 type Sprint = Pick<ActiveSprint, 'process'> | null | undefined;
@@ -85,71 +85,6 @@ export function brokenFoundationIds(active: ActiveSprint): Set<string> {
   return broken;
 }
 
-export function isQuick(active: Sprint): boolean {
-  const quick: SprintProcess['level'] = 'quick';
-  return isProcessV2(active) && quick === active!.process!.level;
-}
-
-/**
- * A quick sprint, or one grown from it. Its contract was promised as delivered work, so disposing a
- * task does not drop the duty to prove or judge that task's criteria.
- */
-export function isFromQuick(active: Sprint): boolean {
-  const quick: SprintProcess['level'] = 'quick';
-  return isQuick(active) || (isProcessV2(active) && quick === active!.process!.from);
-}
-
-/** What the caller observed now; the rule below only judges it. */
-export interface ProofFacts {
-  /** The current content tree, or null when it cannot be verified. */
-  tree: string | null;
-  separateCheckerRequired: boolean;
-  /** Whether `runs` hold a passing receipt of that declared, trusted check: this tree, this machine. */
-  proves: (check: TaskCheck, runs: CheckRun[]) => boolean;
-}
-
-export interface UnprovenCriterion { taskId: string; position: number; criterion: string }
-
-/** Criteria no executed check proves through its explicit `covers`. Reported evidence never counts. */
-export function unprovenCriteria(active: ActiveSprint, facts: ProofFacts): UnprovenCriterion[] {
-  return liveTasks(active).flatMap((task) => {
-    const proven = new Set(facts.tree === null ? [] : (task.checks ?? [])
-      .filter((check) => facts.proves(check, evidenceRuns(task)))
-      .flatMap((check) => check.covers ?? []));
-    return (task.acceptance_criteria ?? []).map((criterion, index) => ({ taskId: task.id, position: index + 1, criterion }))
-      .filter((item) => !proven.has(item.position));
-  });
-}
-
-/**
- * The only way a sprint closes without a final review or a waiver: a quick sprint whose every
- * criterion is proven by executed checks. Returns why not; empty means no reviewer is needed.
- */
-export function reviewerStillNeeded(active: ActiveSprint, facts: ProofFacts): string[] {
-  if (!isQuick(active)) return ['only a quick change can close without a review'];
-  const tasks = liveTasks(active);
-  const why = unprovenCriteria(active, facts)
-    .map((item) => `no executed check proves ${item.taskId} criterion ${item.position} (${JSON.stringify(item.criterion)})`);
-  if (tasks.length === 0) why.push('no task is left to prove');
-  if (facts.tree === null) why.push('the code tree is unverifiable');
-  for (const task of allTasks(active).filter((entry) => entry.disposition !== undefined)) {
-    for (const [index, criterion] of (task.acceptance_criteria ?? []).entries()) {
-      why.push(`${task.id} criterion ${index + 1} (${JSON.stringify(criterion)}) was ${task.disposition!.kind}, not delivered`);
-    }
-  }
-  if (facts.separateCheckerRequired) why.push('policy.json requires a separate checker');
-  for (const task of tasks) {
-    if (task.risk !== undefined) why.push(`${task.id} is high risk`);
-    if (task.verdict?.result === 'fail') why.push(`${task.id} failed a review`);
-    else if (!isTaskComplete(active, task)) why.push(`${task.id} is not done`);
-  }
-  return why;
-}
-
 function allTasks(active: ActiveSprint): Task[] {
   return [...(active.phases ?? []).flatMap((phase) => phase.tasks ?? []), ...(active.emergentTasks ?? [])];
-}
-
-function liveTasks(active: ActiveSprint): Task[] {
-  return allTasks(active).filter((task) => task.disposition === undefined);
 }

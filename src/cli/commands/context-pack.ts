@@ -16,7 +16,7 @@ import { collectCheckerFindings } from '../core/analysis';
 import { loadValidationMap, resolveSprintValidation, resolveValidation } from '../core/validation';
 import { describeProof, localEvidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
-import { isProcessV2, isQuick, isSatisfiedForFinalReview, needsOwnReview } from '../core/process';
+import { isProcessV2, isSatisfiedForFinalReview, needsOwnReview } from '../core/process';
 import { finalReviewSheet } from '../core/review-sheet';
 import { REVIEWER_INDEPENDENCE } from '../types';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
@@ -65,7 +65,7 @@ export function buildContextPack(scope: string, taskOption: string | null = null
   const packMode: ContextPackMode = resolvePackMode(taskOption, sprint, effectiveHandoff.nextTaskId, warnings);
   const task = packMode === 'task' ? resolveTask(sprint, taskOption || effectiveHandoff.nextTaskId, warnings) : null;
 
-  const routing = resolveRoute(effectiveHandoff.nextAction, packMode, isProcessV2(sprint.activeSprint), isQuick(sprint.activeSprint));
+  const routing = resolveRoute(effectiveHandoff.nextAction, packMode, isProcessV2(sprint.activeSprint));
   emitTraceEvent({
     v: 1,
     ts: new Date().toISOString(),
@@ -194,15 +194,6 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
 
   const nextAction = effectiveHandoff.nextAction;
   const taskId = task?.id ?? effectiveHandoff.nextTaskId;
-
-  if (isQuick(sprint.activeSprint)) {
-    recipes.push({
-      id: 'quick-finish',
-      purpose: 'Run the checks, close and complete the quick change (refuses with the reason when a criterion is unproven)',
-      command: `${cli} quick finish ${scopeFlag} --yes`,
-    });
-    return recipes;
-  }
 
   switch (nextAction) {
     case 'execute_task': {

@@ -62,8 +62,8 @@ export function carryReceipts(from, to) {
   return carried;
 }
 
-// Free proof on a disposable copy of the prepared workspace: a quick change started in one stage
-// home and finished in another one executes every declared check, and only with the approval.
+// Free proof on a disposable copy of the prepared workspace: a standard one-task sprint planned in
+// one stage home and verified in another executes every declared check, and only with the approval.
 export function proveChecks({ work, seedHome, root, tools, sandbox = true, checks }) {
   const copy = join(root, 'checks-work');
   cpSync(work, copy, { recursive: true, verbatimSymlinks: true });
@@ -76,19 +76,38 @@ export function proveChecks({ work, seedHome, root, tools, sandbox = true, check
   const run = (home, args, env) => inWorkspace(copy, home, [kyro, ...args], { sandbox, tools, env, timeoutMs: 180_000 });
   const ids = checks.map.checks.map(check => check.id);
   const first = stageHome('checks-home-1');
-  const start = run(first, ['quick', 'start', '--kyro-scope', scope, '--objective', 'Run the declared checks.',
-    '--criterion', 'The declared checks pass.', ...ids.flatMap(id => ['--check', `${id}:1`])]);
-  insist(start.status === 0 && !start.error, 'Checks probe could not start a quick change');
+  const planFile = join(first, 'probe-plan.json');
+  writeFileSync(planFile, JSON.stringify({
+    scope,
+    title: 'Checks probe',
+    objective: 'Run the declared checks.',
+    phases: [{
+      id: 'P1',
+      title: 'Checks',
+      objective: 'Verify declared checks.',
+      tasks: [{
+        id: 'T1',
+        title: 'Run checks',
+        description: 'Execute all declared checks.',
+        context: 'Probe workspace.',
+        files_to_touch: [],
+        acceptance_criteria: ['The declared checks pass.'],
+        depends_on: [],
+        checks: ids.map(id => ({ check: id, covers: [1] })),
+      }],
+    }],
+    definitionOfDone: ['Declared checks pass.'],
+  }));
+  const start = run(first, ['plan', '--from', `${sandboxHome}/probe-plan.json`]);
+  insist(start.status === 0 && !start.error, 'Checks probe could not plan a standard scope');
   const second = stageHome('checks-home-2');
-  const finish = ['quick', 'finish', '--kyro-scope', scope, '--yes'];
-  const refused = run(second, finish);
+  const verify = ['verify', 'T1', '--kyro-scope', scope];
+  const refused = run(second, verify);
   insist(refused.status !== 0 && `${refused.stdout}${refused.stderr}`.includes('CHECKS_NOT_TRUSTED'),
     'Checks ran or failed differently without the approval');
-  const done = run(second, finish, trustEnv(checks));
+  const done = run(second, verify, trustEnv(checks));
   insist(done.status === 0 && !done.error, 'Checks probe did not finish with the approval');
-  const folder = join(copy, '.agents/kyro/scopes', scope);
-  const closed = readJson(join(folder, 'sprint.json')).ledger.at(-1);
-  const sprint = JSON.parse(readFileSync(join(folder, closed.checkpoint), 'utf8')).beforeClose.activeSprint;
+  const sprint = readJson(join(copy, '.agents/kyro/scopes', scope, 'sprint.json')).activeSprint;
   const runs = sprint.phases.flatMap(phase => phase.tasks).flatMap(task => task.evidence?.runs ?? []);
   insist(ids.every(id => runs.some(receipt => receipt.checkId === id && receipt.exitCode === 0 && !receipt.timedOut)),
     'A declared check left no executed receipt');

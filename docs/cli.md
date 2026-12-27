@@ -9,7 +9,6 @@ kyro                    # Open the interactive TUI
 kyro install            # Publish canonical skills and reconcile detected machine adapters
 kyro doctor             # Read-only package/workspace health check
 kyro doctor --tokens    # Audit context/token budgets
-kyro quick start|finish|grow  # Small change: one call to start, one to finish
 kyro verify <task>      # Run the approved checks and record executed evidence
 kyro record-qa          # Record the final review, a QA verdict or a waiver
 kyro status             # Read-only brief status for the active Kyro scope
@@ -552,35 +551,18 @@ own human gate.
 
 ## Process by size
 
-Forge states a level and one reason before new work, and follows the user's choice. A trivial edit needs no Kyro.
+Forge states a level and one reason before new work, and follows the user's choice. For trivial or small changes (≤2 files; no public contract, permissions, money or migration), it recommends working without Kyro.
 
 | Level | For | Path |
 | --- | --- | --- |
-| `quick` | At most 2 files; no public contract, permissions, money or migration | `kyro quick start`, change, `kyro quick finish` |
 | `standard` | One sprint, no roadmap | One `kyro plan --from` call, then [process 2](#process-2-one-final-review) |
 | `roadmap` | Several sprints | Init, then plan each sprint |
-
-```text
-kyro quick start --objective <text> --criterion <text>... --check <id>:<criterion numbers>[@file,...]... [--file <path>...] [--kyro-scope <name>]
-kyro quick finish --kyro-scope <scope> --yes [<record-qa review flags> | --waive --reason <text> --by <human>]
-kyro quick grow --kyro-scope <scope> [--risk high]
-```
-
-A quick change is an ordinary scope with one sprint and one task (`process.level: "quick"`); check ids come from `validation.json` v2. `start` runs nothing, leaves another active scope alone and says what to approve if the checks are not trusted. `finish` runs the checks and the `close` and `integration` tiers, closes and completes the scope through the same code and policy as `close-sprint` and `scope complete`. Repeating it after an interruption resumes.
-
-The final review is skipped only when receipts executed and recorded on this machine, for the current code tree, cover every criterion through `--check` numbers. Reported evidence never counts, and neither does an unverifiable tree, a high-risk task or `requireSeparateChecker`. Otherwise `finish` names the missing criteria, prints the review target and the command: the same `finish` with the `record-qa` review flags, or with a human's waiver, records it through `record-qa` and closes in that call (3 calls in all). A closed change that skipped it says that executed checks covered every criterion and nobody reviewed it. It is never called approved.
-
-Disposing a task (cancelled, deferred, superseded) does not drop its criteria in a quick change, grown or not: closing needs a review or waiver that includes them, and then closes `partial`, which `finish` never completes. `--outcome abandoned` drops the work; completing such a scope is recorded and shown as abandoned (`completion.closedAs`).
-
-Once a close checkpoint exists, a repeated `finish` resumes it from the frozen proof: later code changes are not rechecked, and review flags are ignored.
-
-`grow` turns an unclosed quick scope into standard: task, criteria and evidence stay, the final review becomes required, and there is no way back. `--risk high` also gives T1 its own review.
 
 In any sprint, `plan --update-active` refuses to change, reorder or remove the criteria of a task whose checks declare `covers` unless the same update restates `checks`; `clarify` drops the `covers` of a criterion it rewrites. Repeating a one-call plan whose sprint is still untouched only activates the scope.
 
 ## Process 2: one final review
 
-`kyro plan` writes `activeSprint.process: { "version": 2, "level": "standard" }` (`quick start` writes `"quick"`). A sprint without it, live or archived, keeps the 7.x rules described elsewhere in this document. A runtime that does not know the recorded value refuses the sprint.
+`kyro plan` writes `activeSprint.process: { "version": 2, "level": "standard" }`. A sprint without it, live or archived, keeps the 7.x rules described elsewhere in this document. A runtime that does not know the recorded value refuses the sprint.
 
 **Tasks.** An ordinary task with complete evidence is **satisfied**: dependants and routing continue, but nothing calls it verified, reviewed or approved. A task planned with `"risk": "high"` (the only accepted value; `add-emergent --risk high` too) needs its own `kyro review`.
 
@@ -604,7 +586,7 @@ The results file is `{ "results": [{ "id", "result": "met|not_met|not_verifiable
 
 A change to the code or the contract makes both stale; committing unchanged code does not. The checkpoint freezes what was used, and an interrupted close resumes from it.
 
-**All tasks disposed.** Nothing is left to run or judge, so the route is `close_sprint` (a sprint grown from `quick` still owes its review and routes to `qa_or_close`). A 7.x sprint in that state stays at `await_scope_completion`.
+**All tasks disposed.** Nothing is left to run or judge, so the route is `close_sprint`. A 7.x sprint in that state stays at `await_scope_completion`.
 
 **Older runtimes.** A runtime below 8.0.0 does not know `process` and applies 7.x rules, so it can close the sprint without the final review. `kyro plan` prints an advisory (`data.advisories` with `--json`), and `kyro doctor` warns while a process 2 sprint is live, until `team.minPackageVersion` in `project.json` is `8.0.0` or newer. Only the floor is compared, not the running version. See [moving from 7.1](migrating-to-8.md).
 

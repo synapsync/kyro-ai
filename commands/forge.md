@@ -9,9 +9,9 @@ argument-hint: <scope or request>
 
 State the level and one reason; the user chooses.
 
-- Trivial edit (typo, rename, one obvious line): Kyro is not needed; work without it.
-- `quick` (≤2 files; no public contract, permissions, money or migration): load only `skills/sprint-forge/assets/modes/quick.md`, skip the rest.
-- One sprint: `standard`; several: `roadmap`.
+- Trivial or small change (typo, rename, ≤2 files; no public contract, permissions, money or migration): Kyro is not needed; work without it.
+- One sprint: `standard` (load `skills/sprint-forge/assets/modes/standard.md`).
+- Several sprints: `roadmap`.
 
 ## Startup
 

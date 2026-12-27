@@ -9,7 +9,7 @@ An agent that plans in a chat window forgets the plan when the session ends, mar
 - **State lives in the project.** Plans, tasks, evidence, reviews and debt are JSON and Markdown under `.agents/kyro/`, committed with the code.
 - **The CLI owns the writes.** Agents call `kyro` verbs; the CLI checks the schema and the transition, takes a lock, and writes. Changes to closed history are detected.
 - **Proof is labelled.** `kyro verify` runs the checks you approved and records them as `executed`. Anything you only tell Kyro is `reported`.
-- **One review per sprint.** It answers every acceptance criterion and says whether the reviewer was `independent` or the `same_session`. A human can waive it. There is none for an abandoned sprint, for a sprint whose tasks were all disposed, or for a quick change whose criteria are all covered by executed checks. A task marked high risk also gets its own review.
+- **One review per sprint.** It answers every acceptance criterion and says whether the reviewer was `independent` or the `same_session`. A human can waive it. There is none for an abandoned sprint or for a sprint whose tasks were all disposed. A task marked high risk also gets its own review.
 - **Closed work stays closed.** Closing a sprint writes a checkpoint with SHA-256 digests of the scope before and after, plus the git range of the code.
 - **One install, several hosts.** Claude Code, Codex, OpenCode and Pi use the same skills and the same state.
 
@@ -50,7 +50,7 @@ The agent never edits `sprint.json` directly. Each verb is revision-bound, so a 
 
 ## The workflow
 
-Forge picks a level by size (`quick`, `standard` or `roadmap`; see the [CLI reference](docs/cli.md#process-by-size)) and you can override it. It goes from a scope to a sprint and its tasks, then to one final review and a checkpoint. Only tasks marked high risk are reviewed one by one. Sprints planned before 8.0 keep their rules: every task is reviewed and QA is optional ([moving from 7.1](docs/migrating-to-8.md)). State lives in `.agents/kyro/scopes/<scope>/sprint.json`. It gives you sprint checkpoints, a roadmap, tracked debt and independent certification.
+Forge picks a level by size (`standard` or `roadmap`; see the [CLI reference](docs/cli.md#process-by-size)) and you can override it. For small changes it recommends working without Kyro. It goes from a scope to a sprint and its tasks, then to one final review and a checkpoint. Only tasks marked high risk are reviewed one by one. Sprints planned before 8.0 keep their rules: every task is reviewed and QA is optional ([moving from 7.1](docs/migrating-to-8.md)). State lives in `.agents/kyro/scopes/<scope>/sprint.json`. It gives you sprint checkpoints, a roadmap, tracked debt and independent certification.
 
 Before it, `/kyro-idea` can mature a rough idea into a plan. It does not choose or create a scope for you.
 
@@ -58,7 +58,7 @@ Before it, `/kyro-idea` can mature a rough idea into a plan. It does not choose 
 
 The CLI has no runtime dependencies. A workflow adds steps, so it adds agent turns and tokens; for a one-line fix with a clear test, skip it. Use Kyro when the work spans sessions or people, or when someone has to be able to check it later.
 
-Do not expect better code from it. In a [pilot on one feature](https://github.com/SynapSync/kyro-ai/blob/main/bench/results/2026-12-24-ghostfile-pilot/README.md) (two runs per arm, one model), Kyro 7.1 cost 2.0 times as much as no workflow, took 1.6 times as long, and no difference in hidden tests appeared. In a [later test](https://github.com/SynapSync/kyro-ai/blob/main/bench/results/2026-12-26-ticket-difficulty/README.md), the arm without a workflow passed every hidden test on three small synthetic tickets, so those tickets cannot show a quality benefit. Kyro 8.0 has not been measured.
+Do not expect better code from it. In a [pilot on one feature](https://github.com/SynapSync/kyro-ai/blob/main/bench/results/2026-12-24-ghostfile-pilot/README.md) (two runs per arm, one model), Kyro 7.1 cost 2.0 times as much as no workflow, took 1.6 times as long, and no difference in hidden tests appeared. In the [Kyro 8 measurement](https://github.com/SynapSync/kyro-ai/blob/main/bench/results/2026-12-27-kyro-8-measurement/README.md) (two runs per arm on two three-session tickets, `claude-sonnet-5-5`), Kyro 8 matched 7.1 on hidden tests while costing 11–37% less and using 18–39% fewer total tokens (with `same_session` final reviews and more full-suite runs), but remained costlier than no workflow. The `quick` mode was withdrawn after costing 2–3× no workflow on small tickets. No quality advantage over working without Kyro has been shown.
 
 ## Supported hosts
 
@@ -98,7 +98,6 @@ Agent commands guide the agent. The CLI makes the deterministic state changes.
 | CLI | Purpose |
 | --- | --- |
 | `kyro status` · `kyro context-pack` | Read-only view of a scope, and the context package an agent starts from |
-| `kyro quick start` · `finish` · `grow` | A small change: one call to start, one to finish |
 | `kyro verify` | Run the approved checks and record executed evidence |
 | `kyro plan` · `record-evidence` · `review` · `close-sprint` | The sprint write path |
 | `kyro record-qa` | Record the final review or a waiver; a failing or stale one blocks close |

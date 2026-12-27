@@ -347,15 +347,12 @@ export interface QaEvaluation {
 /** Absent on sprints planned by 7.x, which keep 7.x rules. */
 export interface SprintProcess {
   version: 2;
-  /** `quick`: one task, and no reviewer when executed checks cover every criterion. */
-  level: 'standard' | 'quick';
-  /** Kept by `kyro quick grow`: the contract began as a quick change. */
-  from?: 'quick';
+  level: 'standard';
 }
 
 // The marker lives beside its type: the schema reads it and must stay free of Node builtins.
 export const PROCESS_VERSION = 2;
-export const PROCESS_LEVELS = ['standard', 'quick'] as const;
+export const PROCESS_LEVELS = ['standard'] as const;
 
 export type ProcessKind = 'legacy' | 'v2' | 'unknown';
 type Sprint = { process?: SprintProcess } | null | undefined;

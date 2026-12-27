@@ -17,7 +17,7 @@ Kyro 8.0 is not released yet. This page describes what the next major version do
 | Every task needs its own `kyro review`. | Only a task planned with `"risk": "high"` does. Other tasks continue on their evidence. |
 | QA at the end is optional. | One final review answers every acceptance criterion. A human can waive it. |
 | A passing review marks criteria as checked by default. | The reviewer gives each criterion `met`, `not_met` or `not_verifiable`. |
-| One size of process. | Three levels: `quick`, `standard`, `roadmap`. |
+| One size of process. | Two levels: `standard` and `roadmap`. For small changes Forge recommends working without Kyro. |
 
 A new sprint in a scope you created with 7.x is also a process 2 sprint.
 
@@ -41,7 +41,7 @@ kyro --version
 
 ## Move `validation.json` to version 2
 
-Version 1 still works as advice. Kyro never runs its commands. Version 2 is needed for `kyro verify` and `kyro quick`.
+Version 1 still works as advice. Kyro never runs its commands. Version 2 is needed for `kyro verify`.
 
 1. If you have a version 1 file, rename it. `--init` never overwrites a file.
 2. Run `kyro verify --init`. It proposes checks from your project files and runs nothing.
@@ -56,15 +56,14 @@ The format is in [Validation tiers](validation-tiers.md#executed-checks-validati
 
 Approval is stored on your machine, in `~/.agents/kyro/trust.json`. Any change to the file asks again. Each person approves on their own machine.
 
-## The three levels
+## Choosing a level
 
 | Level | Use it for | Steps |
 | --- | --- | --- |
-| `quick` | At most 2 files. No public contract, permissions, money or migration. | `kyro quick start`, change the code, `kyro quick finish`. |
 | `standard` | One sprint without a roadmap. | One `kyro plan --from` call, then verify, review and close. |
 | `roadmap` | Several sprints. | Create the scope, then plan each sprint. |
 
-A trivial edit needs no Kyro. A quick change skips the review only when executed checks cover every criterion. Otherwise it asks for a review or a waiver. Details are in [Process by size](cli.md#process-by-size).
+For trivial or small changes (≤2 files; no public contract, permissions, money or migration), Forge recommends working without Kyro. Details are in [Process by size](cli.md#process-by-size).
 
 ## Worked example
 
@@ -223,7 +222,7 @@ The digest is not a secret. Anything that can set the environment can supply it.
 
 **Upgrade everyone before you plan a process 2 sprint.** A 7.1 runtime does not refuse one. In our test it read the sprint as 7.x, asked for a per-task review, and after that review closed the sprint without the final review.
 
-A 7.1 runtime also has no `verify` or `quick`, and ignores a version 2 `validation.json` with a warning. In the same test, 7.1 reported no failure for a sprint that 8.0 had closed.
+A 7.1 runtime also has no `verify`, and ignores a version 2 `validation.json` with a warning. In the same test, 7.1 reported no failure for a sprint that 8.0 had closed.
 
 Set the floor in `.agents/kyro/project.json`:
 
@@ -251,7 +250,7 @@ kyro close-sprint --kyro-scope shipping --outcome abandoned --yes
 
 `deferred` and `superseded` also need `--target`. A high-risk task that is done but not reviewed cannot take a disposition, and the close is still refused: record its review with `kyro review` first. After a failing review it can take one.
 
-**Do not then complete that scope in 8.0** (`kyro scope complete`). 8.0 records the completion as abandoned. 7.1.0 does not know that field: its `status` reports the scope as `diverged` and its `doctor --artifacts` fails. The history that 8.0 wrote is not damaged; 8.0 still reads it without failures. This applies to abandoned quick changes too, and `kyro scope reopen` does not repair it. Leave the scope open. 7.1.0 can complete it after you go back.
+**Do not then complete that scope in 8.0** (`kyro scope complete`). 8.0 records the completion as abandoned. 7.1.0 does not know that field: its `status` reports the scope as `diverged` and its `doctor --artifacts` fails. The history that 8.0 wrote is not damaged; 8.0 still reads it without failures, and `kyro scope reopen` does not repair it. Leave the scope open. 7.1.0 can complete it after you go back.
 
 **2.** Restore your version 1 `validation.json`, or delete the version 2 file.
 
@@ -273,4 +272,4 @@ The files in `~/.agents/kyro/` that hold approvals and receipts can stay. 7.x do
 - **Receipts are tamper-evident, not tamper-proof.** Anything with a shell can edit project files.
 - **A waiver is not a review.** `--by` is a name someone typed. Kyro cannot tell a person from an agent that passes `--yes`.
 - **`independent` and `same_session` are declarations.** Kyro does not check who reviewed.
-- **No measurement shows that 8.0 is faster, cheaper or better.** It has not been measured. The [repository](https://github.com/SynapSync/kyro-ai/tree/main/bench/results) has a 7.1 pilot and its limits.
+- **No quality advantage over no workflow has been shown.** In the [2026-12-27 measurement](https://github.com/SynapSync/kyro-ai/tree/main/bench/results/2026-12-27-kyro-8-measurement) (`claude-sonnet-5-5`, two runs per arm on two three-session tickets), 8.0 matched 7.1 on hidden tests while costing 11–37% less and using 18–39% fewer total tokens (with `same_session` reviews and more full-suite runs), remained costlier than no workflow, and `quick` was withdrawn after costing 2–3× no workflow on small tickets.

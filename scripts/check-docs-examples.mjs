@@ -52,7 +52,7 @@ const documents = [...FILES.map((file) => parse(file)), parse('CHANGELOG.md', un
 const PREFIX = /^(?:\$ )?(?:kyro|\{\{KYRO_CLI\}\}|node (?:~\/\.agents\/kyro\/current\/)?(?:<runtime>\/)?dist\/cli\.js)\s+(.+)$/;
 /** Subcommands whose first argument is an id the command insists on before it reads flags. */
 const POSITIONAL = { 'record-evidence': 'T1', review: 'T1', verify: null, 'debt start': 'D1', 'debt resolve': 'D1', 'debt defer': 'D1', 'debt escalate': 'D1' };
-const TWO_WORD = new Set(['quick', 'debt', 'scenario', 'adr', 'rule', 'scope', 'adapters', 'mcp', 'remediate', 'recertify', 'repair', 'status']);
+const TWO_WORD = new Set(['debt', 'scenario', 'adr', 'rule', 'scope', 'adapters', 'mcp', 'remediate', 'recertify', 'repair', 'status']);
 
 function tokens(command) {
   const text = command
@@ -74,7 +74,7 @@ function uses(command) {
   // `task` are named only to say they do not exist.
   if (!verb || ['x', 'qa', 'delegate', 'task'].includes(verb) || !/^[a-z][a-z|-]*$/.test(verb)) return [];
   // `debt <subcommand> --flag` names no subcommand to ask.
-  if (rest[0] === 'x' && ['debt', 'scenario', 'quick', 'scope'].includes(verb)) return [];
+  if (rest[0] === 'x' && ['debt', 'scenario', 'scope'].includes(verb)) return [];
   const flags = [...new Set(rest.flatMap((token) => [...token.matchAll(/(?:^|\|)(--[a-z][a-z-]*)/g)].map((match) => match[1])))];
   const words = [];
   for (const token of rest) {
@@ -140,7 +140,7 @@ function refusal({ path, flags }) {
 await check('every documented kyro command and flag exists', () => {
   assert(commands.length > 200, `only ${commands.length} commands found; the extractor is stale`);
   same(refusal({ path: ['plan'], flags: ['--not-real'] }), 'kyro plan has no --not-real', 'self-test: flag');
-  for (const verb of ['debt', 'quick', 'adapters']) assert(refusal({ path: [verb, 'nope'], flags: [] }), `self-test: ${verb} subcommand`);
+  for (const verb of ['debt', 'adapters']) assert(refusal({ path: [verb, 'nope'], flags: [] }), `self-test: ${verb} subcommand`);
   assert(unreleased(), 'the changelog has no [Unreleased] entry to scan');
   assert(refusal({ path: ['delegate'], flags: [] }), 'self-test: verb');
   const wrong = commands.flatMap(({ where, text }) => uses(text).map(refusal).filter(Boolean).map((why) => `${where}: ${why} (in "${text}")`));
