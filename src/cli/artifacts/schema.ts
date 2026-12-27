@@ -50,7 +50,7 @@ export type { KyroScopeStatus, DebtValidationMode, ValidationIssue } from './sch
 export { validateScopeState, validateScopeIndex, validateRoadmapSummary, validateSprintSummary, validateRuleIndex, validateExecutionEvent, validateDebtSummary } from './schema-index-records';
 export type { KyroScopeState, SizingDecisionSummary, RelevantArtifactPaths, KyroScopeIndex, RoadmapSummary, SprintSummary, DebtSummary, RuleIndex, RuleIndexEntry } from './schema-index-records';
 export { validateProjectStateShape, validateSharedProjectStateShape, validateLocalProjectStateShape } from './schema-project-state';
-export { validateGitBlock, taskEvidenceIssues } from './schema-sprint-records';
+export { validateGitBlock, taskEvidenceIssues, validateCheckRuns } from './schema-sprint-records';
 export type { GitBlockKind } from './schema-sprint-records';
 
 

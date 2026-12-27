@@ -16,7 +16,7 @@ import { dirname } from 'node:path';
 import { resolveManagedPath } from '../fs';
 import { readJsonSafely } from '../artifacts/json';
 import { projectStatePath, sprintJsonPath } from '../artifacts/paths';
-import { asProjectState, validateGitBlock, validateProjectStateShape, validateSprintFile, type ValidationIssue } from '../artifacts/schema';
+import { asProjectState, validateGitBlock, validateProjectStateShape, validateSprintFile, validateCheckRuns, type ValidationIssue } from '../artifacts/schema';
 import { PROJECT_STATE_PATH, KYRO_STATE_PATH } from '../constants';
 import { KyroCoreError, describeWriteFailure } from '../core/errors';
 import { assertNotRetiredSprintOverwrite } from '../core/retirement-guard';
@@ -548,6 +548,15 @@ export function checkpointSchemaIssues(value: unknown, path: string): string[] {
     const gitIssues: ValidationIssue[] = [];
     validateGitBlock(close.git, 'end', path, 'close.git', gitIssues);
     issues.push(...gitIssues.map(formatValidationIssue));
+  }
+  if (close && 'verification' in close) {
+    const found = asRecord(close.verification);
+    const receiptIssues: ValidationIssue[] = [];
+    if (!found || found.schemaVersion !== 1 || typeof found.recordedAt !== 'string' || typeof found.treeDigest !== 'string') {
+      receiptIssues.push({ path, field: 'close.verification', message: 'must be { schemaVersion: 1, recordedAt, treeDigest, runs }' });
+    }
+    validateCheckRuns(found?.runs, path, 'close.verification.runs', receiptIssues);
+    issues.push(...receiptIssues.map(formatValidationIssue));
   }
   return issues;
 }

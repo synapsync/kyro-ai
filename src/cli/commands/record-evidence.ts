@@ -76,6 +76,7 @@ export function runRecordEvidenceCommand(rawArgs: string[]): void {
     taskId: args.taskId,
     status: recordedStatus,
     reviewed: reviewed !== null,
+    proof: 'reported',
     resumed: false,
     affectedFiles: phase === 'applied' ? [sprintJsonPath(scope)] : [],
     requiresConfirmation: false,
@@ -104,6 +105,7 @@ export function runRecordEvidenceCommand(rawArgs: string[]): void {
   console.log(reviewed
     ? `Evidence recorded and task ${args.taskId} reviewed as pass. Next action: ${sprint.handoff.nextAction}.`
     : `Evidence recorded for task ${args.taskId} (${args.dispositionKind ? `disposition ${args.dispositionKind}` : recordedStatus}). Next action: ${sprint.handoff.nextAction}.`);
+  console.log('Proof: reported — Kyro did not execute these checks.');
   printNextTaskBrief(nextTask);
 }
 
@@ -286,6 +288,13 @@ function withRecordedEvidence(
     ...candidate,
     handoff: { ...sprint.handoff, ...liveRoute, note, lastUpdated: recordedAt },
   };
+}
+
+/** The sprint with `evidence` recorded and the task done: the same transition record-evidence writes. */
+export function withTaskEvidence(sprint: SprintFile, taskId: string, evidence: TaskEvidence): SprintFile {
+  const located = locateTask(sprint, taskId);
+  if (!located) throw new KyroCoreError('TASK_NOT_FOUND', `Task not found: ${taskId}`);
+  return withRecordedEvidence(sprint, located, evidence, 'done', evidence.recordedAt, undefined);
 }
 
 function locateTask(sprint: SprintFile, taskId: string): LocatedTask | null {

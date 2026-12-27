@@ -1,3 +1,4 @@
+import { isCheckRun, taskCheckIssues } from '../core/check-records';
 import { QA_VERDICTS, TASK_DISPOSITION_KIND, TASK_DISPOSITION_TARGET_KIND } from '../types';
 import {
   type ValidationIssue,
@@ -175,6 +176,10 @@ function validateTask(
   if ('acceptance_criteria' in value) requireStringArrayField(value, 'acceptance_criteria', path, issues, `${prefix}.acceptance_criteria`);
   if ('depends_on' in value) requireStringArrayField(value, 'depends_on', path, issues, `${prefix}.depends_on`);
   if ('scenario_refs' in value) requireStringArrayField(value, 'scenario_refs', path, issues, `${prefix}.scenario_refs`);
+  if (looksLike(value.checks, 'check')) {
+    const criteria = Array.isArray(value.acceptance_criteria) ? value.acceptance_criteria.length : null;
+    for (const issue of taskCheckIssues(value.checks, `${prefix}.checks`, criteria)) issues.push({ path, ...issue });
+  }
   if ('disposition' in value) {
     const selfId = typeof value.id === 'string' ? value.id : '';
     validateTaskDisposition(value.disposition, path, `${prefix}.disposition`, issues, refs, selfId);
@@ -284,6 +289,25 @@ export function validateTaskEvidence(value: unknown, path: string, prefix: strin
   if ('notes' in value && typeof value.notes !== 'string') issues.push({ path, field: `${prefix}.notes`, message: 'must be a string when present' });
   requireNonEmptyString(value, 'by', path, issues, `${prefix}.by`);
   requireIsoString(value, 'recordedAt', path, issues, `${prefix}.recordedAt`);
+  if (looksLike(value.runs, 'checkId')) validateCheckRuns(value.runs, path, `${prefix}.runs`, issues);
+}
+
+/**
+ * `task.checks` and `evidence.runs` are new optional fields on records that always tolerated extra
+ * keys, so only values shaped like them are judged; anything else stays valid and counts as absent.
+ */
+function looksLike(value: unknown, key: string): boolean {
+  return Array.isArray(value) && value.some((entry) => isRecord(entry) && key in entry);
+}
+
+export function validateCheckRuns(value: unknown, path: string, prefix: string, issues: ValidationIssue[]): void {
+  if (!Array.isArray(value)) {
+    issues.push({ path, field: prefix, message: 'must be an array of check receipts' });
+    return;
+  }
+  value.forEach((run, index) => {
+    if (!isCheckRun(run)) issues.push({ path, field: `${prefix}[${index}]`, message: 'must be a complete check receipt (schemaVersion 1)' });
+  });
 }
 
 /**

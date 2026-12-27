@@ -2,9 +2,13 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJsonSafely } from '../artifacts/json';
 import { KYRO_PROJECT_ROOT, WORKSPACE_ROOT } from '../constants';
-import type { ContextPackValidation, SprintValidation, SprintValidationFile, SprintValidationFileSource, Task, ValidationMap, ValidationTaskRule } from '../types';
+import type { CheckMap, ContextPackValidation, SprintValidation, SprintValidationFile, SprintValidationFileSource, Task, ValidationMap, ValidationTaskRule } from '../types';
 
 export const VALIDATION_MAP_PATH = `${KYRO_PROJECT_ROOT}/validation.json`;
+
+/** v2 lives in its own module, loaded only when a map declares it: startup paths import this file. */
+const checkMaps = (): typeof import('./validation-checks') => require('./validation-checks') as typeof import('./validation-checks');
+const isCheckMapVersion = (value: unknown): boolean => isRecord(value) && value.validationVersion === 2;
 
 export interface LoadedValidationMap {
   map: ValidationMap | null;
@@ -16,6 +20,11 @@ export function loadValidationMap(): LoadedValidationMap {
   const read = readJsonSafely(VALIDATION_MAP_PATH);
   if (!read.exists) return { map: null, issues: [] };
   if (read.error) return { map: null, issues: [`${VALIDATION_MAP_PATH}: invalid JSON (${read.error})`] };
+  if (isCheckMapVersion(read.value)) {
+    const { commandView, validateCheckMap } = checkMaps();
+    const invalid = validateCheckMap(read.value).map((issue) => `${VALIDATION_MAP_PATH} ${issue}`);
+    return invalid.length > 0 ? { map: null, issues: invalid } : { map: commandView(read.value as CheckMap), issues: [] };
+  }
   const issues = validateValidationMap(read.value).map((issue) => `${VALIDATION_MAP_PATH} ${issue}`);
   if (issues.length > 0) return { map: null, issues };
   const value = read.value as Partial<ValidationMap>;
@@ -35,9 +44,10 @@ export function loadValidationMap(): LoadedValidationMap {
 }
 
 export function validateValidationMap(value: unknown): string[] {
+  if (isCheckMapVersion(value)) return checkMaps().validateCheckMap(value);
   const issues: string[] = [];
   if (!isRecord(value)) return ['<root>: must be an object'];
-  if (value.validationVersion !== 1) issues.push('validationVersion: must be literal 1');
+  if (value.validationVersion !== 1) issues.push('validationVersion: must be literal 1 or 2');
   for (const key of Object.keys(value)) {
     if (!MAP_KEYS.includes(key)) issues.push(`${key}: unknown field`);
   }

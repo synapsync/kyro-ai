@@ -10,7 +10,8 @@ import { deriveLiveWorkHandoff, deriveScopeStatus, taskExecutionInfo, unverified
 import { emitTraceEvent } from '../core/trace';
 import { KyroCoreError } from '../core/errors';
 import { collectCheckerFindings } from '../core/analysis';
-import { resolveSprintValidation, resolveValidation } from '../core/validation';
+import { loadValidationMap, resolveSprintValidation, resolveValidation } from '../core/validation';
+import { describeProof, evidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
 import { inspectCloseValidationStamp, summarizeCloseStamp } from '../core/close-validation';
@@ -26,6 +27,7 @@ import type {
   ContextPackCliRecipe,
   ContextPackMode,
   ContextPackOutput,
+  EvidenceProof,
   NextTaskReview,
   PackVerbosity,
   SpecRequirement,
@@ -88,6 +90,8 @@ export function buildContextPack(scope: string, taskOption: string | null = null
   const bootstrapRemedy = detectProjectStateBootstrapNeed(unregisteredScopeFolders(projectState));
   if (bootstrapRemedy) warnings.push(bootstrapRemedy);
   const delegationEnabled = resolveDelegationEnabled();
+  const evidence = (task ? [task] : sprint.activeSprint ? sprint.activeSprint.phases.flatMap((phase) => phase.tasks).concat(sprint.activeSprint.emergentTasks) : [])
+    .map(evidenceProof).filter((proof): proof is EvidenceProof => proof !== null);
   const validation = resolveValidation(task ? task.files_to_touch ?? [] : null);
   if (packMode === 'scope' && sprint.activeSprint) {
     const tasks = sprint.activeSprint.phases.flatMap((phase) => phase.tasks).concat(sprint.activeSprint.emergentTasks);
@@ -116,6 +120,7 @@ export function buildContextPack(scope: string, taskOption: string | null = null
     validation,
     cliRecipes: buildCliRecipes(scope, sprint, task, effectiveHandoff),
     ...(packMode === 'scope' && qa ? { qa } : {}),
+    ...(evidence.length ? { evidence } : {}),
     objective: sprint.objective,
     retirement: sprint.retirement ?? null,
     completion: sprint.completion ?? null,
@@ -193,6 +198,13 @@ export function buildCliRecipes(scope: string, sprint: SprintFile, task: Task | 
           ? `${cli} context-pack ${scopeFlag} --task ${shellQuote(taskId)} --json`
           : `${cli} context-pack ${scopeFlag} --json`,
       });
+      if (loadValidationMap().map?.validationVersion === 2) {
+        recipes.push({
+          id: 'verify',
+          purpose: 'Run the declared checks and record executed evidence in one call (needs human-approved checks)',
+          command: `${cli} verify ${taskId ? shellQuote(taskId) : '<taskId>'} ${scopeFlag}`,
+        });
+      }
       recipes.push({
         id: 'record-evidence',
         purpose: solo
@@ -464,6 +476,7 @@ function printContextPackText(pack: ContextPackOutput): void {
     console.log(`Close validation: ${pack.validation.close.join(' && ')}`);
   }
   if (pack.validation.closeStamp) console.log(`Close stamp: ${summarizeCloseStamp(pack.validation.closeStamp)}`);
+  if (pack.evidence) console.log(`Evidence: ${pack.evidence.map(describeProof).join(', ')}`);
   if (pack.reviewPending.length) console.log(`Awaiting review: ${pack.reviewPending.join(', ')} (${pack.reviewPending.length})`);
   if (pack.nextTaskReview && pack.nextTaskReview.checkerFindings.length) {
     console.log(`Checker (${pack.nextTaskReview.taskId}): ${pack.nextTaskReview.checkerFindings.join(' | ')}`);

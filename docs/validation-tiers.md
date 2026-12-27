@@ -128,6 +128,77 @@ Scope packs with an active sprint add `validation.sprint`:
 - `uncoveredFiles`, `escalated`, `escalatedBy`, `escalationUnconfigured` (escalated with
   `integration: []`, plus a warning — never satisfied validation), `integration`, `integrationBoundary`.
 
+## Executed checks (`validationVersion: 2`, `kyro verify`)
+
+Version 1 keeps working as above and its commands are never executed. Version 2 names each command once
+and runs it without a shell. All top-level keys are required, unknown keys are rejected:
+
+```json
+{
+  "validationVersion": 2,
+  "checks": [
+    { "id": "unit", "argv": ["npm", "run", "test"], "timeoutSeconds": 900, "acceptsFiles": false },
+    { "id": "file", "argv": ["node", "--test"], "timeoutSeconds": 300, "acceptsFiles": true }
+  ],
+  "task": [{ "id": "api", "paths": ["src/api/**"], "checks": ["unit"] }],
+  "fallback": ["unit"],
+  "close": ["unit"],
+  "integration": [],
+  "integrationBoundary": null,
+  "escalate": []
+}
+```
+
+`argv` entries are non-empty strings, `timeoutSeconds` is an integer from 1 to 86400, and ids are unique.
+A task may declare its own checks in `plan --from`:
+
+```json
+"checks": [{ "id": "file", "args": ["test/api.test.js"], "covers": [1, 2] }]
+```
+
+`args` needs `acceptsFiles: true`; each must be an existing file inside the workspace (no leading `-`, no
+link that leaves it). `covers` lists acceptance criteria by 1-based position and is a note for reviewers,
+not proof. Without `checks`, the task runs the checks of the rules matching its files, plus `fallback`.
+
+### Commands
+
+| Command | Effect |
+|---------|--------|
+| `kyro verify --init` | Proposes a map from `package.json` scripts, `pytest`, Cargo, Go or a `test` make target. Never overwrites; runs and approves nothing |
+| `kyro verify --trust` | Prints every command and records approval after a typed `yes` on a real terminal |
+| `kyro verify <task>` | Runs the task's checks; when all pass, records receipts, marks the task done and prints the next one |
+| `kyro verify --final` | Runs `close` and `integration` checks and writes the close-validation stamp from those results |
+
+`verify` does not change what completes a task: review rules are unchanged.
+
+### Trust
+
+A repository cannot approve itself. Approval is stored outside the workspace in
+`~/.agents/kyro/trust.json`, keyed by the workspace's real path and bound to a digest of the whole v2 map:
+any change to the map asks again. Unapproved checks fail with `CHECKS_NOT_TRUSTED` and nothing runs. CI
+sets `KYRO_TRUST_CHECKS_DIGEST` to the digest `--trust` prints; review the map before updating it.
+
+Approval covers the command lines, not the programs and scripts they call. **Approving `npm run test`
+means running whatever this checkout's test script does, now and after later edits.**
+
+### Receipts and reuse
+
+A receipt holds the check, its arguments, exit code, signal, timeout, duration, the content-tree digest
+before and after, and a hash of the output. A failed, timed-out or signaled check writes nothing to
+`sprint.json`. A passing receipt is reused only for the same definition and arguments on the same tree,
+when the check did not edit the tree. Without git the tree is `unverifiable` and nothing is reused;
+file arguments that git ignores or that live under `.agents/kyro/` are never reused. The tree digest does
+not cover ignored files, installed dependencies, environment variables or services: a reused pass says the
+tracked content did not change, no more. Receipts in `sprint.json` are tamper-evident through review and
+git history, not signed.
+
+`status` and `context-pack` label evidence and stamps `executed` or `reported`. `record-evidence` and
+`close-validation --record` are always `reported`. An executed stamp stays valid across a commit that
+changes no content.
+
+Full output goes only to `.agents/kyro/runs/` (gitignored; it may contain secrets and is safe to delete),
+capped per run. The terminal shows the last lines of a failure.
+
 ## `kyro analyze` and `kyro plan`
 
 Pending task criteria that require the aggregate suite produce a MEDIUM `validation-tier` finding in

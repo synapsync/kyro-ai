@@ -45,6 +45,15 @@ Malformed policy is ignored for enforcement and reported by `kyro analyze` as a 
 
 Advisory means the agent can still do it — the policy documents intent, but the surface cannot prove human approval.
 
+## Running project checks (`kyro verify`)
+
+**Allowing `kyro verify` in your host's permission rules equals allowing the project's test runner**: the
+approved commands run project code with your user's rights, without a sandbox, and keep doing so after that
+code changes. Kyro checks that a human approved the command lines on this machine
+([trust](validation-tiers.md#trust)); it cannot tell a human from an agent that drives its own
+pseudo-terminal, and an agent allowed to write your home directory can write the trust file. Keep those
+limits in the host's permissions.
+
 ## MCP registration
 
 Adapters with MCP capability register Kyro's MCP server during install. For Codex, Kyro writes a TOML-safe managed block to `~/.codex/config.toml`:

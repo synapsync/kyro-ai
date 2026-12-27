@@ -85,7 +85,7 @@ function runRecord(scope: string, args: CloseValidationArgs): void {
   }
   const outcome = args.dryRun ? 'preview' : 'applied';
   const { files, ...summary } = record;
-  setCliMachineResult(outcome, { outcome, action: 'record', path: closeValidationPath(scope), ...summary, changedFileCount: Object.keys(files).length });
+  setCliMachineResult(outcome, { outcome, action: 'record', path: closeValidationPath(scope), proof: 'reported', ...summary, changedFileCount: Object.keys(files).length });
   console.log(`Close validation ${args.dryRun ? 'preview' : 'recorded'} for ${scope} sprint ${active.n}: worktree ${record.worktreeDigest.slice(0, 12)}.`);
   if (args.dryRun) console.log('Dry run complete. No files changed.');
 }

@@ -4,6 +4,7 @@ import { formatScopeAuthor } from '../core/actor';
 import { resolveScope as resolveKyroScope } from '../core/scope-resolution';
 import { unregisteredScopeFolders } from '../core/scopes';
 import { deriveActiveSprintStatus, deriveLiveWorkHandoff, derivePhaseStatus, deriveScopeStatus, executionByTaskId, isTaskVerifiedComplete, taskExecutionInfo } from '../core/status';
+import { describeProof, evidenceProof } from '../core/evidence-proof';
 import { hasStaleReview } from '../core/review-material';
 import { describeQaState, inspectSprintQa } from '../core/qa-state';
 import { KyroCoreError } from '../core/errors';
@@ -11,7 +12,7 @@ import { flag, option, parseFlags, takeNonEmptyUnlessDashed, type FlagSpec } fro
 import { deriveScopeVerificationState } from '../remediation/plan';
 import { detectProjectStateBootstrapNeed, readProjectState } from '../state';
 import { ADR_STATUS } from '../types';
-import type { ActiveSprint, AdrRecord, AdrStatus, Debt, HandoffBlocker, QaEvaluation, ScopeAuthor, ScopeRetirement, ScopeVerification, SprintFile, Task, TaskExecutionInfo, TaskStatus } from '../types';
+import type { EvidenceProof, ActiveSprint, AdrRecord, AdrStatus, Debt, HandoffBlocker, QaEvaluation, ScopeAuthor, ScopeRetirement, ScopeVerification, SprintFile, Task, TaskExecutionInfo, TaskStatus } from '../types';
 
 const STATUS_MODE = {
   BRIEF: 'brief',
@@ -92,6 +93,8 @@ interface BriefStatusReport {
   qa: QaEvaluation | null;
   openDebtCount: number;
   pendingReviewCount: number;
+  /** Proof behind each task's evidence: executed by Kyro, or only reported. */
+  evidence: EvidenceProof[];
   /** Present when project layers/monolito are missing or disk scopes are unregistered (D7a). */
   bootstrapRemedy: string | null;
   /** Named scope verification state (T2.1/ADR-0002), or null when no close checkpoint exists to derive from. */
@@ -262,6 +265,7 @@ function buildBriefStatusReport(scope: string, sprint: SprintFile): BriefStatusR
     qa,
     openDebtCount: countOpenDebt(sprint.debt),
     pendingReviewCount: reviewDebt.length,
+    evidence: collectSprintTasks(activeSprint).map(evidenceProof).filter((proof): proof is EvidenceProof => proof !== null),
     bootstrapRemedy: resolveBootstrapRemedy(),
     verification: deriveScopeVerificationState(scope),
   };
@@ -414,6 +418,7 @@ function printBriefStatus(report: BriefStatusReport): void {
   console.log(`Open debt: ${report.openDebtCount}`);
   if (report.completion?.debtAcceptance) console.log(`Accepted pending debt at completion: ${report.completion.debtAcceptance.items.map((item) => item.id).join(', ') || 'none'} — ${report.completion.debtAcceptance.reason}`);
   console.log(`Pending review: ${report.pendingReviewCount}`);
+  if (report.evidence.length) console.log(`Evidence: ${report.evidence.map(describeProof).join(', ')}`);
   if (report.execution.readyTaskIds.length) console.log(`Ready tasks: ${report.execution.readyTaskIds.join(', ')}`);
   if (report.execution.blockedTasks.length) console.log(`Blocked tasks: ${report.execution.blockedTasks.map((item) => `${item.taskId}${item.blockedByTaskIds.length ? ` ← ${item.blockedByTaskIds.join(', ')}` : ''}`).join(' | ')}`);
   if (report.verification) console.log(`Verification: ${report.verification.state} — ${report.verification.detail}`);

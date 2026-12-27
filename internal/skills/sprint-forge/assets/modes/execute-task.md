@@ -11,7 +11,9 @@ Execute the active sprint task, recording evidence through the Kyro CLI.
 
 For a `remedyCommand` blocker, load `../helpers/live-work.md`, follow it, then resume from its refreshed pack.
 
-1. Understand the task from its fields. Make the smallest coherent change.
+**Pack has a `verify` recipe:** after step 1, `{{KYRO_CLI}} verify <task-id> --kyro-scope {scope}` replaces hand-run checks and `record-evidence`; then `review`. On `CHECKS_NOT_TRUSTED`, relay its commands and approval step to the user; never approve, set `KYRO_TRUST_CHECKS_DIGEST` or fake a terminal.
+
+1. Understand the task. Make the smallest coherent change.
 2. **Run ONLY focused test files for the code you changed (e.g. the pack's `validation.policy` / `validation.task`) — NEVER run the full test suite per task**; reserve it for sprint close. Meet `acceptance_criteria` and check `validation.uncoveredFiles`. Load `../protocols/validation.md` before broadening or skipping a criterion's check. Cap searches (`-l`, `-m N`, `| head`, or a path). After three failed correction rounds, mark `blocked` with evidence.
 3. Before recording `done`, verify touched error codes, exit codes, and status/field names match existing codebase conventions, and sync user-facing docs (`README.md`, `docs/`, help text) when behavior changed. Then record evidence via CLI — never hand-edit `sprint.json`:
    `{{KYRO_CLI}} record-evidence <task-id> --kyro-scope {scope} --summary "..." --validation "<check>" [--validation ...] [--file <path> ...] [--notes "..."] [--status blocked] [--disposition deferred|superseded|cancelled --reason "..." [--target debt:<id>|task:<id>|sprint:<n>]]`
@@ -34,17 +36,14 @@ For a `remedyCommand` blocker, load `../helpers/live-work.md`, follow it, then r
 - Evidence is written only by `record-evidence`; create no other evidence files.
 - Unknown `record-evidence` command → runtime too old: ABORT (Startup handshake). Never hand-write evidence.
 - Do not write `task.verdict` as the maker — tool-owned by `{{KYRO_CLI}} review`.
-- Do not invent project patterns without justification.
+- Do not invent project patterns.
 - Active definition correction: load `../helpers/live-work.md`, then `../helpers/active-plan-update.md`; use `plan --update-active`.
 - Implementation-only correction: fail review, then re-execute, record evidence, and review the same task.
 
 ## Telling the user how to continue
 
-**There is no CLI verb that executes a task.** Execution is yours; the CLI only records the result
-(`record-evidence`) and the verdict (`review`).
-There is no `execute` verb and no `execute_task` verb — `execute_task` is a `handoff.nextAction`
-value, not a command. Agents have shipped both in closing summaries; each exits `UNKNOWN_COMMAND`
-and sends the user down a dead end.
+No CLI verb implements a task: there is no `execute` or `execute_task` verb (`execute_task` is a
+`handoff.nextAction` value). Either exits `UNKNOWN_COMMAND`.
 
 When you finish, hand back one of these and nothing else:
 
@@ -52,5 +51,4 @@ When you finish, hand back one of these and nothing else:
 - Sprint tasks finished → “Run `/kyro:forge` to choose `kyro qa` or close Sprint `<n>`.”
 - Want the state → “Run `/kyro:status`.”
 
-Never compose a `{{KYRO_CLI}}` line for the user unless you have run that exact verb yourself in this
-session and it succeeded.
+Apart from check approval, give the user only `{{KYRO_CLI}}` verbs you ran successfully.

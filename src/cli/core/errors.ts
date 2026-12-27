@@ -65,6 +65,11 @@ export type KyroErrorCode =
   | 'GIT_UNAVAILABLE'
   /** A defined, parseable operation this runtime can prepare or preview but deliberately not apply. */
   | 'UNSUPPORTED_OPERATION'
+  /** Declared checks are not approved on this machine for their current content. Nothing ran. */
+  | 'CHECKS_NOT_TRUSTED'
+  /** A check exited non-zero, was signaled, or could not start. */
+  | 'CHECK_FAILED'
+  | 'CHECK_TIMEOUT'
   | 'INTERNAL';
 
 export class KyroCoreError extends Error {

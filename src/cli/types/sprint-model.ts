@@ -1,3 +1,4 @@
+import type { CheckRun, TaskCheck } from './checks';
 import type {
   TaskDispositionTargetKind,
   TaskDispositionKind,
@@ -204,6 +205,8 @@ export interface TaskEvidence {
   notes?: string;
   by: string;
   recordedAt: string;
+  /** Receipts of checks Kyro executed. Absent evidence is `reported`. */
+  runs?: CheckRun[];
 }
 
 export interface TaskVerdictFinding {
@@ -262,6 +265,8 @@ export interface Task {
   acceptance_criteria: string[];
   depends_on: string[];
   scenario_refs?: string[];
+  /** Declared checks `kyro verify` runs for this task; absent means the validation.json task tier. */
+  checks?: TaskCheck[];
   status: TaskStatus;
   evidence: TaskEvidence | null;
   verdict: TaskVerdict | null;

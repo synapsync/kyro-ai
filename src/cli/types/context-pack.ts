@@ -1,3 +1,4 @@
+import type { EvidenceProof, EvidenceProofKind } from './checks';
 import type { AdrStatus } from './vocabularies';
 import type {
   AdrLinks,
@@ -68,7 +69,8 @@ export interface ValidationTaskRule {
 
 /** Optional project-owned validation map (`.agents/kyro/validation.json`). */
 export interface ValidationMap {
-  validationVersion: 1;
+  /** 2: the commands shown here are rendered from the declared checks (see types/checks). */
+  validationVersion: 1 | 2;
   task: ValidationTaskRule[];
   fallback: string[];
   /** Required at every sprint close, respected verbatim. */
@@ -126,6 +128,8 @@ export interface CloseValidationStampView {
   note: string | null;
   changedFilesSinceStamp: string[];
   reason: string | null;
+  /** `executed` only for a stamp written by `kyro verify --final`; absent without a readable stamp. */
+  proof?: EvidenceProofKind;
 }
 
 /**
@@ -149,6 +153,8 @@ export interface ContextPackValidation {
 }
 
 export interface ContextPackOutput {
+  /** Present when a listed task has evidence: executed by Kyro, or only reported. */
+  evidence?: EvidenceProof[];
   schemaVersion: 4;
   packMode: ContextPackMode;
   verbosity: PackVerbosity;

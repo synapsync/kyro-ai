@@ -578,6 +578,20 @@ Read commands route a closable sprint to `close_sprint` only on a fresh passing 
 
 Runtimes older than 7.1.0 ignore `activeSprint.qa` and can close past a failing verdict. Teams sharing scopes should set `team.minPackageVersion` to `7.1.0`; `record-qa` prints this advisory until they do. There is no MCP tool for recording in this release.
 
+## Executed checks (`kyro verify`)
+
+```bash
+kyro verify <task> [--kyro-scope <scope>] [--summary <text>] [--file <path> ...] [--notes <text>] [--by <actor>] [--dry-run] [--json]
+kyro verify --final [--kyro-scope <scope>] [--dry-run] [--json]
+kyro verify --init [--dry-run] [--json]
+kyro verify --trust
+```
+
+Requires a `validationVersion: 2` map. Format, trust, receipts and limits:
+[validation-tiers.md](validation-tiers.md#executed-checks-validationversion-2-kyro-verify). Errors:
+`CHECKS_NOT_TRUSTED`, `CHECK_FAILED`, `CHECK_TIMEOUT`, `GIT_UNAVAILABLE` (`--final` needs a tree it can
+verify). Allowing `kyro verify` in a host's permission rules equals allowing the project's test runner.
+
 ## Close-validation stamp (`kyro close-validation`)
 
 ```text

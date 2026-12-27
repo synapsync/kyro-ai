@@ -7,7 +7,7 @@ The active sprint has completed task-level maker/checker review. Until a QA verd
 ## Inputs
 
 1. Read `.agents/kyro/scopes/{scope}/sprint.json` only after routing here. Confirm every phase and emergent task is either `done` with a passing task verdict, or carries a disposition.
-2. Load `../protocols/close-validation.md` and run close validation (reconcile with git, then `validation.sprint`); skip it when `context-pack` `validation.closeStamp.status` is `"valid"`, and on a re-QA return use the delta rule below. After it passes, and before offering QA or close, record the stamp: `{{KYRO_CLI}} close-validation --kyro-scope {scope} --record --command "<cmd>" [--command "<cmd>" ...] [--status ran|reused|deferred]` (`--status` is the integration status; `not_configured` and `pending` are also accepted). Run `{{KYRO_CLI}} analyze --kyro-scope {scope}`. Do not offer close while CRITICAL or HIGH findings remain.
+2. Load `../protocols/close-validation.md` and run close validation (reconcile with git, then `validation.sprint`); skip it when `context-pack` `validation.closeStamp.status` is `"valid"`, and on a re-QA return use the delta rule below. Before offering QA or close, stamp it (`verify --final` already does): `{{KYRO_CLI}} close-validation --kyro-scope {scope} --record --command "<cmd>" [--command "<cmd>" ...] [--status ran|reused|deferred]` (`--status` is the integration status; `not_configured` and `pending` are also accepted). Run `{{KYRO_CLI}} analyze --kyro-scope {scope}`. Do not offer close while CRITICAL or HIGH findings remain.
 3. Read the persisted QA state from `context-pack` `qa` (`status`, `auditTarget`). It survives sessions; never infer it from chat or notes.
 
 ## Route by `qa.status`
@@ -68,6 +68,5 @@ When routing returns to `qa_or_close` with `qa.status` `changes_required`, `reje
 
 - QA remains optional until a verdict is recorded.
 - A recorded failing verdict requires re-QA before close, in this or any later session.
-- `kyro qa` remains read-only and outside task verdict storage.
 - All task, evidence, verdict, debt, QA, and close writes remain owned by `{{KYRO_CLI}}` verbs.
 - Never hand-edit `sprint.json`.

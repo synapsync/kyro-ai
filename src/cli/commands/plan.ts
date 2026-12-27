@@ -15,7 +15,8 @@ import { collectPlanValidationWarnings, resolveValidation } from '../core/valida
 import { deriveActiveSprintStatus, derivePhaseStatus, executionByTaskId, nextExecutableTaskId } from '../core/status';
 import { emitToolCommandRun } from '../core/trace';
 import { readProjectState, updateProjectStateLayers } from '../state';
-import type { ActiveSprint, KyroProjectState, NextAction, OperationPlan, Phase, Roadmap, ScopeAuthor, Spec, SpecRequirement, SpecScenario, SprintFile, Task } from '../types';
+import { parseLeanTaskChecks } from '../core/task-checks';
+import type { ActiveSprint, KyroProjectState, NextAction, OperationPlan, Phase, Roadmap, ScopeAuthor, Spec, SpecRequirement, SpecScenario, SprintFile, Task, TaskCheck } from '../types';
 import type { ValidationIssue } from '../artifacts/schema';
 import { applyActivePlan, parseActivePlanInput, prepareActivePlan } from '../core/active-plan';
 import type { ActivePlanChange, ActivePlanPreview } from '../core/active-plan';
@@ -64,6 +65,7 @@ interface LeanSprintTaskInput {
   acceptance_criteria: string[];
   depends_on: string[];
   scenario_refs: string[];
+  checks?: TaskCheck[];
 }
 
 interface LeanSprintPhaseInput {
@@ -476,6 +478,7 @@ function buildPlanSprintPlan(scope: string, current: SprintFile, input: LeanSpri
       acceptance_criteria: taskInput.acceptance_criteria,
       depends_on: taskInput.depends_on,
       scenario_refs: taskInput.scenario_refs,
+      ...(taskInput.checks ? { checks: taskInput.checks } : {}),
       status: 'pending',
       evidence: null,
       verdict: null,
@@ -816,7 +819,7 @@ function parseLeanSprintTask(value: unknown, phaseIndex: number, taskIndex: numb
   const record = requireRecord(
     value,
     prefix,
-    `${prefix} must be an object { id, title, description, files_to_touch, context, acceptance_criteria, depends_on?, scenario_refs? }.`,
+    `${prefix} must be an object { id, title, description, files_to_touch, context, acceptance_criteria, depends_on?, scenario_refs?, checks? }.`,
   );
   const id = requireNonEmptyString(record.id, `${prefix}.id`);
   const title = requireNonEmptyString(record.title, `${prefix}.title`);
@@ -826,7 +829,8 @@ function parseLeanSprintTask(value: unknown, phaseIndex: number, taskIndex: numb
   const acceptance_criteria = requireNonEmptyStringArray(record.acceptance_criteria, `${prefix}.acceptance_criteria`);
   const depends_on = parseOptionalStringArray(record.depends_on, `${prefix}.depends_on`);
   const scenario_refs = parseOptionalStringArray(record.scenario_refs, `${prefix}.scenario_refs`);
-  return { id, title, description, context, files_to_touch, acceptance_criteria, depends_on, scenario_refs };
+  const checks = parseLeanTaskChecks(record.checks, `${prefix}.checks`, acceptance_criteria.length);
+  return { id, title, description, context, files_to_touch, acceptance_criteria, depends_on, scenario_refs, ...(checks ? { checks } : {}) };
 }
 
 function parseLeanSprintScenarios(value: unknown, current: SprintFile): SpecScenario[] {

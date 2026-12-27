@@ -10,6 +10,7 @@ export type { KyroManifest, CliOptions, ContextPackMode, PackVerbosity, BudgetCl
 export type { GuardedOperation, GuardLevel, GuardDecisionKind, EnforcementTier, PolicyOperationRule, PolicyDefinition, MakerCheckerPolicy, PolicyIssue, GuardContext, GuardDecision, TraceEventType, TraceEventBase, TraceEvent, AnalysisSeverity, AnalysisFinding, CheckResult } from './types/guard-trace';
 export type { ContextPackConvention, ContextPackAdr, NextTaskReview, ContextPackCliRecipe, ContextPackReopen, ContextPackExecutionSummary, ValidationTaskRule, ValidationMap, SprintValidationFileSource, SprintValidationFile, SprintValidation, IntegrationValidationStatus, CloseValidationStampView, ContextPackValidation, ContextPackOutput } from './types/context-pack';
 export { INTEGRATION_VALIDATION_STATUSES } from './types/context-pack';
+export type { CheckDefinition, CheckTaskRule, CheckMap, LoadedChecks, TaskCheck, CheckRun, CloseVerification, EvidenceProofKind, EvidenceProof } from './types/checks';
 
 
 /**

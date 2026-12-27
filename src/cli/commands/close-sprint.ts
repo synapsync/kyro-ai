@@ -34,11 +34,11 @@ import {
   readSprintCloseCheckpoint,
   type SprintCloseTransaction,
 } from '../checkpoints/sprint-close';
-import type { ActiveSprint, OperationPlan, SprintCloseCheckpointV1, SprintCloseInputs, SprintFile, SprintGitEnd, Task } from '../types';
+import type { ActiveSprint, CloseVerification, OperationPlan, SprintCloseCheckpointV1, SprintCloseInputs, SprintFile, SprintGitEnd, Task } from '../types';
 import { SPRINT_CLOSE_OUTCOME } from '../types';
 import { captureSprintGitEnd, describeMissingGitCapture } from '../core/git-capture';
 import { captureContentTreeDigest, evaluateSprintQa } from '../core/qa-state';
-import { discardCloseValidationStamp, inspectCloseValidationStamp } from '../core/close-validation';
+import { discardCloseValidationStamp, inspectCloseValidationStamp, readExecutedVerification } from '../core/close-validation';
 import { assertSafeManagedPath, assertSafePathSegment, withStateWriterLock } from '../pipeline/state-writer-lock';
 
 /**
@@ -380,15 +380,17 @@ export function buildClosePlan(
     return closePlanResult(sprint, transactionFromExisting(checkpointPath, existingCheckpoint));
   }
 
+  let verification: CloseVerification | null = null;
   // Only a new non-abandoned close is gated: a retry replays inputs already frozen in its checkpoint.
   if (!ABANDONED_CLOSE_OUTCOMES.has(args.outcome)) {
     assertQaAllowsClose(scope, sprint);
     assertCloseValidationNotStale(scope, active);
+    verification = readExecutedVerification(scope, active);
   }
 
   // End of the sprint's git range: read HEAD before any close write and freeze it in the
   // checkpoint inputs. Retries reuse the frozen value (retryCloseInputs) and never re-read HEAD.
-  const closeInputs = buildCloseInputs(active, args, captureSprintGitEnd());
+  const closeInputs = buildCloseInputs(active, args, captureSprintGitEnd(), verification);
 
   const state = readProjectState();
   const projectScopeBefore = state?.scopes.find((entry) => entry.id === scope);
@@ -451,10 +453,13 @@ function assertQaAllowsClose(scope: string, sprint: SprintFile): void {
 function assertCloseValidationNotStale(scope: string, active: ActiveSprint): void {
   const stamp = inspectCloseValidationStamp(scope, active);
   if (stamp.status !== 'stale') return;
+  const refresh = stamp.proof === 'executed'
+    ? `kyro verify --final --kyro-scope ${scope}`
+    : `kyro close-validation --kyro-scope ${scope} --record --command "<cmd>"`;
   throw new KyroCoreError(
     'STALE_CLOSE_VALIDATION',
     `Cannot close ${scope}: files outside .agents/kyro/ changed after close validation was recorded (${stamp.changedFilesSinceStamp.join(', ') || stamp.reason || 'worktree diverged'}).`,
-    `Re-run focused/close validation for the changed files, then update the stamp with: kyro close-validation --kyro-scope ${scope} --record --command "<cmd>"`,
+    `Re-run focused/close validation for the changed files, then update the stamp with: ${refresh}`,
   );
 }
 
@@ -664,10 +669,11 @@ function retryCloseInputs(checkpoint: SprintCloseCheckpointV1, args: CloseSprint
     learnings: [...args.learnings],
     // Frozen at the first attempt; a retry must not re-read HEAD.
     ...(checkpoint.close.git ? { git: checkpoint.close.git } : {}),
+    ...(checkpoint.close.verification ? { verification: checkpoint.close.verification } : {}),
   };
 }
 
-function buildCloseInputs(active: ActiveSprint, args: CloseSprintArgs, git: SprintGitEnd | null): SprintCloseInputs {
+function buildCloseInputs(active: ActiveSprint, args: CloseSprintArgs, git: SprintGitEnd | null, verification: CloseVerification | null): SprintCloseInputs {
   return {
     outcome: resolveCloseOutcome(active, args),
     note: args.note,
@@ -675,6 +681,7 @@ function buildCloseInputs(active: ActiveSprint, args: CloseSprintArgs, git: Spri
     recommendations: [...args.recommendations],
     learnings: [...args.learnings],
     ...(git ? { git } : {}),
+    ...(verification ? { verification } : {}),
   };
 }
 
