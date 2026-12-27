@@ -31,7 +31,7 @@ export function checkDeclaredChecks(root, { sandbox }) {
   const area = join(root, 'declared-checks');
   const [work, seedHome, tools] = ['work', 'seed', 'tools'].map(name => join(area, name));
   const runtime = join(seedHome, 'runtime/lib/node_modules/kyro-ai');
-  for (const path of [runtime, join(seedHome, 'runtime/bin'), join(tools, 'bin')]) mkdirSync(path, { recursive: true });
+  for (const path of [runtime, join(seedHome, 'runtime/bin'), join(seedHome, '.claude'), join(tools, 'bin')]) mkdirSync(path, { recursive: true });
   for (const path of ['package.json', 'config.json', 'WORKFLOW.yaml', 'dist', 'commands', 'agents', 'internal']) {
     cpSync(join(repoRoot, path), join(runtime, path), { recursive: true });
   }
