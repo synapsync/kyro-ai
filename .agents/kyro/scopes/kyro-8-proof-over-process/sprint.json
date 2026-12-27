@@ -374,13 +374,13 @@
     "slug": "process-by-size",
     "title": "Process by size",
     "objective": "A small change costs at most three kyro calls and keeps the same guarantees; Forge proposes the level and the user decides.",
-    "status": "planned",
+    "status": "complete",
     "phases": [
       {
         "id": "P1",
         "title": "Levels",
         "objective": "Add quick, make standard light and keep roadmap for multi-sprint work.",
-        "status": "pending",
+        "status": "done",
         "tasks": [
           {
             "id": "T4.1",
@@ -412,9 +412,39 @@
               "S16",
               "S17"
             ],
-            "status": "pending",
-            "evidence": null,
-            "verdict": null
+            "status": "done",
+            "evidence": {
+              "summary": "kyro quick start and finish: 2 calls when executed checks cover every criterion, 3 with a review or waiver; criteria stay owed when a task is disposed or edited.",
+              "validation": [
+                "node scripts/check-levels.mjs: exit 0",
+                "npm run check: 84 of 84 steps passed (maker's run on the final source; one test-only change after it, check:levels rerun: exit 0)"
+              ],
+              "files_changed": [
+                "src/cli/commands/quick.ts",
+                "src/cli/commands/quick-finish.ts",
+                "src/cli/core/process.ts",
+                "src/cli/core/close-gate.ts",
+                "scripts/check-levels.mjs"
+              ],
+              "by": "claude-sonnet-5-6 (maker)",
+              "recordedAt": "2026-12-27T07:42:57.321Z"
+            },
+            "verdict": {
+              "result": "pass",
+              "checked_criteria": [
+                "A quick change uses at most 3 kyro calls from request to completed scope, counted by a scripted replay",
+                "quick finish refuses while a criterion has no executed coverage and names it; a final review or a recorded human waiver unblocks it",
+                "A failing check, a code change after the checks, or an untrusted definition never closes the change",
+                "An interrupted finish resumes with the same command and never duplicates or loses records",
+                "A completed quick scope passes doctor --artifacts and its checkpoint verifies like any other",
+                "node scripts/check-levels.mjs, npm run check:process-v2 and npm run check:lossless-checkpoints pass"
+              ],
+              "findings": [],
+              "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the bypasses",
+              "reviewedAt": "2026-12-27T07:42:57.537Z",
+              "requestDigest": "71a7f644d9f6afcda71655f11b9f3e32edd1697362c54973d2bb50588388912d",
+              "reviewedMaterialDigest": "6f7ee12df73612a3aa8c91ad85d924b7ca08951aed2ca1264998b18da9fad7f7"
+            }
           },
           {
             "id": "T4.2",
@@ -447,9 +477,38 @@
               "S18",
               "S19"
             ],
-            "status": "pending",
-            "evidence": null,
-            "verdict": null
+            "status": "done",
+            "evidence": {
+              "summary": "Forge proposes the level; a standard scope is created and planned in one call (11 calls for 4 tasks); quick grows into standard and then needs the final review.",
+              "validation": [
+                "node scripts/check-levels.mjs: exit 0",
+                "npm run check: 84 of 84 steps passed (maker's run on the final source; one test-only change after it, check:levels rerun: exit 0)"
+              ],
+              "files_changed": [
+                "commands/forge.md",
+                "internal/skills/sprint-forge/assets/modes/quick.md",
+                "internal/skills/sprint-forge/assets/modes/standard.md"
+              ],
+              "notes": "Whether a live agent follows the level rules is not verified; sprint 6 measures it.",
+              "by": "claude-sonnet-5-6 (maker)",
+              "recordedAt": "2026-12-27T07:42:57.432Z"
+            },
+            "verdict": {
+              "result": "pass",
+              "checked_criteria": [
+                "Forge states the proposed level and one reason, and follows the level the user chooses",
+                "A standard scope needs no roadmap input: planning and starting it takes one plan call",
+                "A scripted 4-task standard sprint uses at most 12 kyro calls, including the creation of its scope",
+                "A quick change can grow into standard and keeps its task, criteria and valid evidence; the final review then becomes required",
+                "For a trivial edit the prompt tells the agent to work without Kyro",
+                "The quick prompt path is smaller than the standard one, with its own ceiling in doctor --tokens, and node scripts/check-levels.mjs passes"
+              ],
+              "findings": [],
+              "by": "claude-sonnet-5-6 (independent review); claude-opus-5-6 replayed the bypasses",
+              "reviewedAt": "2026-12-27T07:42:57.771Z",
+              "requestDigest": "96eaf603bc334684fd4702e68be20e4f5da019269719e1d195b415ff59d3a51f",
+              "reviewedMaterialDigest": "79b0dc9dc11995f7c577eefb0bac69bd04b6bb873d8168c747a048bbf5345013"
+            }
           }
         ]
       }
@@ -486,11 +545,11 @@
     }
   ],
   "handoff": {
-    "nextAction": "execute_task",
-    "nextTaskId": "T4.1",
+    "nextAction": "qa_or_close",
+    "nextTaskId": null,
     "blockers": [],
-    "note": "Sprint 4 planned; ready to execute.",
-    "lastUpdated": "2026-12-27"
+    "note": "Task T4.2 passed checker review.",
+    "lastUpdated": "2026-12-27T07:42:57.771Z"
   },
   "author": {
     "name": "Roimer Peraza",
