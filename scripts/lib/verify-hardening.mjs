@@ -259,7 +259,7 @@ if (ptyAvailable) await check('--trust --json refuses even on a terminal', async
 await check('the documented v2 map and task checks pass the real validators', () => {
   const doc = readFileSync(join(repoRoot, 'docs/validation-tiers.md'), 'utf-8');
   const section = doc.slice(doc.indexOf('## Executed checks'));
-  const [map, task] = [...section.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => match[1]);
+  const [map, task] = [...section.matchAll(/```json\r?\n([\s\S]*?)```/g)].map((match) => match[1]);
   same(validateCheckMap(JSON.parse(map)), [], 'map example');
   const checks = JSON.parse(`{${task}}`).checks;
   same(parseLeanTaskChecks(checks, 'checks', 2), checks, 'task example');
