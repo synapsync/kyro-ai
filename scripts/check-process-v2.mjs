@@ -66,7 +66,7 @@ await check('plan marks a new sprint as process 2 and accepts only risk "high"',
 });
 
 await check('a process this runtime does not know fails closed on every read and write', () => {
-  for (const marker of [{ version: 3, level: 'standard' }, { version: 2, level: 'quick' }, { version: '2', level: 'standard' }, null, 2]) {
+  for (const marker of [{ version: 3, level: 'standard' }, { version: 2, level: 'roadmap' }, { version: '2', level: 'standard' }, null, 2]) {
     const s = scope({ planned: [planTask('T1')] });
     s.evidence('T1');
     s.edit((value) => { value.activeSprint.process = marker; });

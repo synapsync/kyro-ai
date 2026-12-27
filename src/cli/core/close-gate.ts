@@ -1,11 +1,16 @@
+import { prepareCheck } from './check-runner';
+import { isTrusted } from './check-trust';
 import { inspectCloseValidationStamp, readExecutedVerification } from './close-validation';
 import { KyroCoreError, oneLine } from './errors';
+import { findReusableRun } from './evidence-proof';
+import { isQuick, reviewerStillNeeded, type ProofFacts } from './process';
 import { captureContentTreeDigest } from './qa-state';
+import { loadChecks } from './validation-checks';
 import { collectSprintTasks } from './status';
 import { assertSeparateReviewer, finalReviewCriteria } from './final-review';
 import { guardedOperationLevel, makerCheckerPolicy } from './policy';
 import { loadValidationMap } from './validation';
-import type { ActiveSprint, CloseReportedVerification, SprintCloseInputs } from '../types';
+import type { ActiveSprint, CloseReportedVerification, LoadedChecks, SprintCloseInputs } from '../types';
 
 /**
  * What a process-2 sprint needs to close (not asked of `abandoned`): a fresh final verification and a
@@ -36,6 +41,26 @@ export function assertFinalVerification(scope: string, active: ActiveSprint): Cl
   return { recordedAt: stamp.recordedAt!, commands: stamp.commands, ...(treeless ? { tree: 'unverifiable' as const, ...(stamp.proof === 'executed' ? { executed: true as const } : {}) } : {}) };
 }
 
+/** Observes what the reviewer-skipping rule judges. Untrusted or unreadable definitions prove nothing. */
+export function proofFacts(): ProofFacts {
+  let loaded: LoadedChecks | null = null;
+  try {
+    const current = loadChecks();
+    if (isTrusted(current)) loaded = current;
+  } catch { /* No checks: nothing is proven. */ }
+  const tree = captureContentTreeDigest();
+  return {
+    tree,
+    separateCheckerRequired: makerCheckerPolicy().requireSeparateChecker,
+    proves: (entry, runs) => {
+      const check = loaded?.map.checks.find((candidate) => candidate.id === entry.check);
+      if (!check) return false;
+      try { return findReusableRun(runs, prepareCheck(check, entry.files ?? []), tree) !== null; }
+      catch { return false; }
+    },
+  };
+}
+
 /** Refuses when neither a review answering every criterion nor a waiver is recorded. */
 export function assertFinalReview(scope: string, active: ActiveSprint): void {
   // Every task disposed: there is nothing to judge.
@@ -46,6 +71,11 @@ export function assertFinalReview(scope: string, active: ActiveSprint): void {
   };
   const record = active.qa;
   const criteria = finalReviewCriteria(active);
+  if (!record && isQuick(active)) {
+    const why = reviewerStillNeeded(active, proofFacts());
+    if (why.length === 0) return;
+    refuse(why.join('; '));
+  }
   if (!record) refuse(`the final review is missing; unanswered criteria: ${criteria.map((item) => item.id).join(', ')}`);
   if (record!.treeDigest === null && captureContentTreeDigest() !== null) refuse('the recorded review was made without a verifiable code tree; record it again');
   if (record!.verdict === 'waived') {
@@ -69,7 +99,9 @@ export function describeCloseProof(active: ActiveSprint, close: SprintCloseInput
   const record = active.qa;
   const unverifiable = record?.treeDigest === null ? ' — code tree unverifiable' : '';
   const review = !record
-    ? (collectSprintTasks(active).every((task) => task.disposition) ? 'none needed: every task was disposed, so there was nothing to judge' : 'none recorded')
+    ? (collectSprintTasks(active).every((task) => task.disposition) ? 'none needed: every task was disposed, so there was nothing to judge'
+      // The gate let a quick close through without a record only on full executed coverage.
+      : isQuick(active) && close.outcome !== 'abandoned' && close.outcome !== 'aborted' ? 'not reviewed: executed checks covered every criterion and nobody reviewed it' : 'none recorded')
     : record.verdict === 'waived' ? `WAIVED, not reviewed — by ${oneLine(record.by)} on ${record.recordedAt}: ${oneLine(record.note ?? '')}`
       : `${record.verdict}${record.reviewer ? ` (${record.reviewer} review)` : ''} by ${oneLine(record.by)} on ${record.recordedAt}`;
   return { verification, review: record ? `${review}${unverifiable}` : review };

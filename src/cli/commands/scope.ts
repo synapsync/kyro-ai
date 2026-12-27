@@ -445,15 +445,20 @@ function runScopeComplete(args: ScopeCompleteArgs): void {
     console.log('Dry run complete. No files changed.');
     return;
   }
-  const guard = evaluateGuard('scope_complete', { surface: 'cli', scope: args.scope, confirmed: args.yes });
+  const result = completeScope(request, args.yes);
+  console.log(`\nScope "${args.scope}" completed. nextAction=done; resumed=${result.resumed}; retirement metadata untouched.`);
+}
+
+/** The one confirmed completion path: policy guard, trace, locked transaction. */
+export function completeScope(request: ScopeCompletionRequest, confirmed: boolean): ReturnType<typeof applyScopeCompletion> {
+  const guard = evaluateGuard('scope_complete', { surface: 'cli', scope: request.scope, confirmed });
   if (guard.kind !== 'allow') {
-    emitBlockedReason(args.scope, guard.message, guard.code);
+    emitBlockedReason(request.scope, guard.message, guard.code);
     throw new KyroCoreError(guard.code ?? 'CONFIRMATION_REQUIRED', guard.message, guard.remedy);
   }
-  emitGateApproved(args.scope, 'scope_complete');
-  emitToolCommandRun(args.scope, 'cli', 'scope complete', {});
-  const result = applyScopeCompletion(request, assertScopeHealthyForCompletion);
-  console.log(`\nScope "${args.scope}" completed. nextAction=done; resumed=${result.resumed}; retirement metadata untouched.`);
+  emitGateApproved(request.scope, 'scope_complete');
+  emitToolCommandRun(request.scope, 'cli', 'scope complete', {});
+  return applyScopeCompletion(request, assertScopeHealthyForCompletion);
 }
 
 function printCompletionPlan(preparation: ScopeCompletionPreparation): void {

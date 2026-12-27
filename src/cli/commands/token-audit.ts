@@ -57,6 +57,10 @@ const TOKEN_BUDGET = {
   runtimeForgeReviewTokens: 5230,
   // One mode covers execute, the final review and close for a process-2 sprint.
   runtimeForgeProcess2Tokens: 5200,
+  // Process by size: quick loads the router and one short mode, nothing else. Its ceiling stays far
+  // below the standard one so that the small path cannot quietly grow into the large one.
+  runtimeForgeQuickTokens: 1190,
+  runtimeForgeStandardTokens: 4220,
   runtimeForgePlanTokens: 5650,
   runtimeForgeCloseTokens: 6180,
   runtimeForgeInitTokens: 5520,
@@ -362,6 +366,21 @@ function runtimePathDefinitions(): RuntimePathDefinition[] {
       projectedSkill: 'forge',
       files: [...commonForge, 'internal/skills/sprint-forge/assets/modes/SPRINT.md', 'internal/skills/sprint-forge/assets/modes/close-sprint.md', 'internal/skills/sprint-forge/assets/helpers/debt-tracker.md', 'internal/skills/sprint-forge/assets/helpers/learner.md'],
       forbiddenFiles: ['internal/skills/sprint-forge/assets/helpers/sprint-generator.md'],
+    },
+    {
+      name: 'runtime path: kyro-forge:quick',
+      budget: TOKEN_BUDGET.runtimeForgeQuickTokens,
+      projectedSkill: 'forge',
+      files: ['commands/forge.md', 'internal/skills/sprint-forge/assets/modes/quick.md'],
+      forbiddenFiles: ['agents/orchestrator.md', 'internal/skills/sprint-forge/SKILL.md', 'internal/skills/sprint-forge/assets/modes/process-2.md', 'internal/skills/sprint-forge/assets/modes/INIT.md'],
+    },
+    {
+      // Creating and planning a standard scope; execution to close is the process-2 path.
+      name: 'runtime path: kyro-forge:standard',
+      budget: TOKEN_BUDGET.runtimeForgeStandardTokens,
+      projectedSkill: 'forge',
+      files: [...commonForge, 'internal/skills/sprint-forge/assets/modes/standard.md'],
+      forbiddenFiles: [...commonSprintForbidden, 'internal/skills/sprint-forge/assets/modes/INIT.md'],
     },
     {
       name: 'runtime path: kyro-forge:process-2',

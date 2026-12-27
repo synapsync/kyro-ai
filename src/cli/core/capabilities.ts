@@ -24,6 +24,7 @@ export const TOOL_OWNED_VERBS = [
   'debt',
   'doctor',
   'plan',
+  'quick',
   'record-evidence',
   'record-qa',
   'repair',

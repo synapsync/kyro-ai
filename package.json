@@ -7,6 +7,7 @@
   "scripts": {
     "check:bench": "node scripts/check-bench.mjs",
     "check:process-v2": "node scripts/check-process-v2.mjs",
+    "check:levels": "node scripts/check-levels.mjs",
     "check:verify": "node scripts/check-verify.mjs",
     "check:close-policy-compatibility": "node scripts/check-close-policy-compatibility.mjs",
     "check:change-current-work": "node scripts/check-change-current-work.mjs",

@@ -235,7 +235,8 @@ function printCloseFinalization(finalization: CloseFinalization): void {
   else console.log(`Close commit ${commit.status}: ${commit.reason}${commit.manualCommand ? `\n  Commit manually: ${commit.manualCommand}` : ''}`);
 }
 
-function executeConfirmedClose(scope: string, args: CloseSprintArgs): PostCloseContext {
+/** `quiet` callers report the close themselves. */
+export function executeConfirmedClose(scope: string, args: CloseSprintArgs, quiet = false): PostCloseContext {
   const fresh = buildClosePlan(scope, args);
   const identity = fresh.transaction.checkpoint.identity;
   emitToolCommandRun(scope, 'cli', 'close-sprint', { outcome: fresh.transaction.checkpoint.close.outcome });
@@ -258,8 +259,9 @@ function executeConfirmedClose(scope: string, args: CloseSprintArgs): PostCloseC
     snapshotId: traceSnapshotId(fresh.snapshotPath),
     outcome: normalizeTraceCloseOutcome(fresh.transaction.checkpoint.close.outcome),
   });
-  console.log(`\nSprint ${identity.sprintN} closed. activeSprint cleared; ledger entry, snapshot, and checkpoint recorded.`);
+  if (!quiet) console.log(`\nSprint ${identity.sprintN} closed. activeSprint cleared; ledger entry, snapshot, and checkpoint recorded.`);
   const handoff = written.handoff;
+  if (quiet) return postCloseContext(fresh.transaction, applied.resumed, handoff.nextAction);
   console.log(`Next action: ${handoff.nextAction}.`);
   if (handoff.nextAction === 'plan_sprint') {
     console.log('');

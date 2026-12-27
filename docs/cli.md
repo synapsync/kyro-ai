@@ -9,6 +9,7 @@ kyro                    # Open the interactive TUI
 kyro install            # Publish canonical skills and reconcile detected machine adapters
 kyro doctor             # Read-only package/workspace health check
 kyro doctor --tokens    # Audit context/token budgets
+kyro quick start|finish|grow  # Small change: one call to start, one to finish
 kyro status             # Read-only brief status for the active Kyro scope
 kyro status full        # Read-only phase/task summary and review debt
 kyro status debt        # Read-only debt grouped by status and priority
@@ -547,9 +548,31 @@ again with its new digest. `abandoned` records an intentional whole-sprint disca
 such work as `shipped` or `completed`. Each cancellation, close, and irreversible retirement has its
 own human gate.
 
+## Process by size
+
+Forge states a level and one reason before new work, and follows the user's choice. A trivial edit needs no Kyro.
+
+| Level | For | Path |
+| --- | --- | --- |
+| `quick` | At most 2 files; no public contract, permissions, money or migration | `kyro quick start`, change, `kyro quick finish` |
+| `standard` | One sprint, no roadmap | One `kyro plan --from` call, then [process 2](#process-2-one-final-review) |
+| `roadmap` | Several sprints | Init, then plan each sprint |
+
+```text
+kyro quick start --objective <text> --criterion <text>... --check <id>:<criterion numbers>[@file,...]... [--file <path>...] [--kyro-scope <name>]
+kyro quick finish --kyro-scope <scope> --yes
+kyro quick grow --kyro-scope <scope>
+```
+
+A quick change is an ordinary scope with one sprint and one task (`process.level: "quick"`); check ids come from `validation.json` v2. `start` runs nothing, leaves another active scope alone and says what to approve if the checks are not trusted. `finish` runs the checks and the `close` and `integration` tiers, closes and completes the scope through the same code and policy as `close-sprint` and `scope complete`. Repeating it after an interruption resumes.
+
+The final review is skipped only when receipts executed and recorded on this machine, for the current code tree, cover every criterion through `--check` numbers. Reported evidence never counts, and neither does an unverifiable tree, a high-risk task or `requireSeparateChecker`. Otherwise `finish` names the missing criteria and prints the `record-qa` command (review or human waiver). A closed change that skipped it says that executed checks covered every criterion and nobody reviewed it. It is never called approved.
+
+`grow` turns an unclosed quick scope into standard: task, criteria and evidence stay, the final review becomes required, and there is no way back.
+
 ## Process 2: one final review
 
-`kyro plan` writes `activeSprint.process: { "version": 2, "level": "standard" }`. A sprint without it, live or archived, keeps the 7.x rules described elsewhere in this document. A runtime that does not know the recorded value refuses the sprint.
+`kyro plan` writes `activeSprint.process: { "version": 2, "level": "standard" }` (`quick start` writes `"quick"`). A sprint without it, live or archived, keeps the 7.x rules described elsewhere in this document. A runtime that does not know the recorded value refuses the sprint.
 
 **Tasks.** An ordinary task with complete evidence is **satisfied**: dependants and routing continue, but nothing calls it verified, reviewed or approved. A task planned with `"risk": "high"` (the only accepted value; `add-emergent --risk high` too) needs its own `kyro review`.
 
@@ -846,7 +869,11 @@ The default destination is `sprint.json.conventions[]` in the active (or only) s
 
 ## Tool-owned scope bootstrap and sprint planning (`kyro plan`)
 
-`kyro plan --from <file> [--kyro-scope <scope>] [--dry-run]` is tool-owned and validated, so the agent never hand-authors the full v4 `sprint.json` document. It has two modes, **auto-detected from the resolved scope's state** — not from the `--from` file's shape:
+`kyro plan --from <file> [--kyro-scope <scope>] [--dry-run]` is tool-owned and validated, so the agent never hand-authors the full v4 `sprint.json` document. It has two modes, **auto-detected from the resolved scope's state** — not from the `--from` file's shape.
+
+One exception creates a standard scope in one call: with no `sprint.json` and a file that has `phases` but no `roadmap`, pass `{ scope, title, objective, phases, definitionOfDone }` (`successCriteria`, `spec`, `scenarios` optional). Kyro derives the one-entry roadmap and writes the scope already planned. Open questions are refused.
+
+The two modes:
 
 - **Init mode** — the scope has no `sprint.json` yet. Materializes the scope's initial `sprint.json` (spec + roadmap, `activeSprint: null`) from a compact lean plan JSON file. Refuses with `SCOPE_ALREADY_INITIALIZED` if the scope already has a `sprint.json` (never overwrites). The new scope is read from that file, and local `activeScope` is set if unset. When either `git config user.name` or a schema-valid `user.email` resolves, writes optional `sprint.json.author` (`name?`, `email?`, `source: "git"`, `capturedAt`) with the available fields; drops malformed emails and omits the field when nothing usable remains. Author is best-effort only and **never blocks init**. Author is **not** accepted from the lean file.
 - **Sprint mode** — the scope's `sprint.json` exists, `activeSprint` is `null`, and `handoff.nextAction === 'plan_sprint'`. Materializes the next `activeSprint` (all tasks `pending`, `evidence: null`, `verdict: null`) from a lean sprint-plan JSON file. Writes only `sprint.json` and **preserves** any existing `author`. Refuses with `SPRINT_ALREADY_ACTIVE` if a sprint is already active, or `NOT_READY_TO_PLAN` if the handoff isn't at `plan_sprint` yet (e.g. still `clarify`).

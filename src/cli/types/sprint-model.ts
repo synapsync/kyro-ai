@@ -345,19 +345,20 @@ export interface QaEvaluation {
 /** Absent on sprints planned by 7.x, which keep 7.x rules. */
 export interface SprintProcess {
   version: 2;
-  level: 'standard';
+  /** `quick`: one task, and no reviewer when executed checks cover every criterion. */
+  level: 'standard' | 'quick';
 }
 
 // The marker lives beside its type: the schema reads it and must stay free of Node builtins.
 export const PROCESS_VERSION = 2;
-export const PROCESS_LEVELS = ['standard'] as const;
+export const PROCESS_LEVELS = ['standard', 'quick'] as const;
 
 export type ProcessKind = 'legacy' | 'v2' | 'unknown';
 type Sprint = { process?: SprintProcess } | null | undefined;
 
-/** The marker `kyro plan` writes on every new sprint. */
-export function newSprintProcess(): SprintProcess {
-  return { version: PROCESS_VERSION, level: 'standard' };
+/** The marker written on every new sprint. */
+export function newSprintProcess(level: SprintProcess['level'] = 'standard'): SprintProcess {
+  return { version: PROCESS_VERSION, level };
 }
 
 /** Why a stored `activeSprint.process` cannot be honoured, or null when absent or supported. */

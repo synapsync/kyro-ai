@@ -49,7 +49,7 @@ The agent never edits `sprint.json` directly. Each verb is revision-bound, so a 
 
 ## The workflow
 
-Forge goes from a scope to a sprint, its tasks and their reviews, then to QA or close and a checkpoint. State lives in `.agents/kyro/scopes/<scope>/sprint.json`. It gives you sprint checkpoints, a roadmap, tracked debt and independent certification.
+Forge picks a level by size (`quick`, `standard` or `roadmap`; see the [CLI reference](docs/cli.md#process-by-size)) and you can override it. It goes from a scope to a sprint, its tasks and their reviews, then to QA or close and a checkpoint. State lives in `.agents/kyro/scopes/<scope>/sprint.json`. It gives you sprint checkpoints, a roadmap, tracked debt and independent certification.
 
 Before it, `/kyro-idea` can mature a rough idea into a plan. It does not choose or create a scope for you.
 
@@ -95,6 +95,7 @@ Agent commands guide the agent. The CLI makes the deterministic state changes.
 | CLI | Purpose |
 | --- | --- |
 | `kyro status` · `kyro context-pack` | Read-only view of a scope, and the context package an agent starts from |
+| `kyro quick start` · `finish` · `grow` | A small change: one call to start, one to finish |
 | `kyro plan` · `record-evidence` · `review` · `close-sprint` | The sprint write path |
 | `kyro record-qa` | Record the sprint QA verdict; a failing or stale one blocks close |
 | `kyro debt` · `adr` · `rule` · `scenario` · `clarify` | Tracked debt, decisions, conventions and requirements |

@@ -31,11 +31,13 @@ export const ROUTING_TABLE = {
 
 /** A process-2 sprint loads one mode for everything after planning. */
 export const PROCESS_2_MODE = 'process-2.md';
+/** A quick sprint loads one short mode: it never needs the process-2 text. */
+export const QUICK_MODE = 'quick.md';
 const PROCESS_2_ACTIONS: readonly NextAction[] = ['execute_task', 'review_task', 'qa_or_close', 'close_sprint'];
 
-export function resolveRoute(nextAction: NextAction, packMode: ContextPackMode = 'scope', processV2 = false): ResolvedRoute {
+export function resolveRoute(nextAction: NextAction, packMode: ContextPackMode = 'scope', processV2 = false, quick = false): ResolvedRoute {
   return {
-    modes: processV2 && PROCESS_2_ACTIONS.includes(nextAction) ? [PROCESS_2_MODE] : [...ROUTING_TABLE[nextAction].modes],
+    modes: processV2 && PROCESS_2_ACTIONS.includes(nextAction) ? [quick ? QUICK_MODE : PROCESS_2_MODE] : [...ROUTING_TABLE[nextAction].modes],
     ...resolveBudgetRouting(packMode, nextAction),
   };
 }
@@ -46,7 +48,7 @@ export function routeModePath(mode: string): string {
 }
 
 export function validateRoutingTableModes(): string[] {
-  const missing: string[] = existsSync(routeModePath(PROCESS_2_MODE)) ? [] : [`process-2:${PROCESS_2_MODE}`];
+  const missing: string[] = [PROCESS_2_MODE, QUICK_MODE].filter((mode) => !existsSync(routeModePath(mode)));
   for (const [nextAction, route] of Object.entries(ROUTING_TABLE)) {
     for (const mode of route.modes) {
       if (!existsSync(routeModePath(mode))) missing.push(`${nextAction}:${mode}`);

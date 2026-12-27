@@ -121,9 +121,9 @@ async function verifyTask(args: VerifyArgs): Promise<void> {
   printNextTaskBrief(nextTask);
 }
 
-interface ReadTask { sprint: SprintFile; task: Task }
+export interface ReadTask { sprint: SprintFile; task: Task }
 
-function readTask(scope: string, taskId: string): ReadTask {
+export function readTask(scope: string, taskId: string): ReadTask {
   const sprint = loadScopeSprint(scope, { strict: true, action: 'verify a task in' });
   if (!sprint.activeSprint) throw new KyroCoreError('NO_ACTIVE_SPRINT', `Scope "${scope}" has no active sprint.`);
   const task = findTask(sprint, taskId);
@@ -133,7 +133,7 @@ function readTask(scope: string, taskId: string): ReadTask {
   return { sprint, task };
 }
 
-function recordRuns(scope: string, args: VerifyArgs, before: ReadTask, definitions: string, runs: CheckRun[]): { sprint: SprintFile; changed: boolean } {
+export function recordRuns(scope: string, args: Pick<VerifyArgs, 'taskId' | 'summary' | 'notes' | 'files' | 'by'>, before: ReadTask, definitions: string, runs: CheckRun[]): { sprint: SprintFile; changed: boolean } {
   const fresh = readTask(scope, args.taskId);
   const refuse = (what: string): never => {
     throw new KyroCoreError('STATE_DIVERGED', `Cannot record ${args.taskId}: ${what} while the checks ran. Nothing was recorded.`, 'Run kyro verify again; passing receipts are not stored from this attempt.');

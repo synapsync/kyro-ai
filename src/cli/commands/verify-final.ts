@@ -1,6 +1,6 @@
 import { loadScopeSprint } from '../artifacts/load-sprint';
 import { closeValidationPath } from '../artifacts/paths';
-import { executeChecks } from '../core/check-execution';
+import { executeChecks, type ExecutedChecks } from '../core/check-execution';
 import { assertTrusted } from '../core/check-trust';
 import { setCliMachineResult } from '../core/cli-envelope';
 import {
@@ -17,6 +17,7 @@ import { evidenceRuns } from '../core/evidence-proof';
 import { describeMissingGitCapture } from '../core/git-capture';
 import { captureContentTreeDigest } from '../core/qa-state';
 import { resolveScope } from '../core/scope-resolution';
+import type { SelectedCheck } from '../core/task-checks';
 import { collectSprintTasks } from '../core/status';
 import { emitToolCommandRun } from '../core/trace';
 import { loadChecks, renderArgv } from '../core/validation-checks';
@@ -41,9 +42,20 @@ export async function runVerifyFinal(requestedScope: string | null, dryRun: bool
     return;
   }
   assertTrusted(loaded);
+  const { stamp, outcome } = await runFinalChecks(scope, active, loaded, selected);
+  setCliMachineResult('applied', {
+    outcome: 'applied', scope, sprintN: active.n, path: closeValidationPath(scope), proof: 'executed',
+    treeDigest: stamp, reused: outcome.reused, runs: outcome.runs,
+  });
+  console.log(`Final verification passed (${outcome.runs.length} check(s), executed). Close stamp written for ${scope} sprint ${active.n}: ${stamp ? `tree ${stamp.slice(0, 12)}` : 'code tree unverifiable (no git repository or commit)'}.`);
+  const sheet = reviewSheetTextIfReady(scope);
+  if (sheet) console.log(sheet);
+}
 
+/** Run already-trusted final checks and write the close stamp from their results only. */
+export async function runFinalChecks(scope: string, active: ActiveSprint, loaded: LoadedChecks, selected: SelectedCheck[]): Promise<{ stamp: string | null; outcome: ExecutedChecks }> {
   const receipts = [...collectSprintTasks(active).flatMap(evidenceRuns), ...readStampRuns(scope, active)];
-  let outcome: { runs: CheckRun[]; reused: string[] };
+  let outcome: ExecutedChecks;
   try {
     outcome = await executeChecks(selected, receipts, (line) => console.log(line));
     const edited = outcome.runs.filter((run) => run.treeChanged).map((run) => run.checkId);
@@ -53,15 +65,7 @@ export async function runVerifyFinal(requestedScope: string | null, dryRun: bool
     withdrawValidStamp(scope, active);
     throw error;
   }
-
-  const stamp = withStateWriterLock(() => writeStamp(scope, active, loaded, outcome.runs));
-  setCliMachineResult('applied', {
-    outcome: 'applied', scope, sprintN: active.n, path: closeValidationPath(scope), proof: 'executed',
-    treeDigest: stamp, reused: outcome.reused, runs: outcome.runs,
-  });
-  console.log(`Final verification passed (${outcome.runs.length} check(s), executed). Close stamp written for ${scope} sprint ${active.n}: ${stamp ? `tree ${stamp.slice(0, 12)}` : 'code tree unverifiable (no git repository or commit)'}.`);
-  const sheet = reviewSheetTextIfReady(scope);
-  if (sheet) console.log(sheet);
+  return { stamp: withStateWriterLock(() => writeStamp(scope, active, loaded, outcome.runs)), outcome };
 }
 
 function readActive(scope: string): ActiveSprint {

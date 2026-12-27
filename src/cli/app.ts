@@ -139,6 +139,11 @@ export async function runCli(): Promise<void> {
     return;
   }
 
+  if (command === 'quick') {
+    await (require('./commands/quick') as typeof import('./commands/quick')).runQuickCommand(args);
+    return;
+  }
+
   if (command === 'status') {
     (require('./commands/status') as typeof import('./commands/status')).runStatusCommand(args);
     return;
